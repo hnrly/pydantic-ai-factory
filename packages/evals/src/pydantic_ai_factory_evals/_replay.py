@@ -285,9 +285,11 @@ def materialize_repo_ref(
     """
     dest.mkdir(parents=True, exist_ok=True)
     resolved_dest = dest.resolve()
-    target = (resolved_dest / ref.name).resolve()
+    target = resolved_dest / ref.name
     if target == resolved_dest or target.parent != resolved_dest:
         raise ReplayError(f"RepoRef.name {ref.name!r} must resolve to a direct child of {dest}")
+    if target.is_symlink():
+        raise ReplayError(f"checkout target {target} is a symlink; refusing to overwrite")
 
     with tempfile.TemporaryDirectory(prefix=".paf-replay-stage-", dir=resolved_dest) as stage_dir:
         staged = Path(stage_dir) / ref.name

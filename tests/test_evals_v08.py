@@ -454,3 +454,21 @@ def test_remove_hidden_paths_unlinks_symlink_without_deleting_visible_target(
     assert not (checked_out / "tests" / "hidden_link.py").exists()
     assert not (checked_out / "tests" / "hidden_link.py").is_symlink()
     assert (checked_out / "app.py").exists()
+
+
+def test_materialize_repo_ref_refuses_symlink_checkout_target(tmp_path: Path) -> None:
+    repo_dir = tmp_path / "repo"
+    sha_v1, _ = _init_sample_repo(repo_dir)
+    workspace = tmp_path / "ws"
+    sibling = workspace / "sibling"
+    sibling.mkdir(parents=True)
+    sentinel = sibling / "important.txt"
+    sentinel.write_text("keep me")
+    (workspace / "app").symlink_to(sibling)
+
+    with pytest.raises(ReplayError, match="symlink"):
+        materialize_repo_ref(
+            RepoRef(name="app", repo=str(repo_dir), commit_sha=sha_v1),
+            workspace,
+        )
+    assert sentinel.read_text() == "keep me"
