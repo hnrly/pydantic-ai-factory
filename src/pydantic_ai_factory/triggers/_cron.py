@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -280,10 +281,18 @@ class CronTrigger:
         tenant: str | None = None,
         tags: Sequence[str] = (),
         max_ticks: int | None = None,
+        max_results: int | None = 100,
         stop_event: asyncio.Event | None = None,
     ) -> list[TriggerResult]:
-        """Sleep until each scheduled tick and fire, stopping at ``max_ticks`` or ``stop_event``."""
-        results: list[TriggerResult] = []
+        """Sleep until each scheduled tick and fire, stopping at ``max_ticks`` or ``stop_event``.
+
+        When ``max_ticks`` is ``None`` (unbounded loop), at most ``max_results`` recent
+        :class:`TriggerResult` entries are retained in memory (set ``max_results=0`` to
+        retain none).
+        """
+        retained: deque[TriggerResult] = deque(
+            maxlen=max_results if max_ticks is None else None
+        )
         tz = ZoneInfo(self.timezone)
         ticks = 0
         while max_ticks is None or ticks < max_ticks:
@@ -314,6 +323,6 @@ class CronTrigger:
                 tenant=tenant,
                 tags=tags,
             )
-            results.append(result)
+            retained.append(result)
             ticks += 1
-        return results
+        return list(retained)
