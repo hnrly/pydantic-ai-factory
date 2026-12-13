@@ -6,6 +6,7 @@ import importlib.resources
 import posixpath
 from collections.abc import Collection, Sequence
 from importlib.resources.abc import Traversable
+from pathlib import Path
 from typing import Any, Never
 
 from pydantic_ai.workspaces import (
@@ -35,6 +36,15 @@ class PackageResources:
                 if part:
                     root = root.joinpath(part)
         self._root = root
+
+    @classmethod
+    def from_path(cls, directory: Path) -> PackageResources:
+        """Create a cross-platform read-only backend rooted at a local ``Path``."""
+        obj = cls.__new__(cls)
+        obj._package = "local-skills"
+        obj._subdir = directory.as_posix()
+        obj._root = directory
+        return obj
 
     @property
     def ref(self) -> WorkspaceRef:
@@ -131,3 +141,24 @@ def load_packaged_skills(
     names = tuple(include) if include is not None else discover_skill_names(package, subdir)
     workspace = ReadOnlyWorkspace(Workspace(PackageResources(package, subdir)))
     return Skills(".", include=names, duplicate_names=duplicate_names, workspace=workspace)
+
+
+def load_directory_skills(
+    directory: str | Path,
+    *,
+    duplicate_names: DuplicateNames = "keep_first",
+) -> Skills[Any] | None:
+    """Load Agent Skills from a local directory without requiring an agent workspace.
+
+    Works on both POSIX and Windows and returns ``None`` when ``directory`` does not exist.
+    """
+    root = Path(directory)
+    if not root.is_dir():
+        return None
+    workspace = ReadOnlyWorkspace(Workspace(PackageResources.from_path(root)))
+    return Skills(
+        ".",
+        missing_directories="skip",
+        duplicate_names=duplicate_names,
+        workspace=workspace,
+    )

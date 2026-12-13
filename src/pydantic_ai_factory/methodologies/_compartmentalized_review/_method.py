@@ -24,7 +24,6 @@ from pydantic_ai.models import Model
 from pydantic_ai.output import OutputContext
 from pydantic_ai.usage import RunUsage, UsageLimits
 from pydantic_ai.workspaces import (
-    LocalWorkspaceBackend,
     ReadOnlyWorkspace,
     Workspace,
     WorkspaceBackend,
@@ -37,7 +36,7 @@ from ...artifacts import Artifact, to_markdown
 from ...contracts import Record, check_name
 from ...gates import Evidence, Verdict, failed, passed
 from ...stations._budget import Budget, BudgetGuard, BudgetPhase, UsageSummary
-from .._resources import load_packaged_skills
+from .._resources import load_directory_skills, load_packaged_skills
 
 ReviewSeverity = Literal["critical", "high", "medium", "low", "info"]
 """Severity rank for a finding emitted by a compartmentalized review stage."""
@@ -315,15 +314,9 @@ def _render_subject(output: Any, to_text: Callable[[Any], str] | None) -> str:
     return to_markdown(output)
 
 
-def _bundled_review_skill(skills_dir: str | Path | None = None) -> Skills[Any]:
+def _bundled_review_skill(skills_dir: str | Path | None = None) -> Skills[Any] | None:
     if skills_dir is not None:
-        workspace = ReadOnlyWorkspace(Workspace(LocalWorkspaceBackend(Path(skills_dir))))
-        return Skills(
-            ".",
-            missing_directories="skip",
-            duplicate_names="keep_first",
-            workspace=workspace,
-        )
+        return load_directory_skills(skills_dir, duplicate_names="keep_first")
     return load_packaged_skills(
         "pydantic_ai_factory.methodologies._compartmentalized_review",
         subdir="skills",
