@@ -21,6 +21,7 @@ from ._stores import (
     SyncReads,
     decode_run,
     encode_run,
+    expand_referenced_digests,
     parse_listing,
     referenced_digests,
     validate_prune_args,
@@ -329,20 +330,28 @@ class PostgresStore(SyncReads):
         async with self._pool.acquire() as conn, conn.transaction():
             rows = await conn.fetch("SELECT run_id, outcome, updated_at, data FROM factory_runs")
             to_delete: list[str] = []
+            pruned_runs: list[Run] = []
             remaining: list[Run] = []
             for row in rows:
                 run = decode_run(_decode_row_data(row["data"]))
                 if run.outcome in target_outcomes and run.updated_at < older_than:
                     to_delete.append(run.run_id)
+                    pruned_runs.append(run)
                 else:
                     remaining.append(run)
 
             artifacts_deleted = 0
             if self._artifacts is None:
-                keep_digests = referenced_digests(remaining)
-                art_rows = await conn.fetch("SELECT digest FROM factory_artifacts")
+                art_rows = await conn.fetch("SELECT digest, data FROM factory_artifacts")
+                art_map = {str(r["digest"]): _decode_row_data(r["data"]) for r in art_rows}
+                pruned_digests = expand_referenced_digests(
+                    referenced_digests(pruned_runs), art_map.get
+                )
+                keep_digests = expand_referenced_digests(referenced_digests(remaining), art_map.get)
                 stale_digests = [
-                    str(r["digest"]) for r in art_rows if str(r["digest"]) not in keep_digests
+                    digest
+                    for digest in art_map
+                    if digest in pruned_digests and digest not in keep_digests
                 ]
                 artifacts_deleted = len(stale_digests)
                 if not dry_run and stale_digests:

@@ -57,6 +57,7 @@ class ObjectArtifactStore:
 
     def __init__(self, media_store: MediaStore) -> None:
         self._media = media_store
+        self._uris: dict[str, str] = {}
 
     @classmethod
     def s3(
@@ -85,12 +86,14 @@ class ObjectArtifactStore:
 
     async def put(self, artifact: Artifact[Any]) -> ArtifactRef:
         data = encode_artifact(artifact)
-        await self._media.put(data, context=_ref_context(artifact.ref))
+        uri = await self._media.put(data, context=_ref_context(artifact.ref))
+        self._uris[artifact.ref.digest] = uri
         return artifact.ref
 
     async def get(self, ref: ArtifactRef, payload_type: type[PayloadT]) -> Artifact[PayloadT]:
+        uri = self._uris.get(ref.digest, _ref_uri(ref))
         try:
-            data = await self._media.get(_ref_uri(ref), context=_ref_context(ref))
+            data = await self._media.get(uri, context=_ref_context(ref))
         except (FileNotFoundError, KeyError, LookupError) as error:
             raise ArtifactNotFound(f"no artifact is filed under {ref}") from error
         except RuntimeError as error:
@@ -100,7 +103,8 @@ class ObjectArtifactStore:
         return decode_artifact(ref, data, payload_type)
 
     async def exists(self, ref: ArtifactRef) -> bool:
-        return await self._media.exists(_ref_uri(ref), context=_ref_context(ref))
+        uri = self._uris.get(ref.digest, _ref_uri(ref))
+        return await self._media.exists(uri, context=_ref_context(ref))
 
     def get_sync(self, ref: ArtifactRef, payload_type: type[PayloadT]) -> Artifact[PayloadT]:
         """Read an artifact back, from code that is not async."""

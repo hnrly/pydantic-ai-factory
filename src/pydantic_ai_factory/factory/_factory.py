@@ -273,6 +273,8 @@ class Factory:
                 run_id=run_id,
                 on_step=on_step,
                 budget=budget,
+                tenant=tenant,
+                tags=tags,
             )
         return await run_factory(
             self,

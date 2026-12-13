@@ -60,6 +60,8 @@ class _RunBinding:
     on_step: OnStep | None
     budget: Budget | None
     capability_hook: AgentCapabilityHook
+    tenant: str | None = None
+    tags: tuple[str, ...] = ()
 
 
 @dataclass
@@ -102,6 +104,8 @@ def _ensure_workflows() -> tuple[Any, Any]:
             on_step=binding.on_step,
             budget=binding.budget,
             capability_hook=binding.capability_hook,
+            tenant=binding.tenant,
+            tags=binding.tags,
         )
         while wait_for_answers and run.outcome == "waiting":
             raw: Any = await DBOS.recv_async(
@@ -204,6 +208,8 @@ class DBOSRuntime:
         run_id: str | None = None,
         on_step: OnStep | None = None,
         budget: Budget | None = None,
+        tenant: str | None = None,
+        tags: Sequence[str] = (),
     ) -> Run:
         """Execute ``factory`` inside a DBOS workflow with ``DBOSDurability``."""
         check_durable_capabilities(factory)
@@ -220,6 +226,8 @@ class DBOSRuntime:
             on_step=on_step,
             budget=budget,
             capability_hook=self._capability_hook(),
+            tenant=tenant,
+            tags=tuple(tags),
         )
         wf_id = self.workflow_id_for(factory.name, identifier)
         try:
@@ -239,6 +247,8 @@ class DBOSRuntime:
         run_id: str | None = None,
         on_step: OnStep | None = None,
         budget: Budget | None = None,
+        tenant: str | None = None,
+        tags: Sequence[str] = (),
     ) -> tuple[str, WorkflowHandleAsync[str]]:
         """Launch a long-lived DBOS workflow that suspends on ``DBOS.recv_async`` when waiting.
 
@@ -259,6 +269,8 @@ class DBOSRuntime:
             on_step=on_step,
             budget=budget,
             capability_hook=self._capability_hook(),
+            tenant=tenant,
+            tags=tuple(tags),
         )
         wf_id = self.workflow_id_for(factory.name, identifier)
         with SetWorkflowID(wf_id):

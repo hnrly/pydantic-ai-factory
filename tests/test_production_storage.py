@@ -145,6 +145,8 @@ class _FakePGConn:
             return list(self._state.runs.values())
         if sql == "SELECT digest FROM factory_artifacts":
             return [{"digest": d} for d in self._state.artifacts]
+        if sql == "SELECT digest, data FROM factory_artifacts":
+            return [{"digest": d, "data": raw} for d, raw in self._state.artifacts.items()]
         if sql.startswith("SELECT data FROM factory_runs"):
             rows = list(self._state.runs.values())
             # Apply WHERE clauses matching the generated SQL parameters in order.

@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
+import json
 import os
 import sqlite3
 import tempfile
 import time
-from collections.abc import Generator, Iterable, Sequence
+from collections.abc import Callable, Generator, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -113,6 +114,33 @@ def referenced_digests(runs: Iterable[Run]) -> set[str]:
     for run in runs:
         _walk_digests(run.model_dump(mode="json"), found)
     return found
+
+
+def expand_referenced_digests(
+    seeds: Iterable[str],
+    load_raw: Callable[[str], bytes | None],
+) -> set[str]:
+    """Follow ``ArtifactRef`` digests transitively through stored artifact payloads."""
+    visited: set[str] = set()
+    queue = list(seeds)
+    while queue:
+        digest = queue.pop()
+        if digest in visited:
+            continue
+        visited.add(digest)
+        raw = load_raw(digest)
+        if raw is None:
+            continue
+        try:
+            payload = json.loads(raw)
+        except (ValueError, UnicodeDecodeError):
+            continue
+        nested: set[str] = set()
+        _walk_digests(payload, nested)
+        for child in nested:
+            if child not in visited:
+                queue.append(child)
+    return visited
 
 
 @dataclass(frozen=True)
@@ -334,15 +362,18 @@ class MemoryStore(SyncReads):
         """Remove terminal runs older than ``older_than`` and any unreferenced artifacts."""
         target_outcomes = validate_prune_args(older_than, outcomes)
         to_delete: list[str] = []
+        pruned_runs: list[Run] = []
         remaining: list[Run] = []
         for run_id, data in self._runs.items():
             run = decode_run(data)
             if run.outcome in target_outcomes and run.updated_at < older_than:
                 to_delete.append(run_id)
+                pruned_runs.append(run)
             else:
                 remaining.append(run)
-        keep_digests = referenced_digests(remaining)
-        stale_digests = [d for d in self._data if d not in keep_digests]
+        pruned_digests = expand_referenced_digests(referenced_digests(pruned_runs), self._data.get)
+        keep_digests = expand_referenced_digests(referenced_digests(remaining), self._data.get)
+        stale_digests = [d for d in self._data if d in pruned_digests and d not in keep_digests]
         if not dry_run:
             for run_id in to_delete:
                 self._runs.pop(run_id, None)
@@ -455,22 +486,33 @@ class LocalStore(SyncReads):
     ) -> PruneResult:
         runs_dir = self.root / "runs"
         to_delete_paths: list[Path] = []
+        pruned_runs: list[Run] = []
         remaining: list[Run] = []
         if runs_dir.exists():
             for path in runs_dir.glob("*.json"):
                 run = decode_run(path.read_bytes())
                 if run.outcome in target_outcomes and run.updated_at < older_than:
                     to_delete_paths.append(path)
+                    pruned_runs.append(run)
                 else:
                     remaining.append(run)
-        keep_digests = referenced_digests(remaining)
         artifacts_dir = self.root / "artifacts"
-        stale_paths: list[Path] = []
+        artifact_paths: dict[str, Path] = {}
         if artifacts_dir.exists():
             for path in artifacts_dir.rglob("*.json"):
-                digest = f"sha256:{path.stem}"
-                if digest not in keep_digests:
-                    stale_paths.append(path)
+                artifact_paths[f"sha256:{path.stem}"] = path
+
+        def _load_local(digest: str) -> bytes | None:
+            path = artifact_paths.get(digest)
+            return None if path is None else path.read_bytes()
+
+        pruned_digests = expand_referenced_digests(referenced_digests(pruned_runs), _load_local)
+        keep_digests = expand_referenced_digests(referenced_digests(remaining), _load_local)
+        stale_paths = [
+            path
+            for digest, path in artifact_paths.items()
+            if digest in pruned_digests and digest not in keep_digests
+        ]
         if not dry_run:
             for path in to_delete_paths:
                 path.unlink(missing_ok=True)
@@ -684,16 +726,26 @@ class SQLiteStore(SyncReads):
             try:
                 rows = connection.execute("SELECT run_id, data FROM runs").fetchall()
                 to_delete: list[str] = []
+                pruned_runs: list[Run] = []
                 remaining: list[Run] = []
                 for run_id, data in rows:
                     run = decode_run(data)
                     if run.outcome in target_outcomes and run.updated_at < older_than:
                         to_delete.append(str(run_id))
+                        pruned_runs.append(run)
                     else:
                         remaining.append(run)
-                keep_digests = referenced_digests(remaining)
-                art_rows = connection.execute("SELECT digest FROM artifacts").fetchall()
-                stale_digests = [str(row[0]) for row in art_rows if str(row[0]) not in keep_digests]
+                art_rows = connection.execute("SELECT digest, data FROM artifacts").fetchall()
+                art_map = {str(row[0]): bytes(row[1]) for row in art_rows}
+                pruned_digests = expand_referenced_digests(
+                    referenced_digests(pruned_runs), art_map.get
+                )
+                keep_digests = expand_referenced_digests(referenced_digests(remaining), art_map.get)
+                stale_digests = [
+                    digest
+                    for digest in art_map
+                    if digest in pruned_digests and digest not in keep_digests
+                ]
                 if not dry_run:
                     for run_id in to_delete:
                         connection.execute("DELETE FROM runs WHERE run_id = ?", (run_id,))

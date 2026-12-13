@@ -60,6 +60,8 @@ class _TemporalBinding:
     on_step: OnStep | None
     budget: Budget | None
     capability_hook: AgentCapabilityHook | None
+    tenant: str | None = None
+    tags: tuple[str, ...] = ()
 
 
 _BINDINGS: dict[str, _TemporalBinding] = {}
@@ -97,6 +99,8 @@ async def _run_start_activity(binding_id: str, run_id: str) -> dict[str, str | N
             on_step=binding.on_step,
             budget=binding.budget,
             capability_hook=binding.capability_hook,
+            tenant=binding.tenant,
+            tags=binding.tags,
         )
     return {
         "run_id": run.run_id,
@@ -332,6 +336,8 @@ class TemporalRuntime:
         run_id: str | None = None,
         on_step: OnStep | None = None,
         budget: Budget | None = None,
+        tenant: str | None = None,
+        tags: Sequence[str] = (),
     ) -> Run:
         """Execute ``factory`` inside a Temporal workflow and return the resulting :class:`Run`."""
         check_durable_capabilities(factory)
@@ -345,6 +351,8 @@ class TemporalRuntime:
             on_step=on_step,
             budget=budget,
             capability_hook=self._capability_hook(),
+            tenant=tenant,
+            tags=tuple(tags),
         )
         wf_id = self.workflow_id_for(factory.name, actual_run_id)
         try:
@@ -375,6 +383,8 @@ class TemporalRuntime:
         run_id: str | None = None,
         on_step: OnStep | None = None,
         budget: Budget | None = None,
+        tenant: str | None = None,
+        tags: Sequence[str] = (),
     ) -> tuple[str, WorkflowHandle[Any, dict[str, str | None]]]:
         """Start a long-lived Temporal workflow that suspends on ``Waiting`` for signals/updates."""
         check_durable_capabilities(factory)
@@ -388,6 +398,8 @@ class TemporalRuntime:
             on_step=on_step,
             budget=budget,
             capability_hook=self._capability_hook(),
+            tenant=tenant,
+            tags=tuple(tags),
         )
         wf_id = self.workflow_id_for(factory.name, actual_run_id)
         handle = await self.client.start_workflow(
