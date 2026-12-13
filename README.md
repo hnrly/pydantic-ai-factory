@@ -18,15 +18,46 @@ An agent saying it finished is not the same as the work being right. Pydantic AI
   <img alt="01 Mission, what to commit to. 02 Station, agents do the work. 03 Gate, code reads the evidence: if it fails, the work goes back to the station. 04 Approval, a person signs off." src="https://raw.githubusercontent.com/hnrly/pydantic-ai-factory/main/.github/assets/factory-light.svg">
 </picture>
 
-The first factory, for software, has one working station today: Design.
+## Build a factory of your own
 
-## Try it
+Install the generic core from PyPI:
 
 ```bash
-git clone https://github.com/hnrly/pydantic-ai-factory
-cd pydantic-ai-factory
-uv sync
-uv run factory run "A to-do list web page where I can add tasks and tick them off." --offline
+pip install pydantic-ai-factory
+```
+
+Wrap any Pydantic AI agent in a typed station, add a plain-code gate, and run a mission through a `Factory`:
+
+```python
+from pydantic_ai import Agent
+from pydantic_ai_factory import Factory, MemoryStore, StationContext, gate, passed, failed, station
+
+writer = Agent("anthropic:claude-opus-5-5", name="writer", instructions="Draft a short launch note.")
+
+
+@gate(version="1")
+def has_headline(note: str) -> object:
+    return passed("has a headline") if note.lstrip().startswith("# ") else failed("missing '# ' headline")
+
+
+@station(gate=has_headline)
+async def draft(ctx: StationContext, mission: str) -> str:
+    return (await ctx.run_agent(writer, mission)).output
+
+
+factory = Factory(name="notes", stations=(draft,))
+run = factory.run_sync("Announce v0.2.0.", store=MemoryStore())
+```
+
+See [Getting started](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/getting-started.md) for a full multi-station factory with approvals and `SQLiteStore`.
+
+## Try the experimental software factory
+
+`pydantic-ai-factory-software` is an **experimental** ready-made software factory built on the core. It has one working station today: Design.
+
+```bash
+pip install pydantic-ai-factory-software
+factory run "A to-do list web page where I can add tasks and tick them off." --offline
 ```
 
 That drafts a design for a to-do list web page, has fresh reviewers check it, and asks you to approve it. It needs no model key. In Python it is four lines:
@@ -39,9 +70,9 @@ software = SoftwareFactory("anthropic:claude-opus-5-5")
 run = software.run_sync("A to-do list web page where I can add tasks and tick them off.", store=MemoryStore())
 ```
 
-[Getting started](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/getting-started.md) builds a factory of your own; [the software factory](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/software-factory.md) explains what this command did.
+[The software factory](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/software-factory.md) explains what this command did.
 
-> **Status: alpha, v0.1.** The public API may change before 1.0. The [changelog](https://github.com/hnrly/pydantic-ai-factory/blob/main/CHANGELOG.md) lists every change you can see.
+> **Status: alpha, v0.2.** `pydantic-ai-factory` is the generic core; `pydantic-ai-factory-software` is experimental. The public API may change before 1.0, and the [changelog](https://github.com/hnrly/pydantic-ai-factory/blob/main/CHANGELOG.md) lists every breaking change.
 
 ## Why a factory
 
@@ -65,7 +96,7 @@ Did the station run? Did its output pass a gate that reads real evidence? A fact
 - Concepts: [factories](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/factories.md), [stations](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/stations.md), [agents in stations](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/agents.md), [gates](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/gates.md), [approvals](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/approvals.md), [stores](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/stores.md), [missions and signals](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/missions.md) and [methodologies](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/methodologies.md).
 - The methodology that ships: [Elephant Goldfish](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/elephant-goldfish.md).
 - [Observability](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/observability.md). To measure a factory or a station, see [Measuring factories and stations](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/evals.md); its first suite, [Software Factory Evals](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/measuring.md), compares the factory with a coding tool, and a methodology with doing without it.
-- Two distributions in one workspace: `pydantic-ai-factory` (the generic core) and `pydantic-ai-factory-software` (software stations). The core never imports a domain package.
+- Three distributions in one workspace: `pydantic-ai-factory` (the generic core), `pydantic-ai-factory-software` (experimental software stations), and `pydantic-ai-factory-evals` (evaluation framework). The core never imports a domain or sibling package.
 - Formatting, linting, strict typing, tests and an import-rule check, run in CI on Python 3.11 to 3.14. CI also runs the installed `factory` command and the benchmark's smoke case offline. A `live` test marker runs the getting-started path against a real model by hand before each release.
 - A keep-out scan that stops credentials, personal paths and private terms from being published.
 

@@ -156,3 +156,5 @@ __all__ = (
     "sha256_of",
     "values_in",
 )
+
+__version__ = "0.2.0"

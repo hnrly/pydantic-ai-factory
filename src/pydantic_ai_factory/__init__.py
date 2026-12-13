@@ -75,7 +75,7 @@ from .stations import (
 )
 from .stores import LocalStore, MemoryStore, SQLiteStore, StoreBusy, StoreSchemaMismatch
 
-__version__ = "0.1.1"
+__version__ = "0.2.0"
 
 __all__ = [
     "Abandoned",

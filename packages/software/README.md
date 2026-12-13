@@ -1,5 +1,7 @@
 # pydantic-ai-factory-software
 
+> **Experimental:** `pydantic-ai-factory-software` is an experimental domain package built on the generic core, [`pydantic-ai-factory`](https://pypi.org/project/pydantic-ai-factory/). Today it ships one station, Design; its APIs and stations will evolve quickly before 1.0.
+
 The software factory for [Pydantic AI Factory](https://github.com/hnrly/pydantic-ai-factory).
 
 This package holds a ready-made factory for building software. It depends on the generic core, `pydantic-ai-factory`. The core never depends on it, and a check in CI enforces that.

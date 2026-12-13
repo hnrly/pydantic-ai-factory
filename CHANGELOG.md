@@ -4,6 +4,9 @@ Every change a user can see is listed here, newest first.
 
 ## Unreleased
 
+## 0.2.0
+
+- Mark `pydantic-ai-factory-software` as experimental in its package metadata and README, verify package `__version__` strings in `scripts/release_check.py`, and update the root README and docs home page for v0.2.0.
 - `Methodology.record` now routes `EvidenceRecorded` strictly through Pydantic AI `CapabilityEvent` (`dispatch="immediate"`) and `EvidenceCollector.on_event` (with per-run `for_run()` isolation and stable capability IDs across `Methodology`, `EvidenceCollector`, `ElephantGoldfish`, and read-only workspace wrappers); `ctx.run_agent` no longer injects a runtime capability for agents without methodologies.
 - `ElephantGoldfish` and the software package's `designer` now enable prompt caching through Pydantic AI's `Caching()` capability instead of `model_settings={"cache": True}`, and goldfish skill loading parses `SKILL.md` frontmatter without importing private Pydantic AI Harness modules.
 - **Breaking:** The evaluation framework moves out of the core distribution into its own package, `pydantic-ai-factory-evals` (`packages/evals/`), imported as `pydantic_ai_factory_evals`. The core's `[evals]` extra is removed; install `pydantic-ai-factory-evals` instead and replace `pydantic_ai_factory.evals` imports with `pydantic_ai_factory_evals`.

@@ -21,6 +21,15 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+_VERSION_ASSIGN = re.compile(r'^__version__\s*=\s*"([^"]+)"\s*$', re.MULTILINE)
+
+
+def _init_version(path: Path) -> str | None:
+    """Read ``__version__ = "..."`` from a package ``__init__.py`` without importing it."""
+    if not path.is_file():
+        return None
+    match = _VERSION_ASSIGN.search(path.read_text(encoding="utf-8"))
+    return match.group(1) if match else None
 
 
 def _project(pyproject: Path) -> dict[str, object]:
@@ -60,6 +69,14 @@ def problems(tag: str, root: Path = ROOT) -> list[str]:
     evals_deps = evals.get("dependencies")
     if not isinstance(evals_deps, list) or f"pydantic-ai-factory=={version}" not in evals_deps:
         found.append(f"the evals package does not pin pydantic-ai-factory=={version}")
+    for label, rel in (
+        ("the core", "src/pydantic_ai_factory/__init__.py"),
+        ("the software package", "packages/software/src/pydantic_ai_factory_software/__init__.py"),
+        ("the evals package", "packages/evals/src/pydantic_ai_factory_evals/__init__.py"),
+    ):
+        declared = _init_version(root / rel)
+        if declared != version:
+            found.append(f"{label} __version__ in {rel} is {declared!r}, expected {version!r}")
     changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
     if release_notes(changelog, version) is None:
         found.append(f"CHANGELOG.md has no '## {version}' heading with lines under it")
