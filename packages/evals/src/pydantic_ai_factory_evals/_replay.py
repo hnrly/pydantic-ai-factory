@@ -268,7 +268,11 @@ def _extract_git_tree(repo_dir: Path, commit_sha: str, dest: Path) -> None:
         if prefix_proc.returncode == 0
         else ""
     )
-    tree_ref = f"{commit_sha}:{sub_prefix}" if sub_prefix else commit_sha
+    if sub_prefix:
+        raise ReplayError(
+            f"RepoRef.repo must point to a repository root or bare mirror, "
+            f"not subdirectory {sub_prefix!r} inside {repo_dir}"
+        )
 
     dest.mkdir(parents=True, exist_ok=True)
     resolved_dest = dest.resolve()
@@ -277,14 +281,14 @@ def _extract_git_tree(repo_dir: Path, commit_sha: str, dest: Path) -> None:
         env = {**os.environ, "GIT_INDEX_FILE": str(index_file)}
         base_cmd = ["git", f"--git-dir={git_dir}", f"--work-tree={resolved_dest}"]
         read_proc = subprocess.run(
-            [*base_cmd, "read-tree", tree_ref],
+            [*base_cmd, "read-tree", commit_sha],
             capture_output=True,
             check=False,
             env=env,
         )
         if read_proc.returncode != 0:
             stderr = read_proc.stderr.decode("utf-8", errors="replace").strip()
-            raise ReplayError(f"git read-tree failed for {repo_dir}@{tree_ref}: {stderr}")
+            raise ReplayError(f"git read-tree failed for {repo_dir}@{commit_sha}: {stderr}")
 
         checkout_proc = subprocess.run(
             [*base_cmd, "checkout-index", "-a", "-f"],
@@ -294,7 +298,7 @@ def _extract_git_tree(repo_dir: Path, commit_sha: str, dest: Path) -> None:
         )
         if checkout_proc.returncode != 0:
             stderr = checkout_proc.stderr.decode("utf-8", errors="replace").strip()
-            raise ReplayError(f"git checkout-index failed for {repo_dir}@{tree_ref}: {stderr}")
+            raise ReplayError(f"git checkout-index failed for {repo_dir}@{commit_sha}: {stderr}")
 
 
 def materialize_repo_ref(

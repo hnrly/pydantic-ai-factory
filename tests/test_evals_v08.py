@@ -500,12 +500,11 @@ def test_materialize_repo_ref_works_for_bare_mirrors_and_monorepo_subdirectories
     _git(repo_dir, "commit", "-m", "add monorepo subpackage")
     sha_sub = _git(repo_dir, "rev-parse", "HEAD")
 
-    from_sub = materialize_repo_ref(
-        RepoRef(name="sub", repo=str(sub_dir), commit_sha=sha_sub),
-        tmp_path / "ws-sub",
-    )
-    assert (from_sub / "mod.py").read_text() == "VALUE = 42\n"
-    assert not (from_sub / "packages").exists()
+    with pytest.raises(ReplayError, match="repository root or bare mirror"):
+        materialize_repo_ref(
+            RepoRef(name="sub", repo=str(sub_dir), commit_sha=sha_sub),
+            tmp_path / "ws-sub",
+        )
 
 
 @pytest.mark.anyio
