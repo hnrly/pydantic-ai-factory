@@ -21,7 +21,7 @@ The core is built on [Pydantic AI Harness](https://pydantic.dev/docs/ai/harness/
 ```python
 from pydantic import BaseModel
 from pydantic_ai import Agent
-from pydantic_ai.capabilities import Hooks, LocalWorkspace
+from pydantic_ai.capabilities import Caching, Hooks, LocalWorkspace
 from pydantic_ai.workspaces import ReadOnlyWorkspace
 from pydantic_ai_harness import Coder
 from pydantic_ai_harness.filesystem import FileChangeRequestedEvent
@@ -32,7 +32,7 @@ designer = Agent(
     "anthropic:claude-opus-5-5",
     name="designer",
     instructions="Write a short design: what the app does, and how to check it works.",
-    model_settings={"cache": True},
+    capabilities=[Caching()],
 )
 builder = Agent(
     "anthropic:claude-opus-5-5",
@@ -93,7 +93,7 @@ The designer wrote a design, and the factory stopped to wait for you, because th
 
 `station(designer, approval=True)` turns one agent into a station. `build` runs two agents, so it is written as a function.
 
-`model_settings={"cache": True}` asks the provider to cache the stable start of each request, so the designer is not charged in full for the same instructions twice. `Coder` turns caching on for the builder and reviewer by itself.
+`Caching()` asks the provider to cache the stable start of each request, so the designer is not charged in full for the same instructions twice. `Coder` turns caching on for the builder and reviewer by itself.
 
 `Coder(sub_agents=False)` takes away the reviewer's `delegate_task` tool. A sub-agent starts from a fresh context and reads the project again, so a review handed to one costs about twice as much and says nothing new. The builder keeps the tool.
 

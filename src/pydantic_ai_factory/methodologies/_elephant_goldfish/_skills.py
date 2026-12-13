@@ -29,7 +29,6 @@ from pydantic_ai.workspaces import (
     WorkspaceRef,
 )
 from pydantic_ai_harness.skills import DuplicateNames, Skills
-from pydantic_ai_harness.skills._loader import parse_skill
 
 METHOD_SKILLS = Path(__file__).parent / "skills"
 """The folder of the method's own skills."""
@@ -102,17 +101,38 @@ def _sections(body: str) -> tuple[str, dict[str, str]]:
     return lead.strip(), sections
 
 
-def _metadata(text: str) -> dict[str, Any]:
-    """The ``metadata`` map of a ``SKILL.md``'s frontmatter, read as plain strings."""
+_SKILL_NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+"""Agent Skills naming rule: lowercase ASCII letters, digits, and single hyphens."""
+
+
+def _parse_skill(text: str, file: Path) -> tuple[str, str, dict[str, Any]]:
+    """Parse one ``SKILL.md`` into ``(name, body, metadata)`` without private harness imports."""
     lines = text.splitlines()
-    closing = next((n for n, line in enumerate(lines[1:], start=1) if line == "---"), None)
-    if not lines or lines[0] != "---" or closing is None:
-        return {}
-    parsed: object = yaml.load("\n".join(lines[1:closing]), Loader=yaml.BaseLoader)
+    closing = next((n for n, line in enumerate(lines[1:], start=1) if line.strip() == "---"), None)
+    if not lines or lines[0].strip() != "---" or closing is None:
+        raise ValueError(f"{file} must start with YAML frontmatter delimited by '---'")
+    try:
+        parsed: object = yaml.load("\n".join(lines[1:closing]), Loader=yaml.BaseLoader)
+    except yaml.YAMLError as error:
+        raise ValueError(f"cannot parse frontmatter in {file}: {error}") from error
     if not isinstance(parsed, dict):
-        return {}
-    metadata = cast("dict[str, Any]", parsed).get("metadata")
-    return cast("dict[str, Any]", metadata) if isinstance(metadata, dict) else {}
+        raise ValueError(f"frontmatter in {file} must be a YAML mapping")
+    data = cast("dict[str, Any]", parsed)
+    directory_name = file.parent.name
+    raw_name = data.get("name")
+    name = str(raw_name).strip() if raw_name is not None else directory_name
+    if not name or not _SKILL_NAME.fullmatch(name):
+        raise ValueError(f"invalid skill name {name!r} in {file}")
+    if raw_name is not None and directory_name and name != directory_name.lower():
+        raise ValueError(
+            f"skill name {name!r} in {file} must match its parent directory {directory_name!r}"
+        )
+    description = data.get("description")
+    if not isinstance(description, str) or not description.strip():
+        raise ValueError(f"{file} must have a non-empty description")
+    metadata = data.get("metadata")
+    body = "\n".join(lines[closing + 1 :]).strip()
+    return name, body, cast("dict[str, Any]", metadata) if isinstance(metadata, dict) else {}
 
 
 def _words(value: object) -> tuple[str, ...]:
@@ -131,7 +151,7 @@ def skill_file(path: str | Path) -> Path:
 
 
 def read_goldfish_skill(path: str | Path) -> GoldfishSkill:
-    """Read one goldfish's ``SKILL.md`` with the harness's ``parse_skill``.
+    """Read one goldfish's ``SKILL.md``.
 
     The body, less its ``## Standard`` and ``## Sources`` sections, is the job. The
     ``## Standard`` section is the standard's text, and ``metadata.standard`` its name.
@@ -143,9 +163,8 @@ def read_goldfish_skill(path: str | Path) -> GoldfishSkill:
         text = file.read_text(encoding="utf-8")
     except OSError as error:
         raise ValueError(f"cannot read {file}: {error.strerror or error}") from error
-    skill = parse_skill(text, file.as_posix())
-    metadata = _metadata(text)
-    lead, sections = _sections(skill.body)
+    name, body, metadata = _parse_skill(text, file)
+    lead, sections = _sections(body)
     standard = sections.pop("standard", None)
     kept = [lead] + [
         f"## {title.capitalize()}\n\n{section}"
@@ -154,7 +173,7 @@ def read_goldfish_skill(path: str | Path) -> GoldfishSkill:
     ]
     count = metadata.get("max_findings")
     return GoldfishSkill(
-        name=skill.name,
+        name=name,
         job="\n\n".join(part for part in kept if part),
         standard_name=str(metadata["standard"]) if "standard" in metadata else None,
         standard_text=" ".join(standard.split()) if standard is not None else None,

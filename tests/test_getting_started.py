@@ -49,4 +49,8 @@ def test_the_reviewer_cannot_hand_the_review_to_a_sub_agent_and_the_designer_cac
 
     assert "read_file" in seen["reviewer tools"]
     assert "delegate_task" not in seen["reviewer tools"]
-    assert namespace["designer"].model_settings == {"cache": True}
+    from pydantic_ai.capabilities import Caching
+
+    found: list[Any] = []
+    namespace["designer"].root_capability.apply(found.append)
+    assert any(isinstance(cap, Caching) for cap in found)
