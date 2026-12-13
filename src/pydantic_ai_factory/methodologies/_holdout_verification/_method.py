@@ -171,6 +171,7 @@ class HoldoutVerification(Methodology):
     """Stable capability ID."""
 
     _round: int = field(default=0, init=False, repr=False, compare=False)
+    _retries: int = field(default=0, init=False, repr=False, compare=False)
     _skills: Skills[Any] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -260,7 +261,8 @@ class HoldoutVerification(Methodology):
         await self.record(ctx, report)
 
         failed_items = report.failed_scenarios
-        if failed_items and self._round <= self.max_model_retries:
+        if failed_items and self._retries < self.max_model_retries:
+            self._retries += 1
             hints = [
                 scenario.public_hint
                 for scenario in self.scenarios
