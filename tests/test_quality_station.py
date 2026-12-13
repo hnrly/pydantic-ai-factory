@@ -77,7 +77,7 @@ def _init_git_repo(repo: Path) -> str:
         check=True,
         capture_output=True,
     )
-    (repo / "app.py").write_text("VALUE = 1\n", encoding="utf-8")
+    (repo / "app.py").write_text("VALUE = 1\n", encoding="utf-8", newline="\n")
     subprocess.run(["git", "-C", str(repo), "add", "app.py"], check=True, capture_output=True)
     subprocess.run(
         ["git", "-C", str(repo), "commit", "-m", "init"],
