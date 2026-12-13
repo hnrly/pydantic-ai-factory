@@ -307,7 +307,7 @@ def redact_artifact(
     redacted_json = redactor.redact_value(dumped)
     if redacted_json == dumped:
         return artifact
-    validated: PayloadT = adapter.validate_python(redacted_json)
+    validated: PayloadT = adapter.validate_json(json.dumps(redacted_json))
     return Artifact.create(
         validated,
         payload_type=artifact._payload_type,  # pyright: ignore[reportPrivateUsage]
