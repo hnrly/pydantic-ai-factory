@@ -382,3 +382,35 @@ def test_repo_ref_rejects_dot_and_nested_names_and_preserves_workspace_on_failur
     with pytest.raises(ReplayError):
         materialize_repo_ref(bad_ref, workspace)
     assert sentinel.read_text() == "do not delete"
+
+
+@pytest.mark.anyio
+async def test_replay_matrix_rejects_duplicate_arm_names_and_model_points_separates_models(
+    tmp_path: Path,
+) -> None:
+    repo_dir = tmp_path / "repo"
+    sha_v1, _ = _init_sample_repo(repo_dir)
+    task = ReplayTask(
+        name="t1",
+        prompt="Run.",
+        starting_repo_refs=(RepoRef(name="app", repo=str(repo_dir), commit_sha=sha_v1),),
+        verify=lambda _ws, _d: True,
+    )
+    dup_arms = (
+        ReplayArm(name="same", model="test:a", run=lambda _t, _w: "a"),
+        ReplayArm(name="same", model="test:b", run=lambda _t, _w: "b"),
+    )
+    with pytest.raises(ValueError, match="duplicate ReplayArm name"):
+        await run_replay_matrix(tasks=(task,), arms=dup_arms)
+
+    from pydantic_ai_factory_evals import ReplayMatrixReport, ReplayRunResult
+
+    manual = ReplayMatrixReport(
+        results=(
+            ReplayRunResult(arm="same", model="test:a", task="t1", passed=True, score=1.0),
+            ReplayRunResult(arm="same", model="test:b", task="t1", passed=False, score=0.0),
+        )
+    )
+    points = manual.model_points()
+    assert len(points) == 2
+    assert {p.model for p in points} == {"test:a", "test:b"}

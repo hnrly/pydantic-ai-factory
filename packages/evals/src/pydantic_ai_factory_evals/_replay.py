@@ -182,20 +182,20 @@ class ReplayMatrixReport(_EvalRecord):
         return tuple(item for item in self.results if item.arm == arm)
 
     def model_points(self) -> tuple[ModelPoint, ...]:
-        """Aggregate per-arm mean quality, cost, latency, and pass rate into ModelPoints."""
-        grouped: dict[str, list[ReplayRunResult]] = {}
+        """Aggregate per-(arm, model, methodology) mean quality, cost, latency, and pass rate."""
+        grouped: dict[tuple[str, str, str], list[ReplayRunResult]] = {}
         for item in self.results:
-            grouped.setdefault(item.arm, []).append(item)
+            key = (item.arm, item.model, item.methodology)
+            grouped.setdefault(key, []).append(item)
 
         points: list[ModelPoint] = []
-        for arm_name, items in grouped.items():
+        for (arm_name, model_name, methodology), items in grouped.items():
             n = len(items)
-            first = items[0]
             points.append(
                 ModelPoint(
                     arm=arm_name,
-                    model=first.model,
-                    methodology=first.methodology,
+                    model=model_name,
+                    methodology=methodology,
                     quality=sum(r.score for r in items) / n,
                     pass_rate=sum(1.0 for r in items if r.passed) / n,
                     cost_usd=sum(r.cost_usd for r in items) / n,
@@ -342,6 +342,12 @@ async def run_replay_matrix(
     """
     if max_concurrency < 1:
         raise ValueError(f"max_concurrency must be >= 1, got {max_concurrency}")
+
+    seen_arms: set[str] = set()
+    for arm in arms:
+        if arm.name in seen_arms:
+            raise ValueError(f"duplicate ReplayArm name {arm.name!r}")
+        seen_arms.add(arm.name)
 
     collected: list[ReplayRunResult] = []
     temp_ctx: tempfile.TemporaryDirectory[str] | None = None
