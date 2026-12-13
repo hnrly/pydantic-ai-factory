@@ -4,6 +4,7 @@ Every change a user can see is listed here, newest first.
 
 ## Unreleased
 
+- Add zero-config `importlib.resources` skill loading (`PackageResources`, `discover_skill_names`, `load_packaged_skills`, `list_methodologies`, `elephant_goldfish`) under `pydantic_ai_factory.methodologies`, and declare thin `[software]` and `[evals]` meta-extras in `pyproject.toml`.
 - Add `FactoryRuntime` protocol (`start`, `resume`, `status`, `cancel`) and `InProcessRuntime`, with optional `runtime=` parameter on `Factory.run`, `Factory.run_sync`, `Factory.resume`, and `Factory.resume_sync`.
 - Add structured, statically-validated control flow: `Route(from_=..., choose=..., targets=..., allow_end=...)` for deterministic forward branching (recorded on `FactoryShape.routes`), `Parallel(name, branches, gate=...)` for concurrent fan-out/fan-in as a regular `Station`, and `Factory.as_station()` for nested sub-factory loops.
 - Add `Budget`, `BudgetGuard` (`AbstractCapability` with Explore → Wrap-up → Submit-only phases), `UsageSummary` on `StationResult` and `Run.usage` (with USD cost accounting from Pydantic AI's `RunUsage.cost`), and `Rework(identical_failure_limit=...)` circuit breaker.

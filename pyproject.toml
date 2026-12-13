@@ -36,6 +36,10 @@ dependencies = [
 coder = ["pydantic-ai-harness[coder]>=0.68,<0.69"]
 # The board's web process: `board_app` in `pydantic_ai_factory.serve`.
 web = ["fastapi>=0.115,<1", "uvicorn>=0.32,<1"]
+# Thin meta-extras so users can install companion packages in one command:
+# `pip install "pydantic-ai-factory[software]"` / `pip install "pydantic-ai-factory[evals]"`.
+software = ["pydantic-ai-factory-software==0.2.0"]
+evals = ["pydantic-ai-factory-evals==0.2.0"]
 
 [project.urls]
 Homepage = "https://github.com/hnrly/pydantic-ai-factory"

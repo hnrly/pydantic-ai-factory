@@ -36,11 +36,14 @@ def test_the_software_package_pins_the_core_it_was_built_with() -> None:
 def test_the_core_declares_no_dependency_on_a_domain_package() -> None:
     core = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     extras: dict[str, list[str]] = core.get("optional-dependencies", {})
-    declared: list[str] = list(core["dependencies"])
-    for names in extras.values():
-        declared.extend(names)
-
-    assert not [name for name in declared if name.startswith("pydantic-ai-factory")]
+    # Core runtime dependencies never depend on any sibling/domain package.
+    assert not [name for name in core["dependencies"] if name.startswith("pydantic-ai-factory")]
+    # Non-meta extras never depend on sibling/domain packages; only the thin
+    # `[software]` and `[evals]` meta-extras may point to their companion packages.
+    for extra_name, names in extras.items():
+        if extra_name in {"software", "evals"}:
+            continue
+        assert not [name for name in names if name.startswith("pydantic-ai-factory")]
 
 
 def test_both_packages_ship_type_information() -> None:
