@@ -463,6 +463,7 @@ class _Progress:
         now = _now()
         return Run(
             run_id=self.run_id,
+            schema_version=RUN_SCHEMA_VERSION if self.saved is None else self.saved.schema_version,
             factory=self.factory.name,
             factory_version=self.factory.version,
             factory_digest=self.factory.digest,
