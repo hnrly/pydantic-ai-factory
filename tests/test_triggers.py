@@ -392,3 +392,22 @@ def test_trigger_router_mounts_http_triggers_and_returns_expected_status_codes(
         )
         assert chal.status_code == 200
         assert chal.json() == {"challenge": "hello"}
+
+
+def test_cron_schedule_next_run_handles_dst_spring_forward_and_fall_back() -> None:
+    from zoneinfo import ZoneInfo
+
+    ny = ZoneInfo("America/New_York")
+    # 2026-03-08 02:30 does not exist in America/New_York (clocks jump 02:00 -> 03:00).
+    sched_spring = CronSchedule.parse("30 2 * * *")
+    before_spring = datetime(2026, 3, 8, 1, 59, tzinfo=ny)
+    nxt = sched_spring.next_run(before_spring)
+    assert nxt.day == 9
+    assert nxt.hour == 2 and nxt.minute == 30
+
+    # 2026-11-01 01:30 occurs twice (EDT fold=0, EST fold=1); next_run stays strictly after.
+    sched_fall = CronSchedule.parse("30 1 * * *")
+    first_0130 = datetime(2026, 11, 1, 1, 30, tzinfo=ny, fold=0)
+    second = sched_fall.next_run(first_0130)
+    assert second.astimezone(UTC) > first_0130.astimezone(UTC)
+    assert second.hour == 1 and second.minute == 30 and second.fold == 1

@@ -6,7 +6,7 @@ import asyncio
 from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -133,7 +133,14 @@ class CronSchedule:
         return dom_ok and dow_ok
 
     def next_run(self, after: datetime) -> datetime:
-        """Return the next datetime strictly after ``after`` matching this schedule."""
+        """Return the next datetime strictly after ``after`` matching this schedule.
+
+        When ``after`` is timezone-aware, candidate instants are stepped in UTC and
+        converted back to ``after.tzinfo`` so spring-forward nonexistent local times
+        are skipped and autumn repeated hours advance monotonically.
+        """
+        if after.tzinfo is not None:
+            return self._next_run_aware(after, after.tzinfo)
         candidate = after.replace(second=0, microsecond=0) + timedelta(minutes=1)
         # Search up to 4 years (covers leap years like Feb 29).
         limit = candidate + timedelta(days=366 * 4)
@@ -146,15 +153,7 @@ class CronSchedule:
                     year=next_year, month=next_month, day=1, hour=0, minute=0
                 )
                 continue
-            cron_dow = (candidate.weekday() + 1) % 7
-            dom_ok = candidate.day in self.days_of_month
-            dow_ok = cron_dow in self.days_of_week
-            day_ok = (
-                (dom_ok or dow_ok)
-                if (not self.dom_wildcard and not self.dow_wildcard)
-                else (dom_ok and dow_ok)
-            )
-            if not day_ok:
+            if not self._day_matches(candidate):
                 candidate = (candidate + timedelta(days=1)).replace(hour=0, minute=0)
                 continue
             if candidate.hour not in self.hours:
@@ -163,6 +162,42 @@ class CronSchedule:
             if candidate.minute in self.minutes:
                 return candidate
             candidate += timedelta(minutes=1)
+        raise TriggerError(
+            f"cron schedule {self.expression!r} has no upcoming match within 4 years"
+        )
+
+    def _day_matches(self, at: datetime) -> bool:
+        cron_dow = (at.weekday() + 1) % 7
+        dom_ok = at.day in self.days_of_month
+        dow_ok = cron_dow in self.days_of_week
+        if not self.dom_wildcard and not self.dow_wildcard:
+            return dom_ok or dow_ok
+        return dom_ok and dow_ok
+
+    def _next_run_aware(self, after: datetime, tz: tzinfo) -> datetime:
+        cursor = after.astimezone(UTC).replace(second=0, microsecond=0) + timedelta(minutes=1)
+        limit = cursor + timedelta(days=366 * 4)
+        while cursor <= limit:
+            local = cursor.astimezone(tz)
+            if local.month not in self.months:
+                next_month = local.month + 1
+                next_year = local.year + (1 if next_month > 12 else 0)
+                next_month = 1 if next_month > 12 else next_month
+                target = datetime(next_year, next_month, 1, 0, 0, tzinfo=tz).astimezone(UTC)
+                # Back off 2 hours to avoid overshooting a DST transition at month start.
+                candidate = target - timedelta(hours=2)
+                cursor = candidate if candidate > cursor else cursor + timedelta(hours=1)
+                continue
+            if not self._day_matches(local):
+                step_hours = 22 - local.hour if local.hour < 22 else 1
+                cursor += timedelta(hours=step_hours, minutes=-local.minute)
+                continue
+            if local.hour not in self.hours:
+                cursor += timedelta(minutes=60 - local.minute)
+                continue
+            if local.minute in self.minutes:
+                return local
+            cursor += timedelta(minutes=1)
         raise TriggerError(
             f"cron schedule {self.expression!r} has no upcoming match within 4 years"
         )
@@ -300,7 +335,7 @@ class CronTrigger:
                 break
             now = datetime.now(tz)
             target = self.next_run(now)
-            delay = max(0.0, (target - now).total_seconds())
+            delay = max(0.0, (target.astimezone(UTC) - now.astimezone(UTC)).total_seconds())
             if stop_event is not None:
                 try:
                     await asyncio.wait_for(stop_event.wait(), timeout=delay)
