@@ -6,6 +6,7 @@ capability and the workspace isolation layer in :mod:`.workspaces`.
 
 from __future__ import annotations
 
+import contextlib
 import fnmatch
 import subprocess
 from collections.abc import Awaitable, Callable, Sequence
@@ -541,6 +542,14 @@ def build_station(
                     ephemeral_path,
                     remove_parent_temp=validated_workspace.worktree_dir is None,
                 )
+                if validated_workspace.branch is not None:
+                    with contextlib.suppress(WorkspaceIsolationError):
+                        _git_bytes(
+                            Path(validated_workspace.repo_path),
+                            "branch",
+                            "-D",
+                            validated_workspace.branch,
+                        )
 
         validation = ValidationReport()
         for cap in methods:
