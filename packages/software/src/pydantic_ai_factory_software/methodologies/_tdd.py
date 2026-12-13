@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -38,7 +39,10 @@ DEFAULT_TEST_COMMAND_PATTERNS: tuple[str, ...] = (
 )
 """Regex patterns recognising test-runner commands executed via the ``shell`` tool."""
 
-_EXIT_CODE_RE = re.compile(r"(?:exit[_\s]?code|exited with(?: code)?)\s*[:=]?\s*(-?\d+)", re.I)
+_EXIT_CODE_RE = re.compile(
+    r'(?:"exit_code"|exit[_\s]?code|exited with(?: code)?)\s*[:=]?\s*(-?\d+)',
+    re.I,
+)
 
 
 class TestRunObservation(Record):
@@ -71,24 +75,37 @@ def _is_test_command(command: str, patterns: Sequence[str]) -> bool:
     return any(re.search(pattern, command) for pattern in patterns)
 
 
-def _extract_exit_code(result: Any) -> int:
+def _extract_exit_code(result: Any) -> int | None:
     if isinstance(result, dict):
         mapping = cast("dict[str, Any]", result)
         code: Any = mapping.get("exit_code")
-        if isinstance(code, int):
+        if isinstance(code, int) and not isinstance(code, bool):
             return code
     else:
         attr: Any = getattr(result, "exit_code", None)
-        if isinstance(attr, int):
+        if isinstance(attr, int) and not isinstance(attr, bool):
             return attr
+    if isinstance(result, str):
+        stripped = result.strip()
+        if stripped.startswith("{") and stripped.endswith("}"):
+            try:
+                parsed: Any = json.loads(stripped)
+            except ValueError:
+                parsed = None
+            if isinstance(parsed, dict):
+                parsed_map = cast("dict[str, Any]", parsed)
+                code_val: Any = parsed_map.get("exit_code")
+                if isinstance(code_val, int) and not isinstance(code_val, bool):
+                    return code_val
+                if parsed_map.get("status") in {"running", "pending", "in_progress"}:
+                    return None
     text = str(cast("object", result))
     match = _EXIT_CODE_RE.search(text)
     if match:
         return int(match.group(1))
-    # Fallback: common pytest/test failure markers.
     if re.search(r"\bFAILED\b|\bERROR\b|AssertionError", text):
         return 1
-    return 0
+    return None
 
 
 def _build_tdd_report(runs: Sequence[TestRunObservation]) -> TestDrivenReport:
@@ -170,9 +187,10 @@ class TestDriven(Methodology):
         command: Any = args.get("command")
         if isinstance(command, str) and _is_test_command(command, self.test_command_patterns):
             exit_code = _extract_exit_code(result)
-            self._observations.append(
-                TestRunObservation(command=command, exit_code=exit_code, passed=exit_code == 0)
-            )
+            if exit_code is not None:
+                self._observations.append(
+                    TestRunObservation(command=command, exit_code=exit_code, passed=exit_code == 0)
+                )
         return result
 
     async def after_output_validate(
