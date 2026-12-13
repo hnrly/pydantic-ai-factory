@@ -77,7 +77,7 @@ async def test_paper_cut_collector_respects_min_samples_and_supports_agent_propo
 
 @pytest.mark.anyio
 async def test_paper_cut_collector_extracts_resolved_escalation_waiting_steps() -> None:
-    from pydantic_ai_factory import escalate
+    from pydantic_ai_factory import Run, escalate
 
     def _always_escalate(_out: object, _ev: object) -> Verdict:
         return escalate("needs compliance officer sign-off")
@@ -88,12 +88,11 @@ async def test_paper_cut_collector_extracts_resolved_escalation_waiting_steps() 
 
     factory = Factory(name="escalations", stations=(triage,))
     store = MemoryStore()
-    completed_runs = []
+    completed_runs: list[Run] = []
     for i in range(3):
         waiting = await factory.run(f"case-{i}", store=store)
         assert waiting.outcome == "waiting"
         resumed = await factory.resume(
-            waiting.run_id,
             waiting.approve(by="reviewer"),
             store=store,
         )
@@ -111,3 +110,24 @@ async def test_paper_cut_collector_extracts_resolved_escalation_waiting_steps() 
     assert proposals[0].pattern.category == "escalation"
     assert proposals[0].pattern.count == 3
 
+
+@pytest.mark.anyio
+async def test_paper_cut_collector_does_not_merge_same_station_across_different_factories() -> None:
+    @station
+    async def review(ctx: StationContext, mission: str) -> str:
+        raise RuntimeError(f"Tool timeout on {mission}")
+
+    factory_a = Factory(name="factory-a", stations=(review,))
+    factory_b = Factory(name="factory-b", stations=(review,))
+    store = MemoryStore()
+
+    runs = [await factory_a.run(f"a-{i}", store=store) for i in range(3)] + [
+        await factory_b.run(f"b-{i}", store=store) for i in range(3)
+    ]
+
+    collector = PaperCutCollector(min_samples=5)
+    patterns = collector.collect(runs)
+    assert len(patterns) == 2
+    assert {p.factory for p in patterns} == {"factory-a", "factory-b"}
+    assert all(p.count == 3 for p in patterns)
+    assert await collector.propose(runs) == ()

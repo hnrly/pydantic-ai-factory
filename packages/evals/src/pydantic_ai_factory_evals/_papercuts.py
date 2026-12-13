@@ -97,8 +97,13 @@ def _normalise_message(text: str) -> str:
     return cleaned[:200]
 
 
-def _fingerprint(category: PaperCutCategory, station: str, normalised: str) -> str:
-    raw = f"{category}:{station}:{normalised}".encode()
+def _fingerprint(
+    factory: str,
+    category: PaperCutCategory,
+    station: str,
+    normalised: str,
+) -> str:
+    raw = f"{factory}:{category}:{station}:{normalised}".encode()
     return hashlib.sha256(raw).hexdigest()[:16]
 
 
@@ -117,6 +122,7 @@ class PaperCutPattern(_EvalRecord):
     """A cluster of recurring friction events sharing the same normalised fingerprint."""
 
     fingerprint: str = Field(min_length=1)
+    factory: str = Field(min_length=1)
     category: PaperCutCategory
     station: str = Field(min_length=1)
     count: int = Field(ge=1)
@@ -167,7 +173,7 @@ def extract_paper_cuts(run: PaperCutRun) -> tuple[PaperCutEvent, ...]:
                     factory=run.factory,
                     station=step.station,
                     category=category,
-                    fingerprint=_fingerprint(category, step.station, norm),
+                    fingerprint=_fingerprint(run.factory, category, step.station, norm),
                     message=msg,
                 )
             )
@@ -182,7 +188,7 @@ def extract_paper_cuts(run: PaperCutRun) -> tuple[PaperCutEvent, ...]:
                         factory=run.factory,
                         station=step.station,
                         category=category,
-                        fingerprint=_fingerprint(category, step.station, norm),
+                        fingerprint=_fingerprint(run.factory, category, step.station, norm),
                         message=reason,
                     )
                 )
@@ -200,7 +206,7 @@ def extract_paper_cuts(run: PaperCutRun) -> tuple[PaperCutEvent, ...]:
                         factory=run.factory,
                         station=step.station,
                         category="escalation",
-                        fingerprint=_fingerprint("escalation", step.station, norm),
+                        fingerprint=_fingerprint(run.factory, "escalation", step.station, norm),
                         message=reason,
                     )
                 )
@@ -220,7 +226,7 @@ def extract_paper_cuts(run: PaperCutRun) -> tuple[PaperCutEvent, ...]:
                 factory=run.factory,
                 station=station_name,
                 category=category,
-                fingerprint=_fingerprint(category, station_name, norm),
+                fingerprint=_fingerprint(run.factory, category, station_name, norm),
                 message=msg,
             )
         )
@@ -262,6 +268,7 @@ class PaperCutCollector:
             patterns.append(
                 PaperCutPattern(
                     fingerprint=fp,
+                    factory=first.factory,
                     category=first.category,
                     station=first.station,
                     count=len(items),
