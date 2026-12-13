@@ -1,3 +1,8 @@
+---
+title: Runtimes
+description: Run factories in-process with StepPersistence, or durably with DBOSRuntime or TemporalRuntime.
+---
+
 # Runtimes & Local Crash Recovery
 
 A `Factory` is frozen declaration data: it never imports a workflow engine or holds live worker state. How a factory executes is chosen at call time through a `FactoryRuntime`.
