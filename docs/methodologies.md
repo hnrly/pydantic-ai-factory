@@ -138,6 +138,8 @@ Alongside [Elephant Goldfish](elephant-goldfish.md), `pydantic_ai_factory.method
 
 ```python
 from pydantic_ai_factory.methodologies import (
+    AdversarialCase,
+    AdversarialRefinement,
     CompartmentalizedReview,
     HoldoutScenario,
     HoldoutVerification,
@@ -145,12 +147,16 @@ from pydantic_ai_factory.methodologies import (
 )
 
 print(list_methodologies())
-#> ('elephant_goldfish', 'compartmentalized_review', 'holdout_verification')
+#> ('elephant_goldfish', 'compartmentalized_review', 'holdout_verification', 'adversarial_refinement')
 
 review = CompartmentalizedReview()
 holdout = HoldoutVerification(
     scenarios=(HoldoutScenario(name="non_empty", check=lambda out, _ctx: bool(str(out).strip())),)
 )
-print(review.name, holdout.name)
-#> compartmentalized_review holdout_verification
+refine = AdversarialRefinement(
+    positive_cases=(AdversarialCase(name="missing_source", content="Claim without citation."),),
+    adversary=lambda rule, case: "citation" in rule and "without citation" in case,
+)
+print(review.name, holdout.name, refine.name)
+#> compartmentalized_review holdout_verification adversarial_refinement
 ```
