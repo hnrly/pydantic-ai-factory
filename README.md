@@ -20,24 +20,38 @@ An agent saying it finished is not the same as the work being right. Pydantic AI
 
 ## Build a factory of your own
 
-Install the generic core from PyPI:
+Install the generic core (and your model provider extra) from PyPI:
 
 ```bash
-pip install pydantic-ai-factory
+pip install pydantic-ai-factory "pydantic-ai-slim[anthropic]"
+export ANTHROPIC_API_KEY=...
 ```
 
 Wrap any Pydantic AI agent in a typed station, add a plain-code gate, and run a mission through a `Factory`:
 
 ```python
 from pydantic_ai import Agent
-from pydantic_ai_factory import Factory, MemoryStore, StationContext, gate, passed, failed, station
+from pydantic_ai_factory import (
+    Artifact,
+    Evidence,
+    Factory,
+    MemoryStore,
+    StationContext,
+    Verdict,
+    failed,
+    gate,
+    passed,
+    station,
+)
 
 writer = Agent("anthropic:claude-opus-5-5", name="writer", instructions="Draft a short launch note.")
 
 
 @gate(version="1")
-def has_headline(note: str) -> object:
-    return passed("has a headline") if note.lstrip().startswith("# ") else failed("missing '# ' headline")
+def has_headline(output: Artifact[str], evidence: Evidence) -> Verdict:
+    if output.payload.lstrip().startswith("# "):
+        return passed("has a headline")
+    return failed("missing '# ' headline")
 
 
 @station(gate=has_headline)
