@@ -262,6 +262,8 @@ class RuntimeDispatcher:
         except Exception as error:
             self._mark_failed(job_id, error)
             return
+        finally:
+            self._active_jobs.discard(job_id)
         self._mark_done(job_id)
 
     async def _run_answer(self, job_id: str, answer: Answer) -> None:
@@ -281,6 +283,8 @@ class RuntimeDispatcher:
         except Exception as error:
             self._mark_failed(job_id, error)
             return
+        finally:
+            self._active_jobs.discard(job_id)
         self._mark_done(job_id)
 
 
