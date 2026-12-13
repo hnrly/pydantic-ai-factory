@@ -624,15 +624,20 @@ def test_a_design_needs_behaviour_and_acceptance_criteria() -> None:
         Design.model_validate({**TODO, "acceptance_criteria": []})
 
 
-def test_the_package_exports_the_factory_design_workspaces_and_scripted_model() -> None:
+def test_the_package_exports_the_factory_design_build_workspaces_and_scripted_model() -> None:
     assert sorted(software_package.__all__) == sorted(
         [
+            "BUILDER_INSTRUCTIONS",
+            "DEFAULT_FORBIDDEN_PATHS",
             "DESIGNER_INSTRUCTIONS",
             "DESIGN_GOLDFISH",
             "DESIGN_STANDARDS",
             "Alternative",
+            "BuildBundle",
+            "BuildSummary",
             "Change",
             "Check",
+            "CheckResult",
             "CloudSandboxWorkspace",
             "Decision",
             "Design",
@@ -640,16 +645,23 @@ def test_the_package_exports_the_factory_design_workspaces_and_scripted_model() 
             "GitWorktreeWorkspace",
             "Journey",
             "Risk",
+            "SnapshotCapture",
             "SoftwareFactory",
             "Step",
+            "ValidationReport",
             "WorkspaceIsolationError",
+            "WorkspaceSnapshot",
             "__version__",
+            "build_is_valid",
+            "build_station",
             "design_is_buildable",
             "design_review",
             "design_station",
             "ensure_workspace_capability",
             "is_workspace_capability",
+            "make_build_gate",
             "offline_model",
+            "render_build_markdown",
             "render_markdown",
             "worktree_permissions",
         ]

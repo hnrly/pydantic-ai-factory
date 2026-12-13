@@ -11,13 +11,14 @@ from pydantic_ai.models import Model
 from pydantic_ai_factory import Factory, FactoryDefinitionError, Rework, Station
 from pydantic_ai_factory.factory import Accept
 
+from ._build import BuildBundle
 from ._design import Design
 from ._station import design_station
 
 
 @dataclass(frozen=True, init=False, eq=False, kw_only=True)
 class SoftwareFactory(Factory):
-    """A ready-made factory for building software. Today it has one station, Design.
+    """A ready-made factory for building software: Design, and optionally Build.
 
     Run it with a mission, or a string that becomes one. ``design`` is its Design
     station; by default :func:`design_station` ``(model)``, where a designer agent drafts a
@@ -27,6 +28,10 @@ class SoftwareFactory(Factory):
     back to the designer up to ``repairs`` times; after that a person decides. A design
     that passes waits for a person to approve it. Before drafting, or during review, the
     designer may ask you questions with :class:`~pydantic_ai_factory.AskPerson`.
+
+    Pass ``build=build_station(model, workspace=...)`` to wire the Build station after
+    Design so an approved :class:`Design` flows straight into an immutable
+    :class:`BuildBundle`.
 
     ``workspace``, a capability that supplies one such as ``LocalWorkspace(path)``, is the
     code the design is grounded in, read-only. It is passed to the Design station this
@@ -45,6 +50,7 @@ class SoftwareFactory(Factory):
         *,
         workspace: AbstractCapability[Any] | None = None,
         design: Station[str, Design] | None = None,
+        build: Station[Any, BuildBundle] | None = None,
         repairs: int = 2,
         accept: Accept | None = None,
     ) -> None:
@@ -55,10 +61,15 @@ class SoftwareFactory(Factory):
             )
         if design is None:
             design = design_station(model, workspace=workspace)
+        stations: list[Station[Any, Any]] = [design]
+        rework = [Rework(design, limit=repairs, on_limit="escalate")]
+        if build is not None:
+            stations.append(build)
+            rework.append(Rework(build, limit=repairs, on_limit="escalate"))
         super().__init__(
             "software",
-            [design],
-            rework=[Rework(design, limit=repairs, on_limit="escalate")],
+            stations,
+            rework=rework,
             accept=accept,
             version="2",
         )
