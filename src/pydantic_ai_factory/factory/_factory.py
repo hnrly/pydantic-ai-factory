@@ -26,6 +26,7 @@ from ._runner import (
     run_factory,
     stale_reason,
 )
+from ._runtime import FactoryRuntime
 from ._shape import FactoryShape, described, shape_of
 from ._store import RunConflict, RunNotFound, Store
 
@@ -239,6 +240,7 @@ class Factory:
         run_id: str | None = None,
         on_step: OnStep | None = None,
         budget: Budget | None = None,
+        runtime: FactoryRuntime | None = None,
     ) -> Run:
         """Run ``input`` through the stations until the work finishes or has to stop.
 
@@ -260,6 +262,16 @@ class Factory:
         The call is traced as a span named ``factory`` and the factory's name. See the
         Observability page for the spans inside it.
         """
+        if runtime is not None:
+            return await runtime.start(
+                self,
+                input,
+                store=store,
+                deps=deps,
+                run_id=run_id,
+                on_step=on_step,
+                budget=budget,
+            )
         return await run_factory(
             self,
             input,
@@ -304,6 +316,7 @@ class Factory:
         deps: Any = None,
         on_step: OnStep | None = None,
         budget: Budget | None = None,
+        runtime: FactoryRuntime | None = None,
     ) -> Run:
         """Carry on a run that is waiting for a person, with that person's answer.
 
@@ -321,6 +334,15 @@ class Factory:
         The call is traced as a span of its own, in a new trace, with the same
         ``factory.run.id`` as the run that started the work.
         """
+        if runtime is not None:
+            return await runtime.resume(
+                self,
+                answer,
+                store=store,
+                deps=deps,
+                on_step=on_step,
+                budget=budget,
+            )
         return await resume_factory(
             self, answer, store=store, deps=deps, on_step=on_step, budget=budget
         )
@@ -333,9 +355,19 @@ class Factory:
         deps: Any = None,
         on_step: OnStep | None = None,
         budget: Budget | None = None,
+        runtime: FactoryRuntime | None = None,
     ) -> Run:
         """Carry on a waiting run, from code that is not async. See :meth:`resume`."""
-        return run_sync(self.resume(answer, store=store, deps=deps, on_step=on_step, budget=budget))
+        return run_sync(
+            self.resume(
+                answer,
+                store=store,
+                deps=deps,
+                on_step=on_step,
+                budget=budget,
+                runtime=runtime,
+            )
+        )
 
     def run_sync(
         self,
@@ -346,6 +378,7 @@ class Factory:
         run_id: str | None = None,
         on_step: OnStep | None = None,
         budget: Budget | None = None,
+        runtime: FactoryRuntime | None = None,
     ) -> Run:
         """Run ``input`` through the stations, from code that is not async. See :meth:`run`."""
         return run_sync(
@@ -356,6 +389,7 @@ class Factory:
                 run_id=run_id,
                 on_step=on_step,
                 budget=budget,
+                runtime=runtime,
             )
         )
 
