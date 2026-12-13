@@ -19,6 +19,7 @@ from pydantic_ai.agent import AbstractAgent, AgentRunResult
 from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.conversation import ConversationTypeAdapter
 from pydantic_ai.exceptions import UsageLimitExceeded
+from pydantic_ai.messages import ModelMessage, ModelRequest
 from pydantic_ai.usage import RunUsage
 from typing_extensions import TypeVar as TypeVarWithDefault
 
@@ -50,6 +51,22 @@ DepsT = TypeVarWithDefault("DepsT", default=None)
 StationOutcome = Literal["passed", "failed", "waiting", "not_judged", "did_not_run"]
 WaitingKind = Literal["approval", "escalation", "tool-calls"]
 CheckpointCondition = Callable[[Artifact[Any], Evidence], bool]
+
+
+@dataclass(frozen=True, slots=True)
+class AgentCallContext:
+    """Metadata passed to runtime hooks before ``ctx.run_agent`` invokes an agent."""
+
+    run_id: str
+    station: str
+    attempt: int
+    call_index: int
+    agent: AbstractAgent[Any, Any]
+    agent_name: str
+
+
+AgentCapabilityHook = Callable[[AgentCallContext], Sequence[AbstractCapability[Any]]]
+AgentHistoryHook = Callable[[AgentCallContext], Awaitable[Sequence[ModelMessage] | None]]
 
 
 @dataclass(frozen=True)
@@ -330,6 +347,8 @@ class _Session:
     prior_usage: UsageSummary = field(default_factory=UsageSummary)
     budgets: tuple[tuple[Budget, UsageSummary], ...] = ()
     usage: UsageSummary = field(default_factory=UsageSummary)
+    capability_hook: AgentCapabilityHook | None = None
+    history_hook: AgentHistoryHook | None = None
     closed: bool = False
 
     @property
@@ -568,6 +587,26 @@ class StationContext(Generic[DepsT]):
             kwargs["output_type"] = output_type
         recorded_events: list[Any] = []
         extra_capabilities: list[Any] = list(kwargs.get("capabilities") or ())
+        call_ctx = AgentCallContext(
+            run_id=self.run_id,
+            station=session.station,
+            attempt=self.attempt,
+            call_index=index,
+            agent=agent,
+            agent_name=name,
+        )
+        if session.capability_hook is not None:
+            extra_capabilities.extend(session.capability_hook(call_ctx))
+        if (
+            conversation is None
+            and "message_history" not in kwargs
+            and session.history_hook is not None
+        ):
+            recovered = await session.history_hook(call_ctx)
+            if recovered:
+                kwargs["message_history"] = list(recovered)
+                if isinstance(recovered[-1], ModelRequest):
+                    prompt = None
         if methodologies:
             collector = EvidenceCollector(_sink=recorded_events.append)
             extra_capabilities.append(collector)
@@ -758,6 +797,8 @@ class Station(Generic[InT, OutT]):
         answer: DeferredToolResults | None = None,
         budget: Budget | None = None,
         prior_usage: UsageSummary | None = None,
+        capability_hook: AgentCapabilityHook | None = None,
+        history_hook: AgentHistoryHook | None = None,
     ) -> StationResult:
         """Run this station once and record what happened.
 
@@ -804,6 +845,8 @@ class Station(Generic[InT, OutT]):
                 answer=answer,
                 budget=budget,
                 prior_usage=prior_usage,
+                capability_hook=capability_hook,
+                history_hook=history_hook,
             )
             tracing.annotate(
                 current,
@@ -1187,6 +1230,8 @@ async def _attempt(
     answer: DeferredToolResults | None,
     budget: Budget | None = None,
     prior_usage: UsageSummary | None = None,
+    capability_hook: AgentCapabilityHook | None = None,
+    history_hook: AgentHistoryHook | None = None,
 ) -> StationResult:
     """Do the work of :meth:`Station.run`."""
     given: object = input
@@ -1245,6 +1290,8 @@ async def _attempt(
         budget=effective_budget,
         prior_usage=active_budgets[0][1] if active_budgets else UsageSummary(),
         budgets=tuple(active_budgets),
+        capability_hook=capability_hook,
+        history_hook=history_hook,
     )
     context: StationContext[Any] = StationContext(
         deps=deps,
