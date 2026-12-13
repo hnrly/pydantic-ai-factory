@@ -1025,7 +1025,11 @@ class StationResult(Record):
         """Whether the station's own code completed and returned its output type."""
         if self.outcome == "waiting":
             return self.output_ref is not None
-        return self.outcome != "did_not_run" or self.not_evaluated is not None
+        return (
+            self.outcome != "did_not_run"
+            or self.not_evaluated is not None
+            or self.output_ref is not None
+        )
 
     @property
     def passed(self) -> bool | None:
@@ -1250,8 +1254,12 @@ async def _attempt(
             pause = checkpoint.should_pause(output, evidence)
         except Exception as error:
             logger.exception("checkpoint on station %r raised on attempt %d", station.name, attempt)
-            return did_not_run(
-                f"the checkpoint condition raised {type(error).__name__}: {error}", error
+            return result(
+                "did_not_run",
+                output_ref=output.ref,
+                reason=f"the checkpoint condition raised {type(error).__name__}: {error}",
+                error_type=type(error).__name__,
+                traceback="".join(traceback.format_exception(error)),
             )
         if not pause:
             return result(outcome, output_ref=output.ref, **more)

@@ -652,6 +652,8 @@ async def test_checkpoint_condition_that_raises_errors_the_run_and_marks_station
     run = await Factory("software", [build]).run("ok", store=MemoryStore())
     assert run.outcome == "errored"
     assert run.steps[-1].outcome == "did_not_run"
+    assert run.steps[-1].output_ref is not None
+    assert run.steps[-1].ran is True
     assert run.steps[-1].error_type == "RuntimeError"
 
 
