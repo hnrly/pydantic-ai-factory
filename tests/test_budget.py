@@ -257,3 +257,73 @@ def test_rework_rejects_identical_failure_limit_below_two() -> None:
 
     with pytest.raises(FactoryDefinitionError, match="identical_failure_limit"):
         Factory("bad", [build], rework=[Rework(build, limit=3, identical_failure_limit=1)])
+
+
+async def test_continued_conversation_does_not_double_count_usage() -> None:
+    agent = Agent(TestModel(custom_output_text="ok"), name="cont")
+
+    @station(agents=(agent,))
+    async def multi_turn(ctx: StationContext, text: str) -> str:
+        first = (await ctx.run_agent(agent, text)).output
+        second = (await ctx.run_agent(agent, f"refine:{first}")).output
+        return str(second)
+
+    factory = Factory("f", [multi_turn], budget=Budget(max_requests=3))
+    run = await factory.run("hi", store=MemoryStore())
+
+    assert run.outcome == "passed"
+    assert run.usage.requests == 2
+    assert run.steps[0].usage.requests == 2
+
+
+async def test_station_budget_is_scoped_to_station_while_factory_budget_still_applies() -> None:
+    first_agent = Agent(TestModel(custom_output_text="a"), name="first")
+    second_agent = Agent(TestModel(custom_output_text="b"), name="second")
+
+    @station(agents=(first_agent,))
+    async def step1(ctx: StationContext, text: str) -> str:
+        return str((await ctx.run_agent(first_agent, text)).output)
+
+    @station(agents=(second_agent,), budget=Budget(max_requests=2))
+    async def step2(ctx: StationContext, text: str) -> str:
+        return str((await ctx.run_agent(second_agent, text)).output)
+
+    factory = Factory("f", [step1, step2], budget=Budget(max_requests=3))
+    run = await factory.run("go", store=MemoryStore())
+
+    assert run.outcome == "passed"
+    assert run.usage.requests == 2
+
+
+async def test_failed_agent_call_still_records_spend_on_step_and_run() -> None:
+    agent = Agent(TestModel(custom_output_text="ok"), name="limited")
+
+    @agent.tool_plain
+    def ping() -> str:
+        return "pong"
+
+    @station(agents=(agent,), budget=Budget(max_requests=1, on_exceed="escalate"))
+    async def work(ctx: StationContext, text: str) -> str:
+        return str((await ctx.run_agent(agent, text)).output)
+
+    factory = Factory("f", [work])
+    run = await factory.run("go", store=MemoryStore())
+
+    assert run.outcome == "waiting"
+    assert run.usage.requests >= 1
+    assert run.steps[0].usage.requests >= 1
+
+
+async def test_wall_clock_budget_enforced_after_agent_free_station_completes() -> None:
+    import anyio
+
+    @station(budget=Budget(max_wall_seconds=0.01, on_exceed="halt"))
+    async def slow(ctx: StationContext, text: str) -> str:
+        await anyio.sleep(0.03)
+        return text
+
+    factory = Factory("f", [slow])
+    run = await factory.run("go", store=MemoryStore())
+
+    assert run.outcome == "errored"
+    assert run.steps[0].error_type == "BudgetExceeded"

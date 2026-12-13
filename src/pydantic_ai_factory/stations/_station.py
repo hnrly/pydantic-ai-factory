@@ -13,11 +13,13 @@ from dataclasses import dataclass, field
 from typing import Any, Generic, Literal, Self, TypeVar, cast, overload
 
 from pydantic import Field, ValidationError, model_validator
-from pydantic_ai import Conversation, DeferredToolRequests, DeferredToolResults
+from pydantic_ai import Conversation, DeferredToolRequests, DeferredToolResults, RunContext
 from pydantic_ai._agent_graph import GraphAgentState
 from pydantic_ai.agent import AbstractAgent, AgentRunResult
+from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.conversation import ConversationTypeAdapter
 from pydantic_ai.exceptions import UsageLimitExceeded
+from pydantic_ai.usage import RunUsage
 from typing_extensions import TypeVar as TypeVarWithDefault
 
 from .. import _tracing as tracing
@@ -36,7 +38,7 @@ from ..contracts import DefinitionError, FactoryError, MethodologyRef, Name, Rec
 from ..contracts import run_sync as _run_sync
 from ..gates import Evidence, Gate, GateDecision, NotEvaluated
 from ._ask import ask_request
-from ._budget import Budget, BudgetExceeded, BudgetGuard, UsageSummary
+from ._budget import BUDGET_GUARD_ID, Budget, BudgetExceeded, BudgetGuard, UsageSummary
 
 logger = logging.getLogger("pydantic_ai_factory")
 
@@ -294,6 +296,18 @@ class _ToolCallsWait(BaseException):
 
 
 @dataclass
+class _UsageCapture(AbstractCapability[Any]):
+    """Captures Pydantic AI's live ``RunUsage`` so spend is recorded even if a call fails."""
+
+    captured: list[RunUsage] = field(default_factory=lambda: list[RunUsage]())
+    id: str | None = field(default="_factory_usage_capture", kw_only=True)
+
+    async def for_run(self, ctx: RunContext[Any]) -> _UsageCapture:
+        self.captured.append(ctx.usage)
+        return self
+
+
+@dataclass
 class _Session:
     """What one attempt at a station knows and has recorded. Only the context uses it."""
 
@@ -314,6 +328,7 @@ class _Session:
     in_force: list[Methodology] = field(default_factory=lambda: [])
     budget: Budget | None = None
     prior_usage: UsageSummary = field(default_factory=UsageSummary)
+    budgets: tuple[tuple[Budget, UsageSummary], ...] = ()
     usage: UsageSummary = field(default_factory=UsageSummary)
     closed: bool = False
 
@@ -553,28 +568,53 @@ class StationContext(Generic[DepsT]):
             kwargs["output_type"] = output_type
         recorded_events: list[Any] = []
         extra_capabilities: list[Any] = list(kwargs.get("capabilities") or ())
+        usage_capture = _UsageCapture()
+        extra_capabilities.append(usage_capture)
         if methodologies:
             collector = EvidenceCollector(_sink=recorded_events.append)
             extra_capabilities.append(collector)
-        if session.budget is not None:
-            spent = session.prior_usage + session.usage
-            extra_capabilities.append(BudgetGuard(budget=session.budget, prior_usage=spent))
-            if "usage_limits" not in kwargs:
-                limits = session.budget.to_usage_limits(spent=spent)
-                if limits is not None:
-                    kwargs["usage_limits"] = limits
-        if extra_capabilities:
-            kwargs["capabilities"] = extra_capabilities
+        conv_baseline = (
+            UsageSummary.from_run_usage(conversation.usage)
+            if conversation is not None
+            else UsageSummary()
+        )
+        active_budgets = session.budgets or (
+            ((session.budget, session.prior_usage),) if session.budget is not None else ()
+        )
+        for idx, (active_budget, active_prior) in enumerate(active_budgets):
+            spent = active_prior + session.usage
+            guard_id = BUDGET_GUARD_ID if idx == 0 else f"{BUDGET_GUARD_ID}_{idx}"
+            extra_capabilities.append(
+                BudgetGuard(
+                    budget=active_budget,
+                    prior_usage=spent,
+                    baseline_usage=conv_baseline,
+                    id=guard_id,
+                )
+            )
+        if active_budgets and "usage_limits" not in kwargs:
+            primary_budget, primary_prior = active_budgets[0]
+            limits = primary_budget.to_usage_limits(
+                spent=primary_prior + session.usage,
+                baseline=conv_baseline,
+            )
+            if limits is not None:
+                kwargs["usage_limits"] = limits
+        kwargs["capabilities"] = extra_capabilities
         extra = sum(methodology.output_retries for methodology in methodologies)
         if extra:
             kwargs["retries"] = _widen_output_retries(agent, kwargs.get("retries"), extra)
-        result: AgentRunResult[Any] = await agent.run(
-            prompt,
-            conversation=conversation,
-            deferred_tool_results=deferred_results,
-            **kwargs,
-        )
-        session.usage = session.usage + UsageSummary.from_run_usage(result.usage)
+        try:
+            result: AgentRunResult[Any] = await agent.run(
+                prompt,
+                conversation=conversation,
+                deferred_tool_results=deferred_results,
+                **kwargs,
+            )
+        finally:
+            if usage_capture.captured:
+                call_delta = UsageSummary.from_run_usage(usage_capture.captured[-1]) - conv_baseline
+                session.usage = session.usage + call_delta
         evidence: list[ArtifactRef] = []
         for event in recorded_events:
             recorded = session.artifact(event.payload, inputs=(session.input.ref,))
@@ -1174,7 +1214,12 @@ async def _attempt(
         )
     await store.put(incoming)
 
-    effective_budget = station.budget or budget
+    active_budgets: list[tuple[Budget, UsageSummary]] = []
+    if station.budget is not None:
+        active_budgets.append((station.budget, UsageSummary()))
+    if budget is not None and budget is not station.budget:
+        active_budgets.append((budget, prior_usage or UsageSummary()))
+    effective_budget = active_budgets[0][0] if active_budgets else None
     started = time.monotonic()
     session = _Session(
         station=station.name,
@@ -1189,7 +1234,8 @@ async def _attempt(
         answer=answer,
         waiting=resume.waiting if resume is not None else None,
         budget=effective_budget,
-        prior_usage=prior_usage or UsageSummary(),
+        prior_usage=active_budgets[0][1] if active_budgets else UsageSummary(),
+        budgets=tuple(active_budgets),
     )
     context: StationContext[Any] = StationContext(
         deps=deps,
@@ -1287,6 +1333,26 @@ async def _attempt(
         return did_not_run(f"the station raised {type(error).__name__}: {error}", error)
     finally:
         session.closed = True
+
+    elapsed = round(max(0.0, time.monotonic() - started), 6)
+    step_usage = session.usage.model_copy(update={"wall_seconds": elapsed})
+    for active_budget, active_prior in active_budgets:
+        if active_budget.on_exceed == "submit_best_effort":
+            continue
+        reason = active_budget.exceeded_reason(
+            active_prior + step_usage,
+            elapsed_seconds=active_prior.wall_seconds + elapsed,
+        )
+        if reason is not None:
+            if active_budget.on_exceed == "escalate":
+                return result(
+                    "waiting",
+                    waiting=escalation((f"budget exceeded: {reason}",), None),
+                )
+            return did_not_run(
+                f"budget exceeded: {reason}",
+                BudgetExceeded(reason, usage=active_prior + step_usage),
+            )
 
     output = await record_output(produced)
     if isinstance(output, StationResult):

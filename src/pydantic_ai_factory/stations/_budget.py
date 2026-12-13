@@ -77,6 +77,19 @@ class UsageSummary(Record):
             wall_seconds=round(self.wall_seconds + other.wall_seconds, 6),
         )
 
+    def __sub__(self, other: UsageSummary) -> UsageSummary:
+        """Return the non-negative delta between two usage summaries."""
+        return UsageSummary(
+            requests=max(0, self.requests - other.requests),
+            tool_calls=max(0, self.tool_calls - other.tool_calls),
+            input_tokens=max(0, self.input_tokens - other.input_tokens),
+            output_tokens=max(0, self.output_tokens - other.output_tokens),
+            cache_read_tokens=max(0, self.cache_read_tokens - other.cache_read_tokens),
+            cache_write_tokens=max(0, self.cache_write_tokens - other.cache_write_tokens),
+            cost_usd=round(max(0.0, self.cost_usd - other.cost_usd), 8),
+            wall_seconds=round(max(0.0, self.wall_seconds - other.wall_seconds), 6),
+        )
+
     @classmethod
     def from_run_usage(cls, usage: RunUsage, *, wall_seconds: float = 0.0) -> UsageSummary:
         """Build a summary from Pydantic AI's :class:`RunUsage`."""
@@ -154,7 +167,12 @@ class Budget(Record):
             return f"tool-call budget exceeded ({usage.tool_calls}/{self.max_tool_calls})"
         return None
 
-    def to_usage_limits(self, *, spent: UsageSummary | None = None) -> UsageLimits | None:
+    def to_usage_limits(
+        self,
+        *,
+        spent: UsageSummary | None = None,
+        baseline: UsageSummary | None = None,
+    ) -> UsageLimits | None:
         """Translate remaining token/cost/request/tool limits into Pydantic AI ``UsageLimits``."""
         if (
             self.max_tokens is None
@@ -164,19 +182,24 @@ class Budget(Record):
         ):
             return None
         used = spent or UsageSummary()
+        base = baseline or UsageSummary()
         total_tokens_limit = (
-            max(1, self.max_tokens - used.total_tokens) if self.max_tokens is not None else None
+            max(1, self.max_tokens - used.total_tokens + base.total_tokens)
+            if self.max_tokens is not None
+            else None
         )
         cost_limit = (
-            Decimal(str(max(0.0, self.max_cost_usd - used.cost_usd)))
+            Decimal(str(max(0.0, self.max_cost_usd - used.cost_usd + base.cost_usd)))
             if self.max_cost_usd is not None
             else None
         )
         request_limit = (
-            max(1, self.max_requests - used.requests) if self.max_requests is not None else None
+            max(1, self.max_requests - used.requests + base.requests)
+            if self.max_requests is not None
+            else None
         )
         tool_calls_limit = (
-            max(0, self.max_tool_calls - used.tool_calls)
+            max(0, self.max_tool_calls - used.tool_calls + base.tool_calls)
             if self.max_tool_calls is not None
             else None
         )
@@ -204,6 +227,7 @@ class BudgetGuard(AbstractCapability[Any]):
 
     budget: Budget
     prior_usage: UsageSummary = field(default_factory=UsageSummary)
+    baseline_usage: UsageSummary = field(default_factory=UsageSummary)
     keep_tools: frozenset[str] = field(default_factory=lambda: frozenset[str]())
     clock: Callable[[], float] = field(default=time.monotonic, repr=False, compare=False)
     id: str | None = field(default=BUDGET_GUARD_ID, kw_only=True)
@@ -215,7 +239,7 @@ class BudgetGuard(AbstractCapability[Any]):
         return guard
 
     def _combined_usage(self, ctx: RunContext[Any]) -> tuple[UsageSummary, float]:
-        current = UsageSummary.from_run_usage(ctx.usage)
+        current = UsageSummary.from_run_usage(ctx.usage) - self.baseline_usage
         combined = self.prior_usage + current
         elapsed = max(0.0, self.clock() - self._started_at) if self._started_at is not None else 0.0
         return combined, self.prior_usage.wall_seconds + elapsed
