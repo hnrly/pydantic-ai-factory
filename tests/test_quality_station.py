@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -177,7 +178,12 @@ def test_quality_station_applies_patch_in_clean_room_git_worktree(tmp_path: Path
     quality = quality_station(
         review=False,
         repo_path=repo,
-        checks=(("verify_value", "python3 -c 'import app; assert app.VALUE == 42'"),),
+        checks=(
+            (
+                "verify_value",
+                f'"{sys.executable}" -c "import app; assert app.VALUE == 42"',
+            ),
+        ),
     )
     store = MemoryStore()
     result = quality.run_sync(bundle, store=store)
