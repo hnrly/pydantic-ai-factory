@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 from pydantic_ai.models import Model
 
+from .._redaction import DEFAULT_REDACTOR, SecretRedactor
 from ..contracts import FactoryError
 from ..factory import (
     Actor,
@@ -55,6 +56,7 @@ def board_app(
     actor_of: Callable[[Request], Actor | None] | None = None,
     authorizer: Authorizer | None = None,
     sse_interval: float = 1.0,
+    redactor: SecretRedactor | None = DEFAULT_REDACTOR,
 ) -> FastAPI:
     """Serve a factory as a board: a FastAPI app with the API under ``/api`` and the page at ``/``.
 
@@ -90,6 +92,7 @@ def board_app(
         actor_of=actor_of,
         authorizer=authorizer,
         sse_interval=sse_interval,
+        redactor=redactor,
     )
 
 

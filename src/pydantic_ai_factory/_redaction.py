@@ -1,0 +1,194 @@
+"""Secret redaction for logs, OpenTelemetry traces, artifacts, and Board API responses.
+
+This is a side module that any layer may use. It depends only on the standard library
+so logging filters, tracing spans, artifact helpers, and the web board all share one
+canonical set of credential patterns.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+__all__ = [
+    "DEFAULT_REDACTOR",
+    "DEFAULT_SECRET_KEYS",
+    "DEFAULT_SECRET_PATTERNS",
+    "REDACTED",
+    "RedactingFilter",
+    "SecretRedactor",
+    "install_log_redaction",
+    "redact_text",
+    "redact_value",
+]
+
+REDACTED = "[REDACTED]"
+
+DEFAULT_SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "openai_or_anthropic_key",
+        re.compile(r"\bsk-(?:(?:ant|proj|live|test)-[A-Za-z0-9_-]{20,}|[A-Za-z0-9]{20,})"),
+    ),
+    ("github_token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}")),
+    ("github_pat", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{50,}")),
+    ("pypi_token", re.compile(r"\bpypi-[A-Za-z0-9_-]{50,}")),
+    ("slack_token", re.compile(r"\b(?:xox[abprs]|xapp)-[A-Za-z0-9-]{20,}")),
+    ("aws_access_key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
+    ("google_api_key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
+    (
+        "private_key_block",
+        re.compile(
+            r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY(?: BLOCK)?-----"
+            r"[\s\S]*?"
+            r"-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY(?: BLOCK)?-----"
+        ),
+    ),
+    (
+        "private_key_header",
+        re.compile(r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY(?: BLOCK)?-----"),
+    ),
+    (
+        "bearer_token",
+        re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{16,}"),
+    ),
+    (
+        "url_credentials",
+        re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@]+:)([^/\s@]+)(@)"),
+    ),
+)
+
+DEFAULT_SECRET_KEYS: frozenset[str] = frozenset(
+    {
+        "api_key",
+        "apikey",
+        "access_token",
+        "refresh_token",
+        "auth_token",
+        "bearer_token",
+        "token",
+        "secret",
+        "secret_key",
+        "client_secret",
+        "signing_secret",
+        "webhook_secret",
+        "password",
+        "passwd",
+        "private_key",
+        "authorization",
+    }
+)
+
+
+@dataclass(frozen=True)
+class SecretRedactor:
+    """Pure, immutable redactor for text and nested JSON-compatible structures."""
+
+    patterns: tuple[tuple[str, re.Pattern[str]], ...] = field(
+        default_factory=lambda: DEFAULT_SECRET_PATTERNS
+    )
+    sensitive_keys: frozenset[str] = field(default_factory=lambda: DEFAULT_SECRET_KEYS)
+    replacement: str = REDACTED
+
+    def redact_text(self, text: str) -> str:
+        """Return ``text`` with every matching secret replaced by :attr:`replacement`."""
+        result = text
+        for name, pattern in self.patterns:
+            if name == "url_credentials":
+                result = pattern.sub(rf"\1{self.replacement}\3", result)
+            elif name == "bearer_token":
+                result = pattern.sub(f"Bearer {self.replacement}", result)
+            else:
+                result = pattern.sub(self.replacement, result)
+        return result
+
+    def is_sensitive_key(self, key: str) -> bool:
+        """Return ``True`` when a mapping key names a secret field."""
+        normalised = key.strip().lower().replace("-", "_")
+        if normalised in self.sensitive_keys:
+            return True
+        if normalised.startswith("x_"):
+            return normalised[2:] in self.sensitive_keys
+        return False
+
+    def redact_value(self, value: Any) -> Any:
+        """Recursively redact strings and sensitive mapping entries without mutating ``value``."""
+        if isinstance(value, str):
+            return self.redact_text(value)
+        if isinstance(value, Mapping):
+            out: dict[Any, Any] = {}
+            for key, item in value.items():  # pyright: ignore[reportUnknownVariableType]
+                if isinstance(key, str) and self.is_sensitive_key(key):
+                    out[key] = self.replacement if item is not None else None
+                else:
+                    out[key] = self.redact_value(item)
+            return out
+        if isinstance(value, list):
+            return [self.redact_value(item) for item in value]  # pyright: ignore[reportUnknownVariableType]
+        if isinstance(value, tuple):
+            return tuple(self.redact_value(item) for item in value)  # pyright: ignore[reportUnknownVariableType]
+        return value
+
+    def contains_secret(self, text: str) -> bool:
+        """Return ``True`` if ``text`` matches any configured secret pattern."""
+        return self.redact_text(text) != text
+
+    def with_patterns(
+        self, extra_patterns: Sequence[tuple[str, re.Pattern[str]]]
+    ) -> SecretRedactor:
+        """Return a new redactor extending :attr:`patterns` with ``extra_patterns``."""
+        return SecretRedactor(
+            patterns=(*self.patterns, *extra_patterns),
+            sensitive_keys=self.sensitive_keys,
+            replacement=self.replacement,
+        )
+
+
+DEFAULT_REDACTOR = SecretRedactor()
+
+
+def redact_text(text: str, *, redactor: SecretRedactor = DEFAULT_REDACTOR) -> str:
+    """Redact credentials from ``text`` using ``redactor``."""
+    return redactor.redact_text(text)
+
+
+def redact_value(value: Any, *, redactor: SecretRedactor = DEFAULT_REDACTOR) -> Any:
+    """Recursively redact credentials from ``value`` using ``redactor``."""
+    return redactor.redact_value(value)
+
+
+class RedactingFilter(logging.Filter):
+    """Standard :class:`logging.Filter` that redacts secrets before records leave the logger."""
+
+    def __init__(self, redactor: SecretRedactor = DEFAULT_REDACTOR) -> None:
+        super().__init__()
+        self._redactor = redactor
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = self._redactor.redact_text(record.msg)
+        if record.args:
+            if isinstance(record.args, Mapping):
+                record.args = self._redactor.redact_value(record.args)
+            else:
+                record.args = tuple(self._redactor.redact_value(arg) for arg in record.args)
+        if isinstance(record.exc_text, str):
+            record.exc_text = self._redactor.redact_text(record.exc_text)
+        return True
+
+
+def install_log_redaction(
+    logger_name: str = "pydantic_ai_factory",
+    *,
+    redactor: SecretRedactor = DEFAULT_REDACTOR,
+) -> RedactingFilter:
+    """Attach a :class:`RedactingFilter` to ``logger_name`` if one is not already installed."""
+    logger = logging.getLogger(logger_name)
+    for existing in logger.filters:
+        if isinstance(existing, RedactingFilter):
+            return existing
+    flt = RedactingFilter(redactor)
+    logger.addFilter(flt)
+    return flt

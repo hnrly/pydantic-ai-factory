@@ -19,6 +19,7 @@ from pydantic import (
     ValidationError,
 )
 
+from .._redaction import DEFAULT_REDACTOR, SecretRedactor
 from ..contracts import Digest, FactoryError, MethodologyRef, Name, Record, digest_of
 
 PayloadT = TypeVar("PayloadT")
@@ -288,3 +289,34 @@ def verify_body(ref: ArtifactRef, body: dict[str, Any]) -> None:
         raise ArtifactCorrupt(
             f"artifact {ref} does not match its digest: expected {ref.digest}, found {actual}"
         )
+
+
+def redact_artifact(
+    artifact: Artifact[PayloadT],
+    *,
+    redactor: SecretRedactor = DEFAULT_REDACTOR,
+) -> Artifact[PayloadT]:
+    """Return a content-addressed copy of ``artifact`` with secrets redacted from its payload.
+
+    When the payload contains no matching secrets, ``artifact`` is returned unchanged so
+    its digest stays identical. When secrets are redacted, the returned artifact carries
+    a freshly computed digest covering the redacted body and passes :meth:`Artifact.verify`.
+    """
+    adapter = _adapter(artifact._payload_type)  # pyright: ignore[reportPrivateUsage]
+    dumped = adapter.dump_python(artifact.payload, mode="json")
+    redacted_json = redactor.redact_value(dumped)
+    if redacted_json == dumped:
+        return artifact
+    validated: PayloadT = adapter.validate_python(redacted_json)
+    return Artifact.create(
+        validated,
+        payload_type=artifact._payload_type,  # pyright: ignore[reportPrivateUsage]
+        type=artifact.ref.type,
+        produced_by=artifact.produced_by,
+        inputs=artifact.inputs,
+        supersedes=artifact.supersedes,
+        mission_id=artifact.mission_id,
+        methodologies=artifact.methodologies,
+        created_at=artifact.created_at,
+        schema_version=artifact.schema_version,
+    )
