@@ -57,9 +57,47 @@ DEFAULT_SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
     (
         "url_credentials",
-        re.compile(r"\b([a-zA-Z][a-zA-Z0-9+.-]{0,15}://[^/\s:@]{1,128}:)([^/\s@]{1,256})(@)"),
+        re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@]+:)([^/\s@]+)(@)"),
     ),
 )
+
+_SCHEME_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-")
+
+
+def _redact_url_credentials(text: str, replacement: str) -> str:
+    """Redact passwords in ``scheme://user:password@host`` URLs in linear time."""
+    if "://" not in text:
+        return text
+    out: list[str] = []
+    pos = 0
+    length = len(text)
+    while True:
+        sep = text.find("://", pos)
+        if sep == -1:
+            out.append(text[pos:])
+            return "".join(out)
+        # Verify a valid RFC 3986 scheme immediately precedes "://".
+        scheme_start = sep
+        while scheme_start > pos and text[scheme_start - 1] in _SCHEME_CHARS:
+            scheme_start -= 1
+        valid_scheme = scheme_start < sep and text[scheme_start].isalpha()
+        authority_start = sep + 3
+        # Scan authority up to whitespace, '/', '?', or '#'.
+        authority_end = authority_start
+        while authority_end < length and text[authority_end] not in " \t\r\n/?#":
+            authority_end += 1
+        authority = text[authority_start:authority_end]
+        at_idx = authority.rfind("@")
+        colon_idx = authority.find(":", 0, at_idx) if at_idx > 0 else -1
+        if valid_scheme and at_idx > 0 and 0 < colon_idx < at_idx - 1:
+            out.append(text[pos : authority_start + colon_idx + 1])
+            out.append(replacement)
+            out.append(text[authority_start + at_idx : authority_end])
+            pos = authority_end
+        else:
+            out.append(text[pos:authority_start])
+            pos = authority_start
+
 
 DEFAULT_SECRET_KEYS: frozenset[str] = frozenset(
     {
@@ -98,8 +136,7 @@ class SecretRedactor:
         result = text
         for name, pattern in self.patterns:
             if name == "url_credentials":
-                if "://" in result:
-                    result = pattern.sub(rf"\1{self.replacement}\3", result)
+                result = _redact_url_credentials(result, self.replacement)
             elif name == "bearer_token":
                 result = pattern.sub(f"Bearer {self.replacement}", result)
             else:
