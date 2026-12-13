@@ -41,6 +41,7 @@ from ._station import repository_skills
 from .workspaces import (
     GitWorktreeWorkspace,
     WorkspaceIsolationError,
+    active_worktree_path,
     ensure_workspace_capability,
     worktree_permissions,
 )
@@ -213,6 +214,39 @@ def _matches_forbidden(path: str, patterns: Sequence[str]) -> str | None:
     return None
 
 
+def _paths_from_patch(patch: str) -> list[str]:
+    """Extract all file paths (including rename sources/targets) referenced in a git patch."""
+    found: list[str] = []
+    for line in patch.splitlines():
+        if line.startswith("diff --git a/"):
+            rest = line[len("diff --git a/") :]
+            if " b/" in rest:
+                src, dst = rest.split(" b/", 1)
+                found.append(src)
+                found.append(dst)
+        elif line.startswith("rename from "):
+            found.append(line[len("rename from ") :])
+        elif line.startswith("rename to "):
+            found.append(line[len("rename to ") :])
+    return found
+
+
+def _forbidden_hits(
+    changed_files: Sequence[str], patch: str, patterns: Sequence[str]
+) -> list[tuple[str, str]]:
+    """Return ``(path, matched_pattern)`` for every forbidden path in files or patch headers."""
+    seen: set[str] = set()
+    hits: list[tuple[str, str]] = []
+    for path in (*changed_files, *_paths_from_patch(patch)):
+        if path in seen:
+            continue
+        seen.add(path)
+        matched = _matches_forbidden(path, patterns)
+        if matched is not None:
+            hits.append((path, matched))
+    return hits
+
+
 def _latest_validation_report(bundle: BuildBundle, evidence: Evidence | None) -> ValidationReport:
     """Prefer ``bundle.validation`` when populated, else the latest recorded report."""
     if bundle.validation.checks:
@@ -236,10 +270,8 @@ def make_build_gate(*, forbidden_paths: Sequence[str] = DEFAULT_FORBIDDEN_PATHS)
         if not b.changed_files or not b.git_patch.strip():
             reasons.append("build produced an empty diff (no files changed)")
 
-        for path in b.changed_files:
-            matched = _matches_forbidden(path, patterns)
-            if matched is not None:
-                reasons.append(f"forbidden path touched: {path!r} (matches {matched!r})")
+        for path, matched in _forbidden_hits(b.changed_files, b.git_patch, patterns):
+            reasons.append(f"forbidden path touched: {path!r} (matches {matched!r})")
 
         report = _latest_validation_report(b, evidence)
         for check in report.failed_checks:
@@ -295,13 +327,16 @@ def _capture_local_git_snapshot(root_dir: Path) -> WorkspaceSnapshot:
     ]
     if untracked:
         _git_bytes(root_dir, "add", "-N", "--", *untracked)
-    patch = _git_bytes(root_dir, "diff", "--no-color", "HEAD").decode("utf-8", errors="replace")
+    patch = _git_bytes(root_dir, "diff", "--no-color", "--binary", "HEAD").decode(
+        "utf-8", errors="replace"
+    )
     raw_tracked = _git_bytes(
         root_dir,
         "-c",
         "core.quotepath=false",
         "diff",
         "-z",
+        "--no-renames",
         "--name-only",
         "HEAD",
     )
@@ -319,18 +354,22 @@ def _capture_local_git_snapshot(root_dir: Path) -> WorkspaceSnapshot:
     )
 
 
-def _capture_default_snapshot(workspace: AbstractCapability[Any]) -> WorkspaceSnapshot:
+def _capture_default_snapshot(
+    workspace: AbstractCapability[Any], *, active_path: Path | None = None
+) -> WorkspaceSnapshot:
     if isinstance(workspace, GitWorktreeWorkspace):
         worktree_path = workspace.worktree_path
-        if worktree_path is None:
-            raise WorkspaceIsolationError(
-                "GitWorktreeWorkspace has not been prepared before capturing BuildBundle"
+        if worktree_path is not None:
+            return WorkspaceSnapshot(
+                base_sha=workspace.base_sha or "",
+                git_patch=workspace.diff(),
+                changed_files=tuple(workspace.changed_files()),
+                workspace_snapshot_ref=str(worktree_path),
             )
-        return WorkspaceSnapshot(
-            base_sha=workspace.base_sha or "",
-            git_patch=workspace.diff(),
-            changed_files=tuple(workspace.changed_files()),
-            workspace_snapshot_ref=str(worktree_path),
+        if active_path is not None:
+            return _capture_local_git_snapshot(active_path)
+        raise WorkspaceIsolationError(
+            "GitWorktreeWorkspace has no active worktree to capture a BuildBundle from"
         )
     if isinstance(workspace, LocalWorkspace):
         return _capture_local_git_snapshot(Path(workspace.working_dir).resolve())
@@ -443,23 +482,36 @@ def build_station(
         else make_build_gate(forbidden_paths=forbidden_paths)
     )
 
+    patterns = tuple(forbidden_paths)
+
     @station(name=name, version="1", gate=build_gate, approval=approval, agents=[builder])
     async def _build(ctx: StationContext[Any], work: Design) -> BuildBundle:
-        if (
-            isinstance(validated_workspace, GitWorktreeWorkspace)
-            and validated_workspace.worktree_path is None
-        ):
-            validated_workspace.prepare()
-
         prompt = _format_build_prompt(work)
         result = await ctx.run_agent(builder, prompt)
         summary = result.output
 
-        if capture_snapshot is not None:
-            raw = capture_snapshot(validated_workspace)
-            snapshot = await raw if isinstance(raw, Awaitable) else raw
-        else:
-            snapshot = _capture_default_snapshot(validated_workspace)
+        ephemeral_path: Path | None = None
+        if (
+            isinstance(validated_workspace, GitWorktreeWorkspace)
+            and validated_workspace.worktree_path is None
+        ):
+            ephemeral_path = active_worktree_path()
+
+        try:
+            if capture_snapshot is not None:
+                raw = capture_snapshot(validated_workspace)
+                snapshot = await raw if isinstance(raw, Awaitable) else raw
+            else:
+                snapshot = _capture_default_snapshot(
+                    validated_workspace, active_path=ephemeral_path
+                )
+        finally:
+            if (
+                ephemeral_path is not None
+                and isinstance(validated_workspace, GitWorktreeWorkspace)
+                and validated_workspace.worktree_path is None
+            ):
+                validated_workspace.remove_worktree(ephemeral_path, remove_parent_temp=True)
 
         validation = ValidationReport()
         for cap in methods:
@@ -467,9 +519,17 @@ def build_station(
             if isinstance(latest, ValidationReport):
                 validation = latest
 
+        # Never persist secret diffs into the artifact store; redact the patch when a
+        # forbidden path was touched while keeping changed_files so the gate still rejects.
+        git_patch = (
+            ""
+            if _forbidden_hits(snapshot.changed_files, snapshot.git_patch, patterns)
+            else snapshot.git_patch
+        )
+
         return BuildBundle(
             base_sha=snapshot.base_sha,
-            git_patch=snapshot.git_patch,
+            git_patch=git_patch,
             changed_files=snapshot.changed_files,
             validation=validation,
             summary=summary.summary,
