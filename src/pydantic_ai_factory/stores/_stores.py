@@ -908,10 +908,13 @@ class SQLiteStore(SyncReads):
         conditions: list[str] = []
         parameters: dict[str, Any] = {"limit": listing.limit}
         if listing.outcomes is not None:
-            names = sorted(listing.outcomes)
-            marks = ", ".join(f":outcome{n}" for n in range(len(names)))
+            names = set(listing.outcomes)
+            if "errored" in names:
+                names.add("did_not_run")
+            ordered = sorted(names)
+            marks = ", ".join(f":outcome{n}" for n in range(len(ordered)))
             conditions.append(f"outcome IN ({marks})")
-            parameters.update({f"outcome{n}": name for n, name in enumerate(names)})
+            parameters.update({f"outcome{n}": name for n, name in enumerate(ordered)})
         if listing.factory is not None:
             conditions.append("factory = :factory")
             parameters["factory"] = listing.factory

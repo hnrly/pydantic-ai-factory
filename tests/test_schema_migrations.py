@@ -251,7 +251,7 @@ async def test_sqlite_store_upcasts_stored_runs_and_artifacts_and_locks_schema(
             (
                 run.run_id,
                 run.factory,
-                "errored",
+                "did_not_run",
                 run.revision,
                 "2026-01-01T00:00:00.000000Z",
                 "2026-01-01T00:00:00.000000Z",
@@ -265,6 +265,10 @@ async def test_sqlite_store_upcasts_stored_runs_and_artifacts_and_locks_schema(
     loaded = await store.get_run(run.run_id)
     assert loaded.schema_version == 1
     assert loaded.outcome == "errored"
+
+    errored = await store.list_runs(outcome="errored")
+    assert [r.run_id for r in errored] == [run.run_id]
+    assert errored[0].outcome == "errored"
 
 
 @pytest.mark.anyio

@@ -359,7 +359,10 @@ class PostgresStore(SyncReads):
             return f"${len(args)}"
 
         if listing.outcomes is not None:
-            conditions.append(f"outcome = ANY({_arg(sorted(listing.outcomes))}::text[])")
+            outcomes = set(listing.outcomes)
+            if "errored" in outcomes:
+                outcomes.add("did_not_run")
+            conditions.append(f"outcome = ANY({_arg(sorted(outcomes))}::text[])")
         if listing.factory is not None:
             conditions.append(f"factory = {_arg(listing.factory)}")
         if listing.tenant is not None:
