@@ -313,11 +313,19 @@ def _git_bytes(cwd: Path, *args: str) -> bytes:
 def _capture_local_git_snapshot(
     root_dir: Path, *, base_sha: str | None = None
 ) -> WorkspaceSnapshot:
-    resolved_base = (
-        base_sha
-        if base_sha
-        else _git_bytes(root_dir, "rev-parse", "HEAD").decode("utf-8", errors="replace").strip()
-    )
+    if base_sha:
+        try:
+            resolved_base = (
+                _git_bytes(root_dir, "merge-base", "HEAD", base_sha)
+                .decode("utf-8", errors="replace")
+                .strip()
+            ) or base_sha
+        except WorkspaceIsolationError:
+            resolved_base = base_sha
+    else:
+        resolved_base = (
+            _git_bytes(root_dir, "rev-parse", "HEAD").decode("utf-8", errors="replace").strip()
+        )
     raw_untracked = _git_bytes(
         root_dir,
         "-c",
@@ -497,15 +505,17 @@ def build_station(
     @station(name=name, version="1", gate=build_gate, approval=approval, agents=[builder])
     async def _build(ctx: StationContext[Any], work: Design) -> BuildBundle:
         ephemeral_base_sha: str | None = None
+        ephemeral_repo_root: Path | None = None
         if (
             isinstance(validated_workspace, GitWorktreeWorkspace)
             and validated_workspace.worktree_path is None
         ):
+            ephemeral_repo_root = Path(validated_workspace.repo_path).expanduser().resolve()
             ephemeral_base_sha = (
                 _git_bytes(
-                    Path(validated_workspace.repo_path),
+                    ephemeral_repo_root,
                     "rev-parse",
-                    validated_workspace.base_ref,
+                    f"{validated_workspace.base_ref}^{{commit}}",
                 )
                 .decode("utf-8", errors="replace")
                 .strip()
@@ -542,10 +552,10 @@ def build_station(
                     ephemeral_path,
                     remove_parent_temp=validated_workspace.worktree_dir is None,
                 )
-                if validated_workspace.branch is not None:
+                if validated_workspace.branch is not None and ephemeral_repo_root is not None:
                     with contextlib.suppress(WorkspaceIsolationError):
                         _git_bytes(
-                            Path(validated_workspace.repo_path),
+                            ephemeral_repo_root,
                             "branch",
                             "-D",
                             validated_workspace.branch,
