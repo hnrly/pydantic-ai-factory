@@ -308,6 +308,9 @@ def _agent_model_name(agent: AbstractAgent[Any, Any], default_model: str | None)
     if isinstance(model_obj, str):
         return model_obj
     if model_obj is not None:
+        model_id = getattr(model_obj, "model_id", None)
+        if isinstance(model_id, str) and model_id:
+            return "test" if model_id == "test:test" else model_id
         model_name = getattr(model_obj, "model_name", None)
         if isinstance(model_name, str) and model_name:
             return model_name
