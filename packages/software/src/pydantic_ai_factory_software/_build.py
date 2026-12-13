@@ -537,7 +537,10 @@ def build_station(
                 and isinstance(validated_workspace, GitWorktreeWorkspace)
                 and validated_workspace.worktree_path is None
             ):
-                validated_workspace.remove_worktree(ephemeral_path, remove_parent_temp=True)
+                validated_workspace.remove_worktree(
+                    ephemeral_path,
+                    remove_parent_temp=validated_workspace.worktree_dir is None,
+                )
 
         validation = ValidationReport()
         for cap in methods:
