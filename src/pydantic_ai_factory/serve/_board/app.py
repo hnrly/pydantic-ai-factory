@@ -345,7 +345,7 @@ def _add_routes(
             tuple(station_approvers(factory, waiting_station))
             if (
                 run.waiting is not None
-                and run.waiting.kind == "approval"
+                and run.waiting.kind in ("approval", "escalation")
                 and waiting_station is not None
             )
             else ()
