@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, ClassVar
@@ -10,7 +12,6 @@ from pydantic import Field
 from pydantic_ai import ModelRetry, RunContext
 from pydantic_ai.capabilities import AbstractCapability, CombinedCapability, OutputContext
 from pydantic_ai.toolsets import FunctionToolset
-from pydantic_ai_harness.skills import Skills
 
 from pydantic_ai_factory import Artifact, Evidence, Methodology, Verdict, failed, passed
 from pydantic_ai_factory.contracts import Record
@@ -64,11 +65,29 @@ class SpecDriven(Methodology):
 
     _report: SpecCoverageReport | None = field(default=None, init=False, repr=False, compare=False)
     _retries_used: int = field(default=0, init=False, repr=False, compare=False)
-    _skills: Skills[Any] = field(init=False, repr=False, compare=False)
+    _skills: AbstractCapability[Any] | None = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         super().__post_init__()
         self._skills = bundled_software_skill("spec-driven", self.skills_dir)
+
+    def apply(self, visitor: Callable[[AbstractCapability[Any]], None]) -> None:
+        visitor(self)
+        if self._skills is not None:
+            self._skills.apply(visitor)
+
+    def visit_and_replace(
+        self, visitor: Callable[[AbstractCapability[Any]], AbstractCapability[Any] | None]
+    ) -> AbstractCapability[Any] | None:
+        replaced = visitor(self)
+        if replaced is not self:
+            return replaced
+        skills = self._skills.visit_and_replace(visitor) if self._skills is not None else None
+        if skills is self._skills:
+            return self
+        changed = copy.copy(self)
+        changed._skills = skills
+        return changed
 
     async def for_run(self, ctx: RunContext[Any]) -> AbstractCapability[Any]:
         fresh = type(self)(
@@ -76,6 +95,9 @@ class SpecDriven(Methodology):
             skills_dir=self.skills_dir,
             id=self.id,
         )
+        fresh._skills = None
+        if self._skills is None:
+            return fresh
         loaded_skills = await self._skills.for_run(ctx)
         return CombinedCapability([fresh, loaded_skills])
 

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import copy
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -155,7 +156,7 @@ class InnerLoopValidation(Methodology):
     _last_report: ValidationReport | None = field(
         default=None, init=False, repr=False, compare=False
     )
-    _skills: Skills[Any] = field(init=False, repr=False, compare=False)
+    _skills: AbstractCapability[Any] | None = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -166,6 +167,24 @@ class InnerLoopValidation(Methodology):
         """Most recent :class:`ValidationReport` produced during this run."""
         return self._last_report
 
+    def apply(self, visitor: Callable[[AbstractCapability[Any]], None]) -> None:
+        visitor(self)
+        if self._skills is not None:
+            self._skills.apply(visitor)
+
+    def visit_and_replace(
+        self, visitor: Callable[[AbstractCapability[Any]], AbstractCapability[Any] | None]
+    ) -> AbstractCapability[Any] | None:
+        replaced = visitor(self)
+        if replaced is not self:
+            return replaced
+        skills = self._skills.visit_and_replace(visitor) if self._skills is not None else None
+        if skills is self._skills:
+            return self
+        changed = copy.copy(self)
+        changed._skills = skills
+        return changed
+
     async def for_run(self, ctx: RunContext[Any]) -> AbstractCapability[Any]:
         reset_validation_report()
         fresh = type(self)(
@@ -174,6 +193,9 @@ class InnerLoopValidation(Methodology):
             skills_dir=self.skills_dir,
             id=self.id,
         )
+        fresh._skills = None
+        if self._skills is None:
+            return fresh
         loaded_skills = await self._skills.for_run(ctx)
         return CombinedCapability([fresh, loaded_skills])
 
