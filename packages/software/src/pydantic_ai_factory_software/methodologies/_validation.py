@@ -40,6 +40,11 @@ def current_validation_report() -> ValidationReport | None:
     return _CURRENT_VALIDATION_REPORT.get()
 
 
+def reset_validation_report() -> None:
+    """Clear any task-local :class:`ValidationReport` left by an earlier run."""
+    _CURRENT_VALIDATION_REPORT.set(None)
+
+
 class ValidationCheck(Record):
     """One deterministic command executed during inner-loop validation."""
 
@@ -162,6 +167,7 @@ class InnerLoopValidation(Methodology):
         return self._last_report
 
     async def for_run(self, ctx: RunContext[Any]) -> AbstractCapability[Any]:
+        reset_validation_report()
         fresh = type(self)(
             checks=self.checks,
             max_retries=self.max_retries,

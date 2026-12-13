@@ -561,9 +561,18 @@ def build_station(
                             validated_workspace.branch,
                         )
 
-        from .methodologies._validation import current_validation_report
+        from .methodologies._validation import (
+            InnerLoopValidation,
+            current_validation_report,
+            reset_validation_report,
+        )
 
-        validation = current_validation_report() or ValidationReport()
+        validation = ValidationReport()
+        if any(isinstance(cap, InnerLoopValidation) for cap in methods):
+            recorded_report = current_validation_report()
+            reset_validation_report()
+            if recorded_report is not None:
+                validation = recorded_report
         for cap in methods:
             latest = getattr(cap, "last_report", None)
             if isinstance(latest, ValidationReport):
