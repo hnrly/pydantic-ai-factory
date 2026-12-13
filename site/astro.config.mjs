@@ -32,20 +32,20 @@ export default defineConfig({
       markdown: { processedDirs: ['../docs'] },
       // One entry per page. A pull request that adds a page adds its entry here.
       sidebar: [
-        { label: 'Start here', items: [{ label: 'Overview', slug: '' }, 'getting-started'] },
-        { label: 'Concepts', items: ['factories', 'stations', 'agents', 'gates', 'approvals', 'stores', 'missions', 'methodologies'] },
+        { label: 'Start here', items: [{ label: 'Overview', slug: '' }, 'getting-started', 'migrating'] },
+        { label: 'Concepts', items: ['factories', 'stations', 'agents', 'gates', 'approvals', 'stores', 'runtime', 'missions', 'methodologies'] },
         {
           label: 'Software Factory',
           items: [
             { label: 'Overview', slug: 'software-factory' },
             'design-station',
-            { label: 'Build (coming soon)', slug: 'build-station' },
-            { label: 'Quality (coming soon)', slug: 'quality-station' },
-            { label: 'Release (coming soon)', slug: 'release-station' },
+            'build-station',
+            'quality-station',
+            'release-station',
           ],
         },
         { label: 'Methodologies', items: ['elephant-goldfish'] },
-        { label: 'Operate', items: ['operating', 'deploying', 'board', 'observability', 'evals', 'measuring'] },
+        { label: 'Operate', items: ['operating', 'deploying', 'board', 'triggers', 'ofs', 'observability', 'evals', 'measuring'] },
         { label: 'Project', items: ['roadmap', 'decisions', 'contributing'] },
       ],
     }),

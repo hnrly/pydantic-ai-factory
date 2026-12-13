@@ -48,12 +48,27 @@ def _repo(
     software_version: str = "0.2.0",
     evals_version: str = "0.2.0",
     core_init_version: str = "0.2.0",
+    include_extras: bool = True,
 ) -> Path:
     (tmp_path / "src/pydantic_ai_factory").mkdir(parents=True)
     (tmp_path / "packages/software/src/pydantic_ai_factory_software").mkdir(parents=True)
     (tmp_path / "packages/evals/src/pydantic_ai_factory_evals").mkdir(parents=True)
+    extras_block = (
+        "\n[project.optional-dependencies]\n"
+        f'software = ["pydantic-ai-factory-software=={software_version}"]\n'
+        f'evals = ["pydantic-ai-factory-evals=={evals_version}"]\n'
+        'postgres = ["asyncpg>=0.30,<1"]\n'
+        's3 = ["httpx>=0.27,<1"]\n'
+        'dbos = ["pydantic-ai-slim[dbos]>=2.68,<3"]\n'
+        'temporal = ["pydantic-ai-slim[temporal]>=2.68,<3"]\n'
+        'web = ["fastapi>=0.115,<1", "uvicorn>=0.32,<1"]\n'
+        'ofs = ["pyyaml>=6.0,<7"]\n'
+        if include_extras
+        else ""
+    )
     (tmp_path / "pyproject.toml").write_text(
-        '[project]\nname = "pydantic-ai-factory"\nversion = "0.2.0"\n', encoding="utf-8"
+        '[project]\nname = "pydantic-ai-factory"\nversion = "0.2.0"\n' + extras_block,
+        encoding="utf-8",
     )
     (tmp_path / "src/pydantic_ai_factory/__init__.py").write_text(
         f'__version__ = "{core_init_version}"\n', encoding="utf-8"
@@ -110,6 +125,8 @@ def test_a_tag_is_refused_with_every_reason_it_cannot_be_released(tmp_path: Path
         "the software package does not pin pydantic-ai-factory==0.2.0",
         "the evals package is version 0.1.0, the core is 0.2.0",
         "the evals package does not pin pydantic-ai-factory==0.2.0",
+        "the [software] extra does not pin pydantic-ai-factory-software==0.2.0",
+        "the [evals] extra does not pin pydantic-ai-factory-evals==0.2.0",
         "the core __version__ in src/pydantic_ai_factory/__init__.py is '0.1.0', expected '0.2.0'",
         "the software package __version__ in "
         "packages/software/src/pydantic_ai_factory_software/__init__.py "
@@ -119,6 +136,13 @@ def test_a_tag_is_refused_with_every_reason_it_cannot_be_released(tmp_path: Path
         "CHANGELOG.md has no '## 0.2.0' heading with lines under it",
     ]
     assert release.main(["v0.3.0", "--root", str(root)]) == 1
+
+
+def test_missing_required_extras_are_reported_by_release_check(tmp_path: Path) -> None:
+    root = _repo(tmp_path, include_extras=False)
+    assert release.problems("v0.2.0", root) == [
+        "pyproject.toml is missing [project.optional-dependencies]"
+    ]
 
 
 def test_this_repository_can_release_the_version_it_declares(tmp_path: Path) -> None:
