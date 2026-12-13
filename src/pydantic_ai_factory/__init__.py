@@ -90,7 +90,15 @@ from .stations import (
     Waiting,
     station,
 )
-from .stores import LocalStore, MemoryStore, SQLiteStore, StoreBusy, StoreSchemaMismatch
+from .stores import (
+    LocalStore,
+    MemoryStore,
+    ObjectArtifactStore,
+    PruneResult,
+    SQLiteStore,
+    StoreBusy,
+    StoreSchemaMismatch,
+)
 
 __version__ = "0.2.0"
 
@@ -143,10 +151,12 @@ __all__ = [
     "MethodologyRef",
     "Mission",
     "NotEvaluated",
+    "ObjectArtifactStore",
     "Outcome",
     "OutputFormat",
     "Parallel",
     "Producer",
+    "PruneResult",
     "Question",
     "QuestionOption",
     "Reject",

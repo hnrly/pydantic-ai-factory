@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections import Counter
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -141,6 +141,8 @@ class Run(Record):
     usage: UsageSummary = Field(default_factory=UsageSummary)
     mission_id: Name | None = None
     mission_ref: ArtifactRef | None = None
+    tenant: Name | None = None
+    tags: tuple[Name, ...] = ()
     outcome_signal: ArtifactRef | None = None
     abandoned: Abandoned | None = None
     created_at: AwareDatetime
@@ -419,6 +421,8 @@ class _Progress:
     reworked: Counter[str] = field(default_factory=lambda: Counter[str]())
     capability_hook: AgentCapabilityHook | None = None
     history_hook: AgentHistoryHook | None = None
+    tenant: str | None = None
+    tags: tuple[str, ...] = ()
 
     @property
     def usage(self) -> UsageSummary:
@@ -473,6 +477,8 @@ class _Progress:
             usage=self.usage,
             mission_id=self.mission_id,
             mission_ref=self.mission_ref,
+            tenant=self.tenant,
+            tags=self.tags,
             created_at=now if self.saved is None else self.saved.created_at,
             updated_at=now,
         )
@@ -606,6 +612,8 @@ async def run_factory(
     run_id: str | None = None,
     on_step: OnStep | None = None,
     budget: Budget | None = None,
+    tenant: str | None = None,
+    tags: Sequence[str] = (),
     capability_hook: AgentCapabilityHook | None = None,
     history_hook: AgentHistoryHook | None = None,
 ) -> Run:
@@ -621,6 +629,8 @@ async def run_factory(
                 run_id=run_id,
                 on_step=on_step,
                 budget=budget,
+                tenant=tenant,
+                tags=tags,
                 capability_hook=capability_hook,
                 history_hook=history_hook,
                 span=span,
@@ -637,6 +647,8 @@ async def _run_factory(
     run_id: str | None,
     on_step: OnStep | None,
     budget: Budget | None,
+    tenant: str | None,
+    tags: Sequence[str],
     capability_hook: AgentCapabilityHook | None,
     history_hook: AgentHistoryHook | None,
     span: tracing.Span,
@@ -703,6 +715,8 @@ async def _run_factory(
         budget=budget or factory.budget,
         capability_hook=capability_hook,
         history_hook=history_hook,
+        tenant=tenant,
+        tags=tuple(tags),
     )
     await progress.save(progress.record("running", station=first.name))
     return await _drive(progress, index=0, input=incoming)
@@ -782,6 +796,8 @@ async def _resume_factory(
         reworked=Counter(run.reworked),
         capability_hook=capability_hook,
         history_hook=history_hook,
+        tenant=run.tenant,
+        tags=run.tags,
     )
     _trace_mission(span, run.run_id, progress.mission)
     station_input = await store.get(step.input_ref, station.input_type)
@@ -931,6 +947,8 @@ async def _recover_factory(
         reworked=Counter(run.reworked),
         capability_hook=capability_hook,
         history_hook=history_hook,
+        tenant=run.tenant,
+        tags=run.tags,
     )
     feedback: Feedback | None = None
     resume_step: StationResult | None = None

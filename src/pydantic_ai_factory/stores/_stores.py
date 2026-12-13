@@ -13,13 +13,13 @@ from collections.abc import Generator, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal, TypeVar
+from typing import Any, Literal, TypeVar, cast
 
 from pydantic import ValidationError
 
 from ..artifacts import Artifact, ArtifactNotFound, ArtifactRef, decode_artifact, encode_artifact
 from ..contracts import FactoryError, run_sync
-from ..factory import Run, RunConflict, RunNotFound, RunOutcome
+from ..factory import PruneResult, Run, RunConflict, RunNotFound, RunOutcome
 
 PayloadT = TypeVar("PayloadT")
 
@@ -77,14 +77,53 @@ def _check_swap(run: Run, replaces: Run | None, current: Run | None) -> None:
 
 
 _LIMIT_MAX = 1000
+_ACTIVE_OUTCOMES: frozenset[str] = frozenset({"running", "waiting"})
+DEFAULT_PRUNE_OUTCOMES: tuple[RunOutcome, ...] = ("passed", "failed", "errored")
+
+
+def validate_prune_args(older_than: datetime, outcomes: Sequence[RunOutcome]) -> frozenset[str]:
+    if older_than.utcoffset() is None:
+        raise ValueError("older_than must carry a time zone, such as UTC")
+    chosen = frozenset(outcomes)
+    if not chosen:
+        raise ValueError("outcomes must name at least one terminal outcome")
+    bad = chosen & _ACTIVE_OUTCOMES
+    if bad:
+        names = ", ".join(sorted(bad))
+        raise ValueError(f"active runs ({names}) can never be pruned")
+    return chosen
+
+
+def _walk_digests(value: Any, found: set[str]) -> None:
+    if isinstance(value, dict):
+        mapping = cast("dict[str, Any]", value)
+        digest = mapping.get("digest")
+        if isinstance(digest, str) and digest.startswith("sha256:"):
+            found.add(digest)
+        for child in mapping.values():
+            _walk_digests(child, found)
+    elif isinstance(value, (list, tuple)):
+        for item in cast("Sequence[Any]", value):
+            _walk_digests(item, found)
+
+
+def referenced_digests(runs: Iterable[Run]) -> set[str]:
+    """Collect every ``ArtifactRef`` digest referenced anywhere in ``runs``."""
+    found: set[str] = set()
+    for run in runs:
+        _walk_digests(run.model_dump(mode="json"), found)
+    return found
 
 
 @dataclass(frozen=True)
-class _Listing:
+class Listing:
     """What ``RunStore.list_runs`` was asked for, checked once for every store."""
 
     outcomes: frozenset[str] | None
     factory: str | None
+    tenant: str | None
+    tags: frozenset[str] | None
+    mission_id: str | None
     order: Literal["newest", "oldest"]
     limit: int
     updated_after: datetime | None
@@ -95,6 +134,9 @@ class _Listing:
         return (
             (self.outcomes is None or run.outcome in self.outcomes)
             and (self.factory is None or run.factory == self.factory)
+            and (self.tenant is None or run.tenant == self.tenant)
+            and (self.mission_id is None or run.mission_id == self.mission_id)
+            and (self.tags is None or self.tags.issubset(run.tags))
             and (self.updated_after is None or run.updated_at > self.updated_after)
             and self._before(run)
         )
@@ -108,16 +150,19 @@ class _Listing:
         return (run.updated_at, run.run_id) < (self.updated_before, self.before_run_id)
 
 
-def _listing(
+def parse_listing(
     *,
     outcome: RunOutcome | Sequence[RunOutcome] | None,
     factory: str | None,
+    tenant: str | None = None,
+    tags: Sequence[str] | None = None,
+    mission_id: str | None = None,
     order: Literal["newest", "oldest"],
     limit: int,
     updated_after: datetime | None,
     updated_before: datetime | None,
     before_run_id: str | None,
-) -> _Listing:
+) -> Listing:
     """Check what ``list_runs`` was asked for, or raise ``ValueError``."""
     if not 1 <= limit <= _LIMIT_MAX:
         raise ValueError(f"limit must be between 1 and {_LIMIT_MAX}, not {limit}")
@@ -133,10 +178,22 @@ def _listing(
         outcomes = frozenset((outcome,) if isinstance(outcome, str) else outcome)
         if not outcomes:
             raise ValueError("outcome must name at least one outcome, or be left out")
-    return _Listing(outcomes, factory, order, limit, updated_after, updated_before, before_run_id)
+    required_tags = frozenset(tags) if tags else None
+    return Listing(
+        outcomes,
+        factory,
+        tenant,
+        required_tags,
+        mission_id,
+        order,
+        limit,
+        updated_after,
+        updated_before,
+        before_run_id,
+    )
 
 
-def _select_runs(runs: Iterable[Run], listing: _Listing) -> list[Run]:
+def _select_runs(runs: Iterable[Run], listing: Listing) -> list[Run]:
     """Filter, sort and cut ``runs`` as ``RunStore.list_runs`` describes."""
     chosen = [run for run in runs if listing.matches(run)]
     # Runs changed at the same moment sort by run_id, the same way as updated_at, so a
@@ -145,7 +202,7 @@ def _select_runs(runs: Iterable[Run], listing: _Listing) -> list[Run]:
     return chosen[: listing.limit]
 
 
-class _SyncReads:
+class SyncReads:
     """``get_sync``, ``get_run_sync`` and ``list_runs_sync``, for code that is not async."""
 
     async def get(self, ref: ArtifactRef, payload_type: Any) -> Artifact[Any]: ...
@@ -157,6 +214,9 @@ class _SyncReads:
         *,
         outcome: RunOutcome | Sequence[RunOutcome] | None = None,
         factory: str | None = None,
+        tenant: str | None = None,
+        tags: Sequence[str] | None = None,
+        mission_id: str | None = None,
         order: Literal["newest", "oldest"] = "newest",
         limit: int = 50,
         updated_after: datetime | None = None,
@@ -177,6 +237,9 @@ class _SyncReads:
         *,
         outcome: RunOutcome | Sequence[RunOutcome] | None = None,
         factory: str | None = None,
+        tenant: str | None = None,
+        tags: Sequence[str] | None = None,
+        mission_id: str | None = None,
         order: Literal["newest", "oldest"] = "newest",
         limit: int = 50,
         updated_after: datetime | None = None,
@@ -188,6 +251,9 @@ class _SyncReads:
             self.list_runs(
                 outcome=outcome,
                 factory=factory,
+                tenant=tenant,
+                tags=tags,
+                mission_id=mission_id,
                 order=order,
                 limit=limit,
                 updated_after=updated_after,
@@ -197,7 +263,7 @@ class _SyncReads:
         )
 
 
-class MemoryStore(_SyncReads):
+class MemoryStore(SyncReads):
     """Keeps artifacts and runs in memory. Use it in tests and short-lived scripts."""
 
     def __init__(self) -> None:
@@ -234,6 +300,9 @@ class MemoryStore(_SyncReads):
         *,
         outcome: RunOutcome | Sequence[RunOutcome] | None = None,
         factory: str | None = None,
+        tenant: str | None = None,
+        tags: Sequence[str] | None = None,
+        mission_id: str | None = None,
         order: Literal["newest", "oldest"] = "newest",
         limit: int = 50,
         updated_after: datetime | None = None,
@@ -241,9 +310,12 @@ class MemoryStore(_SyncReads):
         before_run_id: str | None = None,
     ) -> list[Run]:
         """List stored runs by when they last changed. See ``RunStore.list_runs``."""
-        listing = _listing(
+        listing = parse_listing(
             outcome=outcome,
             factory=factory,
+            tenant=tenant,
+            tags=tags,
+            mission_id=mission_id,
             order=order,
             limit=limit,
             updated_after=updated_after,
@@ -252,11 +324,41 @@ class MemoryStore(_SyncReads):
         )
         return _select_runs((decode_run(data) for data in self._runs.values()), listing)
 
+    async def prune(
+        self,
+        *,
+        older_than: datetime,
+        outcomes: Sequence[RunOutcome] = DEFAULT_PRUNE_OUTCOMES,
+        dry_run: bool = False,
+    ) -> PruneResult:
+        """Remove terminal runs older than ``older_than`` and any unreferenced artifacts."""
+        target_outcomes = validate_prune_args(older_than, outcomes)
+        to_delete: list[str] = []
+        remaining: list[Run] = []
+        for run_id, data in self._runs.items():
+            run = decode_run(data)
+            if run.outcome in target_outcomes and run.updated_at < older_than:
+                to_delete.append(run_id)
+            else:
+                remaining.append(run)
+        keep_digests = referenced_digests(remaining)
+        stale_digests = [d for d in self._data if d not in keep_digests]
+        if not dry_run:
+            for run_id in to_delete:
+                self._runs.pop(run_id, None)
+            for digest in stale_digests:
+                self._data.pop(digest, None)
+        return PruneResult(
+            runs_deleted=len(to_delete),
+            artifacts_deleted=len(stale_digests),
+            dry_run=dry_run,
+        )
+
     def __len__(self) -> int:
         return len(self._data)
 
 
-class LocalStore(_SyncReads):
+class LocalStore(SyncReads):
     """Keeps each artifact and each run as one JSON file under ``root``.
 
     Artifact files are named by digest and runs by a digest of their id, so a path can
@@ -309,6 +411,9 @@ class LocalStore(_SyncReads):
         *,
         outcome: RunOutcome | Sequence[RunOutcome] | None = None,
         factory: str | None = None,
+        tenant: str | None = None,
+        tags: Sequence[str] | None = None,
+        mission_id: str | None = None,
         order: Literal["newest", "oldest"] = "newest",
         limit: int = 50,
         updated_after: datetime | None = None,
@@ -320,9 +425,12 @@ class LocalStore(_SyncReads):
         It reads every run file, which is quick for the hundreds of runs one machine
         makes. A store for many more should answer from an index.
         """
-        listing = _listing(
+        listing = parse_listing(
             outcome=outcome,
             factory=factory,
+            tenant=tenant,
+            tags=tags,
+            mission_id=mission_id,
             order=order,
             limit=limit,
             updated_after=updated_after,
@@ -330,6 +438,49 @@ class LocalStore(_SyncReads):
             before_run_id=before_run_id,
         )
         return _select_runs(await asyncio.to_thread(self._read_runs), listing)
+
+    async def prune(
+        self,
+        *,
+        older_than: datetime,
+        outcomes: Sequence[RunOutcome] = DEFAULT_PRUNE_OUTCOMES,
+        dry_run: bool = False,
+    ) -> PruneResult:
+        """Remove terminal runs older than ``older_than`` and any unreferenced artifacts."""
+        target_outcomes = validate_prune_args(older_than, outcomes)
+        return await asyncio.to_thread(self._prune_sync, older_than, target_outcomes, dry_run)
+
+    def _prune_sync(
+        self, older_than: datetime, target_outcomes: frozenset[str], dry_run: bool
+    ) -> PruneResult:
+        runs_dir = self.root / "runs"
+        to_delete_paths: list[Path] = []
+        remaining: list[Run] = []
+        if runs_dir.exists():
+            for path in runs_dir.glob("*.json"):
+                run = decode_run(path.read_bytes())
+                if run.outcome in target_outcomes and run.updated_at < older_than:
+                    to_delete_paths.append(path)
+                else:
+                    remaining.append(run)
+        keep_digests = referenced_digests(remaining)
+        artifacts_dir = self.root / "artifacts"
+        stale_paths: list[Path] = []
+        if artifacts_dir.exists():
+            for path in artifacts_dir.rglob("*.json"):
+                digest = f"sha256:{path.stem}"
+                if digest not in keep_digests:
+                    stale_paths.append(path)
+        if not dry_run:
+            for path in to_delete_paths:
+                path.unlink(missing_ok=True)
+            for path in stale_paths:
+                path.unlink(missing_ok=True)
+        return PruneResult(
+            runs_deleted=len(to_delete_paths),
+            artifacts_deleted=len(stale_paths),
+            dry_run=dry_run,
+        )
 
     def _read_runs(self) -> list[Run]:
         # Lock files end in .lock and half-written files have no suffix, so neither is read.
@@ -431,7 +582,7 @@ def _is_busy(error: sqlite3.OperationalError) -> bool:
     return code is not None and code & 0xFF == sqlite3.SQLITE_BUSY
 
 
-class SQLiteStore(_SyncReads):
+class SQLiteStore(SyncReads):
     """Keeps artifacts and runs in one SQLite file at ``path``.
 
     It creates the file and its tables on first use. Each call opens its own connection
@@ -482,6 +633,9 @@ class SQLiteStore(_SyncReads):
         *,
         outcome: RunOutcome | Sequence[RunOutcome] | None = None,
         factory: str | None = None,
+        tenant: str | None = None,
+        tags: Sequence[str] | None = None,
+        mission_id: str | None = None,
         order: Literal["newest", "oldest"] = "newest",
         limit: int = 50,
         updated_after: datetime | None = None,
@@ -493,9 +647,12 @@ class SQLiteStore(_SyncReads):
         It answers from an index on ``updated_at``, alone or after ``outcome`` or
         ``factory``. Only the filters given go into the query.
         """
-        listing = _listing(
+        listing = parse_listing(
             outcome=outcome,
             factory=factory,
+            tenant=tenant,
+            tags=tags,
+            mission_id=mission_id,
             order=order,
             limit=limit,
             updated_after=updated_after,
@@ -503,7 +660,54 @@ class SQLiteStore(_SyncReads):
             before_run_id=before_run_id,
         )
         rows = await asyncio.to_thread(self._select_runs, listing)
-        return [decode_run(data) for data in rows]
+        decoded = [decode_run(data) for data in rows]
+        if listing.tenant is not None or listing.tags is not None or listing.mission_id is not None:
+            decoded = [run for run in decoded if listing.matches(run)][: listing.limit]
+        return decoded
+
+    async def prune(
+        self,
+        *,
+        older_than: datetime,
+        outcomes: Sequence[RunOutcome] = DEFAULT_PRUNE_OUTCOMES,
+        dry_run: bool = False,
+    ) -> PruneResult:
+        """Remove terminal runs older than ``older_than`` and any unreferenced artifacts."""
+        target_outcomes = validate_prune_args(older_than, outcomes)
+        return await asyncio.to_thread(self._prune_sync, older_than, target_outcomes, dry_run)
+
+    def _prune_sync(
+        self, older_than: datetime, target_outcomes: frozenset[str], dry_run: bool
+    ) -> PruneResult:
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                rows = connection.execute("SELECT run_id, data FROM runs").fetchall()
+                to_delete: list[str] = []
+                remaining: list[Run] = []
+                for run_id, data in rows:
+                    run = decode_run(data)
+                    if run.outcome in target_outcomes and run.updated_at < older_than:
+                        to_delete.append(str(run_id))
+                    else:
+                        remaining.append(run)
+                keep_digests = referenced_digests(remaining)
+                art_rows = connection.execute("SELECT digest FROM artifacts").fetchall()
+                stale_digests = [str(row[0]) for row in art_rows if str(row[0]) not in keep_digests]
+                if not dry_run:
+                    for run_id in to_delete:
+                        connection.execute("DELETE FROM runs WHERE run_id = ?", (run_id,))
+                    for digest in stale_digests:
+                        connection.execute("DELETE FROM artifacts WHERE digest = ?", (digest,))
+                connection.execute("COMMIT")
+            except BaseException:
+                connection.execute("ROLLBACK")
+                raise
+        return PruneResult(
+            runs_deleted=len(to_delete),
+            artifacts_deleted=len(stale_digests),
+            dry_run=dry_run,
+        )
 
     @contextlib.contextmanager
     def _connect(self) -> Generator[sqlite3.Connection]:
@@ -585,7 +789,7 @@ class SQLiteStore(_SyncReads):
                 "INSERT OR IGNORE INTO artifacts (digest, data) VALUES (?, ?)", (digest, data)
             )
 
-    def _select_runs(self, listing: _Listing) -> list[bytes]:
+    def _select_runs(self, listing: Listing) -> list[bytes]:
         direction = "DESC" if listing.order == "newest" else "ASC"
         # Only the filters given go in the query, so SQLite can answer from an index.
         conditions: list[str] = []
@@ -614,9 +818,13 @@ class SQLiteStore(_SyncReads):
             parameters["before_run_id"] = listing.before_run_id
         where = f" WHERE {' AND '.join(conditions)}" if conditions else ""
         # Runs changed at the same moment sort by run_id the same way, as in the other stores.
+        post_filter = (
+            listing.tenant is not None or listing.tags is not None or listing.mission_id is not None
+        )
+        limit_clause = "" if post_filter else " LIMIT :limit"
         query = (
             f"SELECT data FROM runs{where}"
-            f" ORDER BY updated_at {direction}, run_id {direction} LIMIT :limit"
+            f" ORDER BY updated_at {direction}, run_id {direction}{limit_clause}"
         )
         with self._connect() as connection:
             return [row[0] for row in connection.execute(query, parameters).fetchall()]
