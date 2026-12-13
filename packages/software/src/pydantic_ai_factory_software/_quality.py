@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import fnmatch
 import inspect
+import os
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -17,6 +20,7 @@ from typing import Any
 import anyio
 from pydantic import Field
 from pydantic_ai.models import Model
+from pydantic_ai.usage import RunUsage, UsageLimits
 
 from pydantic_ai_factory import (
     Artifact,
@@ -44,6 +48,7 @@ from pydantic_ai_factory.methodologies import (
     ReviewSeverity,
     ReviewStageReport,
 )
+from pydantic_ai_factory.stations import UsageSummary
 
 from ._build import BuildBundle, CheckResult, ValidationReport, render_build_markdown
 
@@ -190,6 +195,14 @@ class QualityReport(Record):
         default=False,
         description="True when all verification checks passed within the Green Lane risk limit.",
     )
+    blocking_severities: tuple[ReviewSeverity, ...] = Field(
+        default=DEFAULT_BLOCKING_SEVERITIES,
+        description="Review severities that count as blocking for this quality report.",
+    )
+    fail_on_flaky: bool = Field(
+        default=True,
+        description="Whether flaky holdout scenarios fail this quality report.",
+    )
 
     @property
     def all_passed(self) -> bool:
@@ -201,11 +214,14 @@ class QualityReport(Record):
                 stage.status != "completed" for stage in self.review.stages
             ):
                 return False
-            if self.review.blocking_findings():
+            if self.review.blocking_findings(self.blocking_severities):
                 return False
         return not (
             self.holdout is not None
-            and (not self.holdout.all_passed or bool(self.holdout.flaky_scenarios))
+            and (
+                not self.holdout.all_passed
+                or (self.fail_on_flaky and bool(self.holdout.flaky_scenarios))
+            )
         )
 
 
@@ -312,7 +328,7 @@ def _run_clean_room_sync(
 
         if bundle.git_patch.strip():
             apply_proc = subprocess.run(
-                ["git", "-C", str(worktree_dir), "apply", "--whitespace=nowarn", "-"],
+                ["git", "-C", str(worktree_dir), "apply", "--index", "--whitespace=nowarn", "-"],
                 input=bundle.git_patch,
                 capture_output=True,
                 text=True,
@@ -337,18 +353,19 @@ def _run_clean_room_sync(
         check_results: list[CheckResult] = []
         for check_name, cmd in checks:
             started = time.monotonic()
+            proc = subprocess.Popen(
+                cmd,
+                shell=True,
+                cwd=str(worktree_dir),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                start_new_session=(os.name != "nt"),
+            )
             try:
-                proc = subprocess.run(
-                    cmd,
-                    shell=True,
-                    cwd=str(worktree_dir),
-                    capture_output=True,
-                    text=True,
-                    timeout=timeout_seconds,
-                    check=False,
-                )
+                stdout, stderr = proc.communicate(timeout=timeout_seconds)
                 elapsed_ms = max(0, int((time.monotonic() - started) * 1000))
-                combined = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
+                combined = ((stdout or "") + "\n" + (stderr or "")).strip()
                 check_results.append(
                     CheckResult(
                         name=check_name,
@@ -360,6 +377,12 @@ def _run_clean_room_sync(
                     )
                 )
             except subprocess.TimeoutExpired:
+                if os.name != "nt":
+                    with contextlib.suppress(ProcessLookupError):
+                        os.killpg(proc.pid, signal.SIGKILL)
+                else:
+                    proc.kill()
+                proc.communicate()
                 elapsed_ms = max(0, int((time.monotonic() - started) * 1000))
                 check_results.append(
                     CheckResult(
@@ -383,15 +406,24 @@ def _run_clean_room_sync(
         shutil.rmtree(tmp_root, ignore_errors=True)
 
 
+def _normalise_diff_path(raw: str) -> str:
+    cleaned = raw.strip().replace("\\", "/")
+    while cleaned.startswith("./"):
+        cleaned = cleaned[2:]
+    if cleaned.startswith(("a/", "b/")):
+        cleaned = cleaned[2:]
+    return cleaned
+
+
 def _changed_files_scope_filter(changed_files: tuple[str, ...]) -> Callable[[ReviewFinding], bool]:
     """Keep general findings (no location) and findings referencing a changed file."""
-    normalised = {path.replace("\\", "/").lstrip("./") for path in changed_files}
+    normalised = {_normalise_diff_path(path) for path in changed_files}
 
     def _in_scope(finding: ReviewFinding) -> bool:
-        loc = finding.location.strip().replace("\\", "/").lstrip("./")
+        loc = finding.location.strip()
         if not loc:
             return True
-        path_part = loc.split(":", 1)[0]
+        path_part = _normalise_diff_path(loc.split(":", 1)[0])
         return path_part in normalised
 
     return _in_scope
@@ -592,9 +624,27 @@ def quality_station(
                 )
             reviewer_model: Any = active_review.model if active_review.model is not None else model
             subject = _format_bundle_for_review(bundle)
-            review_result = await active_review.run_review(
-                subject, model=reviewer_model, deps=ctx.deps
+            session = ctx._session  # pyright: ignore[reportPrivateUsage]
+            active_budgets = session.budgets or (
+                ((session.budget, session.prior_usage),) if session.budget is not None else ()
             )
+            inherited_limits: UsageLimits | None = None
+            if active_budgets:
+                primary_budget, primary_prior = active_budgets[0]
+                inherited_limits = primary_budget.to_usage_limits(
+                    spent=primary_prior + session.usage,
+                )
+            review_usage = RunUsage()
+            try:
+                review_result = await active_review.run_review(
+                    subject,
+                    model=reviewer_model,
+                    deps=ctx.deps,
+                    usage=review_usage,
+                    usage_limits=inherited_limits,
+                )
+            finally:
+                session.usage = session.usage + UsageSummary.from_run_usage(review_usage)
 
         async def _run_holdout_branch() -> None:
             nonlocal holdout_result
@@ -646,6 +696,12 @@ def quality_station(
             risk_score=risk_score,
             risk_reasons=risk_reasons,
             green_lane=green_lane,
+            blocking_severities=(
+                review_method.blocking_severities
+                if review_method is not None
+                else DEFAULT_BLOCKING_SEVERITIES
+            ),
+            fail_on_flaky=holdout_method.fail_on_flaky if holdout_method is not None else True,
         )
 
     return quality
