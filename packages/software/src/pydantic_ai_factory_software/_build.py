@@ -11,14 +11,16 @@ import subprocess
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import Field
 from pydantic_ai import Agent
 from pydantic_ai.capabilities import AbstractCapability, LocalWorkspace
 from pydantic_ai.models import Model
-from pydantic_ai_harness.coder import Coder
 from pydantic_ai_harness.permissions import Permissions
+
+if TYPE_CHECKING:
+    from pydantic_ai_harness.coder import Coder
 
 from pydantic_ai_factory import (
     Artifact,
@@ -401,8 +403,18 @@ def build_station(
                 f"station {name!r}",
                 [f"{method!r} is not a methodology capability; pass AbstractCapability instances"],
             )
-    resolved_coder = coder if coder is not None else Coder(sub_agents=False)
-    if not isinstance(resolved_coder, Coder):  # pyright: ignore[reportUnnecessaryIsInstance]
+    try:
+        from pydantic_ai_harness.coder import Coder as HarnessCoder
+    except ImportError as exc:
+        raise FactoryDefinitionError(
+            f"station {name!r}",
+            [
+                "build_station requires pydantic-ai-harness[coder]; "
+                "install it with `pip install 'pydantic-ai-harness[coder]'`"
+            ],
+        ) from exc
+    resolved_coder = coder if coder is not None else HarnessCoder(sub_agents=False)
+    if not isinstance(resolved_coder, HarnessCoder):  # pyright: ignore[reportUnnecessaryIsInstance]
         raise FactoryDefinitionError(
             f"station {name!r}",
             [f"{resolved_coder!r} is not a pydantic_ai_harness.coder.Coder instance"],
