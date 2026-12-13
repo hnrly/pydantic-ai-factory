@@ -4,6 +4,7 @@ Every change a user can see is listed here, newest first.
 
 ## Unreleased
 
+- Add `pydantic_ai_factory.triggers` with `WebhookTrigger`, `CronTrigger` (`CronSchedule`), `GitHubTrigger`, `SlackTrigger`, typed event records (`WebhookEvent`, `CronEvent`, `GitHubEvent`, `SlackEvent`), `TriggerResult`, `TriggerError`, `TriggerSignatureError`, and optional FastAPI `trigger_router` for typed `Signal` / `Mission` intake.
 - Add `release_station`, `GitHubForge`, `Forge`, `StackedPRs`, `StackSlice`, `ReleaseReport`, `PullRequestRef`, `CICheckStatus`, `CIHealingAttempt`, `release_is_ready`, and `make_release_gate` to `pydantic-ai-factory-software`, with bounded 2-round CI self-healing and no auto-merge by default.
 - Add simplified 3-tier `SoftwareFactory` front-door: zero-config `SoftwareFactory()`, `SoftwareFactory.from_preset("standard" | "tdd-strict" | "fast-fix" | "minimal", ...)`, methodology keyword arguments (`design_method`, `build_methodologies`, `quality_review`, `quality_holdout`), and full station overrides including `release=`.
 - Add `quality_station`, `QualityReport`, `RiskPolicy`, `quality_is_verified`, and `make_quality_gate` to `pydantic-ai-factory-software`: verifies an immutable `BuildBundle` across parallel clean-room deterministic checks, `CompartmentalizedReview` (scoped to changed files by default), and `HoldoutVerification`, with a deterministic `RiskPolicy` and risk-gated `Checkpoint` Green Lane, plus optional `quality=` wiring on `SoftwareFactory` with bounded rework back to Build.
