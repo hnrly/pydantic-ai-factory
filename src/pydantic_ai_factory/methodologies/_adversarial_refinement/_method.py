@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from pydantic_ai import Agent, DeferredToolRequests, ModelRetry, RunContext
 from pydantic_ai.capabilities import AbstractCapability, CombinedCapability
 from pydantic_ai.output import OutputContext
+from pydantic_ai.usage import RunUsage, UsageLimits
 from pydantic_ai.workspaces import LocalWorkspaceBackend, ReadOnlyWorkspace, Workspace
 from pydantic_ai_harness.skills import Skills
 
@@ -142,6 +143,9 @@ async def _invoke_blind_adversary(
     adversary: AdversaryCheck | Agent[Any, AdversarialJudgement],
     candidate_text: str,
     case_content: str,
+    *,
+    usage: RunUsage | None = None,
+    usage_limits: UsageLimits | None = None,
 ) -> AdversarialJudgement:
     """Invoke the adversary with ONLY ``candidate_text`` and ``case_content``.
 
@@ -154,7 +158,12 @@ async def _invoke_blind_adversary(
             f"<candidate>\n{candidate_text}\n</candidate>\n\n"
             f"<case>\n{case_content}\n</case>"
         )
-        result = await typed_adversary.run(prompt, message_history=[])
+        run_kwargs: dict[str, Any] = {"message_history": []}
+        if usage is not None:
+            run_kwargs["usage"] = usage
+        if usage_limits is not None:
+            run_kwargs["usage_limits"] = usage_limits
+        result = await typed_adversary.run(prompt, **run_kwargs)
         return result.output
 
     raw = adversary(candidate_text, case_content)
@@ -268,7 +277,14 @@ class AdversarialRefinement(Methodology):
     def get_toolset(self) -> Any:
         return None if self._skills is None else self._skills.get_toolset()
 
-    async def run_trial(self, output: Any, *, round_number: int = 1) -> AdversarialTrial:
+    async def run_trial(
+        self,
+        output: Any,
+        *,
+        round_number: int = 1,
+        usage: RunUsage | None = None,
+        usage_limits: UsageLimits | None = None,
+    ) -> AdversarialTrial:
         """Run blind adversarial replays against positive and look-alike cases."""
         candidate_text = _render_candidate(output)
         digest = hashlib.sha256(candidate_text.encode("utf-8")).hexdigest()
@@ -282,7 +298,11 @@ class AdversarialRefinement(Methodology):
                 details: list[str] = []
                 for _ in range(self.replays):
                     judgement = await _invoke_blind_adversary(
-                        self.adversary, candidate_text, case.content
+                        self.adversary,
+                        candidate_text,
+                        case.content,
+                        usage=usage,
+                        usage_limits=usage_limits,
                     )
                     if judgement.triggered:
                         hits += 1
@@ -305,7 +325,11 @@ class AdversarialRefinement(Methodology):
                 details = []
                 for _ in range(self.replays):
                     judgement = await _invoke_blind_adversary(
-                        self.adversary, candidate_text, case.content
+                        self.adversary,
+                        candidate_text,
+                        case.content,
+                        usage=usage,
+                        usage_limits=usage_limits,
                     )
                     if judgement.triggered:
                         hits += 1
@@ -351,7 +375,12 @@ class AdversarialRefinement(Methodology):
         if ctx.partial_output or isinstance(output, DeferredToolRequests):
             return output
         self._round += 1
-        trial = await self.run_trial(output, round_number=self._round)
+        trial = await self.run_trial(
+            output,
+            round_number=self._round,
+            usage=ctx.usage,
+            usage_limits=ctx.usage_limits,
+        )
         await self.record(ctx, trial)
 
         needs_retry = (

@@ -178,3 +178,36 @@ async def test_adversarial_refinement_supports_blind_pydantic_ai_agent_adversary
     assert trial.target_pass_rate == 1.0
     assert trial.false_positive_count == 0
     assert trial.blind_isolation_verified is True
+
+
+@pytest.mark.anyio
+async def test_adversarial_refinement_propagates_usage_and_limits_to_agent_adversary() -> None:
+    from pydantic_ai.exceptions import UsageLimitExceeded
+    from pydantic_ai.usage import RunUsage, UsageLimits
+
+    adversary = Agent(
+        TestModel(
+            custom_output_args={"triggered": True, "detail": "matched"},
+            call_tools=[],
+        ),
+        name="budgeted-adversary",
+        output_type=AdversarialJudgement,
+    )
+    method = adversarial_refinement(
+        positive_cases=(AdversarialCase(name="target", content="flag this"),),
+        adversary=adversary,
+        replays=3,
+        min_target_hits=2,
+    )
+
+    shared_usage = RunUsage()
+    await method.run_trial("rule text", usage=shared_usage)
+    assert shared_usage.requests == 3
+
+    with pytest.raises(UsageLimitExceeded):
+        await method.run_trial(
+            "rule text",
+            usage=RunUsage(),
+            usage_limits=UsageLimits(request_limit=2),
+        )
+
