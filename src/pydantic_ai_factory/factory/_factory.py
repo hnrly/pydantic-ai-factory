@@ -176,7 +176,7 @@ class Factory:
                 budget=budget or sub_factory.budget or session.budget,
             )
             session.usage = session.usage + sub_run.usage
-            await ctx.record(sub_run, type=f"SubRun:{sub_factory.name}")
+            await ctx.record(sub_run.model_dump(mode="json"), type=f"SubRun:{sub_factory.name}")
             if sub_run.outcome == "waiting":
                 raise Escalate(
                     f"sub-factory {sub_factory.name!r} is waiting at {sub_run.stopped_at!r}"

@@ -906,8 +906,13 @@ async def _drive(
                 # The target is the very next station to run, so it alone gets the reasons.
                 if result.decision is not None:
                     feedback = Feedback(reasons=result.decision.reasons)
-                index = factory.index_of(rule.target.name)
-                current = await store.get(_input_of(progress, index), rule.target.input_type)
+                target_index = factory.index_of(rule.target.name)
+                try:
+                    target_input_ref = _input_of(progress, target_index)
+                except StopIteration:
+                    return await progress.save(progress.record("errored", stopped_at=station.name))
+                index = target_index
+                current = await store.get(target_input_ref, rule.target.input_type)
                 continue
             if rule is not None and rule.on_limit == "escalate" and result.output_ref:
                 failed_output = await store.get(result.output_ref, station.output_type)

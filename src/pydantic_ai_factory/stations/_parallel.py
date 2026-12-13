@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from typing import Any, TypeVar
 
 import anyio
+from pydantic import BaseModel
 
 from ..contracts import check_name
 from ..gates import Gate
@@ -75,7 +76,7 @@ def Parallel(
                 run_id=f"{ctx.run_id}:{name}:{branch.name}",
                 attempt=ctx.attempt,
                 mission_id=session.mission_id,
-                budget=branch.budget or session.budget,
+                budget=session.budget,
                 prior_usage=session.prior_usage,
             )
             results[branch.name] = res
@@ -101,7 +102,10 @@ def Parallel(
             if res.output_ref is None:
                 raise RuntimeError(f"parallel branch {branch.name!r} produced no output")
             stored = await session.store.get(res.output_ref, branch.output_type)
-            outputs[branch.name] = stored.payload
+            payload = stored.payload
+            outputs[branch.name] = (
+                payload.model_dump(mode="json") if isinstance(payload, BaseModel) else payload
+            )
         return outputs
 
     return Station(
