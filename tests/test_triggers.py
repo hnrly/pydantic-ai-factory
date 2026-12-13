@@ -354,7 +354,6 @@ def test_trigger_router_mounts_http_triggers_and_returns_expected_status_codes(
         assert tiny_client.post("/triggers/gh", content=b"x" * 32).status_code == 413
 
     with TestClient(app) as client:
-
         # Bad signature -> 401
         bad = client.post(
             "/triggers/gh",
@@ -411,3 +410,14 @@ def test_cron_schedule_next_run_handles_dst_spring_forward_and_fall_back() -> No
     second = sched_fall.next_run(first_0130)
     assert second.astimezone(UTC) > first_0130.astimezone(UTC)
     assert second.hour == 1 and second.minute == 30 and second.fold == 1
+
+
+def test_cron_schedule_stepped_wildcard_uses_and_semantics_with_weekday() -> None:
+    # Odd dates that are also Mondays (Vixie cron treats */2 as wildcard).
+    sched = CronSchedule.parse("0 9 */2 * 1")
+    # 2026-06-01 is Monday (day 1, odd) -> matches
+    assert sched.matches(datetime(2026, 6, 1, 9, 0, tzinfo=UTC))
+    # 2026-06-03 is Wednesday (day 3, odd) -> does NOT match
+    assert not sched.matches(datetime(2026, 6, 3, 9, 0, tzinfo=UTC))
+    # 2026-06-08 is Monday (day 8, even) -> does NOT match
+    assert not sched.matches(datetime(2026, 6, 8, 9, 0, tzinfo=UTC))

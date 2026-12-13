@@ -112,8 +112,8 @@ class CronSchedule:
             days_of_month=doms,
             months=months,
             days_of_week=dows,
-            dom_wildcard=dom_s.strip() == "*",
-            dow_wildcard=dow_s.strip() == "*",
+            dom_wildcard=dom_s.strip() == "*" or dom_s.strip().startswith("*/"),
+            dow_wildcard=dow_s.strip() == "*" or dow_s.strip().startswith("*/"),
         )
 
     def matches(self, at: datetime) -> bool:
@@ -325,9 +325,7 @@ class CronTrigger:
         :class:`TriggerResult` entries are retained in memory (set ``max_results=0`` to
         retain none).
         """
-        retained: deque[TriggerResult] = deque(
-            maxlen=max_results if max_ticks is None else None
-        )
+        retained: deque[TriggerResult] = deque(maxlen=max_results if max_ticks is None else None)
         tz = ZoneInfo(self.timezone)
         ticks = 0
         while max_ticks is None or ticks < max_ticks:

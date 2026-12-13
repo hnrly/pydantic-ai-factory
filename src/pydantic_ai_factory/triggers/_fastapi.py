@@ -68,9 +68,7 @@ def trigger_router(
         async for chunk in request.stream():
             total += len(chunk)
             if total > max_body_bytes:
-                raise HTTPException(
-                    413, f"Webhook body exceeds max_body_bytes ({max_body_bytes})."
-                )
+                raise HTTPException(413, f"Webhook body exceeds max_body_bytes ({max_body_bytes}).")
             chunks.append(chunk)
         body = b"".join(chunks)
         headers = dict(request.headers)
