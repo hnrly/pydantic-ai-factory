@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import re
+import traceback
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -175,6 +176,8 @@ class RedactingFilter(logging.Filter):
                 record.args = self._redactor.redact_value(record.args)
             else:
                 record.args = tuple(self._redactor.redact_value(arg) for arg in record.args)
+        if record.exc_info and record.exc_text is None:
+            record.exc_text = "".join(traceback.format_exception(*record.exc_info)).rstrip()
         if isinstance(record.exc_text, str):
             record.exc_text = self._redactor.redact_text(record.exc_text)
         return True
@@ -185,11 +188,30 @@ def install_log_redaction(
     *,
     redactor: SecretRedactor = DEFAULT_REDACTOR,
 ) -> RedactingFilter:
-    """Attach a :class:`RedactingFilter` to ``logger_name`` if one is not already installed."""
+    """Attach a :class:`RedactingFilter` to ``logger_name`` and its handlers.
+
+    Python's ``logging`` module runs logger-level filters only on records emitted
+    directly to that logger, not on records propagated from child loggers such as
+    ``pydantic_ai_factory.serve._board.detail``. Installing the filter on both the
+    logger and the handlers that receive its propagated records ensures child-logger
+    messages and tracebacks are redacted before leaving the process.
+    """
     logger = logging.getLogger(logger_name)
+    flt: RedactingFilter | None = None
     for existing in logger.filters:
         if isinstance(existing, RedactingFilter):
-            return existing
-    flt = RedactingFilter(redactor)
-    logger.addFilter(flt)
+            flt = existing
+            break
+    if flt is None:
+        flt = RedactingFilter(redactor)
+        logger.addFilter(flt)
+    handlers: list[logging.Handler] = list(logger.handlers)
+    if logger.propagate:
+        parent = logger.parent
+        while parent is not None:
+            handlers.extend(parent.handlers)
+            parent = parent.parent if parent.propagate else None
+    for handler in handlers:
+        if not any(isinstance(existing, RedactingFilter) for existing in handler.filters):
+            handler.addFilter(flt)
     return flt
