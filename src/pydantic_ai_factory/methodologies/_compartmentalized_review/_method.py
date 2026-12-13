@@ -10,6 +10,7 @@ code.
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -21,6 +22,7 @@ from pydantic_ai import Agent, DeferredToolRequests, ModelRetry, RunContext
 from pydantic_ai.capabilities import AbstractCapability, CombinedCapability, WrapperCapability
 from pydantic_ai.models import Model
 from pydantic_ai.output import OutputContext
+from pydantic_ai.usage import RunUsage, UsageLimits
 from pydantic_ai.workspaces import ReadOnlyWorkspace, Workspace, WorkspaceBackend, WorkspaceRef
 from pydantic_ai_harness.skills import Skills
 
@@ -453,6 +455,8 @@ class CompartmentalizedReview(Methodology):
         *,
         model: Any,
         deps: Any = None,
+        usage: RunUsage | None = None,
+        usage_limits: UsageLimits | None = None,
     ) -> ReviewStageReport:
         """Execute all configured read-only review stages sequentially and post-filter findings."""
         review_started = time.monotonic()
@@ -496,10 +500,56 @@ class CompartmentalizedReview(Methodology):
                 output_type=_StageReviewOutput,
                 capabilities=stage_caps,
             )
+
+            effective_limits = usage_limits
+            if self.budget.max_requests is not None:
+                remaining_reqs = max(0, self.budget.max_requests - accumulated_usage.requests)
+                base_reqs = usage.requests if usage is not None else 0
+                review_req_limit = base_reqs + remaining_reqs
+                if effective_limits is None:
+                    effective_limits = UsageLimits(request_limit=review_req_limit)
+                else:
+                    existing_limit = effective_limits.request_limit
+                    merged_limit = (
+                        review_req_limit
+                        if existing_limit is None
+                        else min(existing_limit, review_req_limit)
+                    )
+                    effective_limits = UsageLimits(
+                        request_limit=merged_limit,
+                        tool_calls_limit=effective_limits.tool_calls_limit,
+                        input_tokens_limit=effective_limits.input_tokens_limit,
+                        output_tokens_limit=effective_limits.output_tokens_limit,
+                        total_tokens_limit=effective_limits.total_tokens_limit,
+                    )
+
+            before_requests = usage.requests if usage is not None else 0
+            before_in = usage.input_tokens if usage is not None else 0
+            before_out = usage.output_tokens if usage is not None else 0
             try:
-                result = await reviewer.run(prompt, deps=deps)
+                coro = reviewer.run(
+                    prompt,
+                    deps=deps,
+                    usage=usage,
+                    usage_limits=effective_limits,
+                )
+                if self.budget.max_wall_seconds is not None:
+                    remaining_wall = max(0.001, self.budget.max_wall_seconds - elapsed)
+                    result = await asyncio.wait_for(coro, timeout=remaining_wall)
+                else:
+                    result = await coro
                 stage_elapsed = time.monotonic() - stage_start
-                stage_usage = UsageSummary.from_run_usage(result.usage, wall_seconds=stage_elapsed)
+                if usage is not None:
+                    stage_usage = UsageSummary(
+                        requests=max(0, usage.requests - before_requests),
+                        input_tokens=max(0, usage.input_tokens - before_in),
+                        output_tokens=max(0, usage.output_tokens - before_out),
+                        wall_seconds=stage_elapsed,
+                    )
+                else:
+                    stage_usage = UsageSummary.from_run_usage(
+                        result.usage, wall_seconds=stage_elapsed
+                    )
                 accumulated_usage = accumulated_usage + stage_usage
                 total_elapsed = time.monotonic() - review_started
                 stage_phase = self.budget.phase(accumulated_usage, elapsed_seconds=total_elapsed)
@@ -567,7 +617,13 @@ class CompartmentalizedReview(Methodology):
             return output
         reviewer_model: Any = self.model if self.model is not None else ctx.model
         subject_text = _render_subject(output, self.to_text)
-        report = await self.run_review(subject_text, model=reviewer_model, deps=ctx.deps)
+        report = await self.run_review(
+            subject_text,
+            model=reviewer_model,
+            deps=ctx.deps,
+            usage=ctx.usage,
+            usage_limits=ctx.usage_limits,
+        )
         await self.record(ctx, report)
 
         blocking = report.blocking_findings(self.blocking_severities)
