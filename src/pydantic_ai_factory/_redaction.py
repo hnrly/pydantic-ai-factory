@@ -64,7 +64,7 @@ DEFAULT_SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 _SCHEME_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-")
 
 
-_AUTHORITY_STOPS = frozenset("/?#")
+_AUTHORITY_STOPS = frozenset('/?#"<>\\')
 
 
 def _redact_url_credentials(text: str, replacement: str) -> str:
