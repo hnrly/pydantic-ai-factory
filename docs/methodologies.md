@@ -123,7 +123,7 @@ The parts are ordinary Pydantic AI, plus three things:
 | `self.record(ctx, ...)` and `evidence` | What the methodology records while the agent works. Inside a station each type must be recorded, or the station did not run. |
 | `judge` | Its gate: plain code over that evidence. |
 
-`self.record` emits the evidence into the agent's event stream as an `EvidenceRecorded` event, so it is harmless on an agent run on its own.
+`self.record` emits the evidence into the agent's event stream as an immediately dispatched `EvidenceRecorded` capability event, so it is harmless on an agent run on its own and stations collect it through `on_event` rather than shared mutable state. Every `Methodology` receives its `name` as its default Pydantic AI capability `id`.
 
 Each round in which the methodology raises `ModelRetry` uses one of the agent's output retries. Set `output_retries` on the class to the number of rounds it needs; it is 1 unless you say otherwise. A station adds it to the agent's own budget, so the methodology's rounds and the agent's ordinary validation retries do not starve each other.
 

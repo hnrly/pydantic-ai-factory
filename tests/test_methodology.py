@@ -343,3 +343,51 @@ def test_a_station_refuses_two_versions_of_one_methodology() -> None:
         @station(agents=[first, second])
         async def both(ctx: StationContext, mission: str) -> str:  # pyright: ignore[reportUnusedFunction]
             return mission
+
+
+def test_evidence_collector_receives_events_via_on_event_and_isolates_runs() -> None:
+    from pydantic_ai_factory._methodology import EvidenceCollector, EvidenceRecorded
+    from pydantic_ai_factory.methodologies import ElephantGoldfish
+
+    collector = EvidenceCollector()
+    assert collector.id == "evidence_collector"
+    assert BehaviourDriven().id == "behaviour-driven-development"
+    assert ElephantGoldfish().id == "elephant-goldfish"
+
+    seen: list[EvidenceRecorded] = []
+    listener = EvidenceCollector(_sink=seen.append)
+    agent: Agent[None, Design] = Agent(
+        FunctionModel(Script(design(SCENARIO), design(SCENARIO))),
+        name="designer",
+        output_type=Design,
+        capabilities=[BehaviourDriven(), listener],
+    )
+    agent.run_sync("A to-do list")
+    agent.run_sync("A second to-do list")
+
+    assert len(seen) == 2
+    assert listener.recorded == []
+
+
+def test_plain_agent_in_station_receives_no_runtime_capabilities(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pydantic_ai.models.test import TestModel
+
+    seen_capabilities: list[object] = []
+    plain = Agent(TestModel(), name="plain")
+    original_run = plain.run
+
+    async def recording_run(*args: Any, **kwargs: Any) -> Any:
+        seen_capabilities.append(kwargs.get("capabilities"))
+        return await original_run(*args, **kwargs)
+
+    monkeypatch.setattr(plain, "run", recording_run)
+
+    @station(agents=[plain])
+    async def step(ctx: StationContext, mission: str) -> str:
+        return (await ctx.run_agent(plain, mission)).output
+
+    result = step.run_sync("hi", store=MemoryStore())
+    assert result.outcome == "not_judged"
+    assert seen_capabilities == [None]
