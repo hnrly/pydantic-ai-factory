@@ -188,7 +188,23 @@ async def run_load_test(
         cas_winners = sum(1 for ok in cas_outcomes if ok)
         cas_rejections = len(cas_outcomes) - cas_winners
 
-        all_runs = await store.list_runs(factory="load-test", limit=runs + tight_count + 10)
+        stored_runs = 0
+        page_size = 1000
+        updated_before = None
+        before_run_id = None
+        while True:
+            page = await store.list_runs(
+                factory="load-test",
+                limit=page_size,
+                updated_before=updated_before,
+                before_run_id=before_run_id,
+            )
+            stored_runs += len(page)
+            if len(page) < page_size:
+                break
+            last = page[-1]
+            updated_before = last.updated_at
+            before_run_id = last.run_id
         sorted_lat = sorted(latencies_ms)
         p50 = statistics.median(sorted_lat) if sorted_lat else 0.0
         p95 = _percentile(sorted_lat, 95.0)
@@ -207,7 +223,7 @@ async def run_load_test(
             p50_ms=p50,
             p95_ms=p95,
             p99_ms=p99,
-            stored_runs=len(all_runs),
+            stored_runs=stored_runs,
         )
 
         if report.passed_runs != runs:
