@@ -7,12 +7,12 @@ from collections.abc import Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, ClassVar, Self, cast
+from typing import Any, ClassVar, cast
 
 import yaml
 from pydantic import Field
 from pydantic_ai import ModelRetry, RunContext
-from pydantic_ai.capabilities import AbstractCapability, OutputContext
+from pydantic_ai.capabilities import AbstractCapability, CombinedCapability, OutputContext
 from pydantic_ai.workspaces import Workspace
 from pydantic_ai_harness.skills import Skills
 
@@ -161,20 +161,15 @@ class InnerLoopValidation(Methodology):
         """Most recent :class:`ValidationReport` produced during this run."""
         return self._last_report
 
-    async def for_run(self, ctx: RunContext[Any]) -> Self:
-        del ctx
-        return type(self)(
+    async def for_run(self, ctx: RunContext[Any]) -> AbstractCapability[Any]:
+        fresh = type(self)(
             checks=self.checks,
             max_retries=self.max_retries,
             skills_dir=self.skills_dir,
             id=self.id,
         )
-
-    def get_instructions(self) -> Any:
-        return self._skills.get_instructions()
-
-    def get_toolset(self) -> Any:
-        return self._skills.get_toolset()
+        loaded_skills = await self._skills.for_run(ctx)
+        return CombinedCapability([fresh, loaded_skills])
 
     async def _resolve_config(self, workspace: Workspace) -> ValidationConfig:
         if self.checks:

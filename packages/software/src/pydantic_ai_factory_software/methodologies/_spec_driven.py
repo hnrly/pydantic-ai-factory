@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, ClassVar, Self, cast
+from typing import Any, ClassVar
 
 from pydantic import Field
 from pydantic_ai import ModelRetry, RunContext
-from pydantic_ai.capabilities import OutputContext
-from pydantic_ai.toolsets import AbstractToolset, CombinedToolset, FunctionToolset
+from pydantic_ai.capabilities import AbstractCapability, CombinedCapability, OutputContext
+from pydantic_ai.toolsets import FunctionToolset
 from pydantic_ai_harness.skills import Skills
 
 from pydantic_ai_factory import Artifact, Evidence, Methodology, Verdict, failed, passed
@@ -70,16 +70,14 @@ class SpecDriven(Methodology):
         super().__post_init__()
         self._skills = bundled_software_skill("spec-driven", self.skills_dir)
 
-    async def for_run(self, ctx: RunContext[Any]) -> Self:
-        del ctx
-        return type(self)(
+    async def for_run(self, ctx: RunContext[Any]) -> AbstractCapability[Any]:
+        fresh = type(self)(
             expected_criteria=self.expected_criteria,
             skills_dir=self.skills_dir,
             id=self.id,
         )
-
-    def get_instructions(self) -> Any:
-        return self._skills.get_instructions()
+        loaded_skills = await self._skills.for_run(ctx)
+        return CombinedCapability([fresh, loaded_skills])
 
     def get_toolset(self) -> Any:
         toolset: FunctionToolset[Any] = FunctionToolset()
@@ -96,10 +94,6 @@ class SpecDriven(Methodology):
             satisfied_count = sum(1 for item in report.criteria if item.satisfied)
             return f"Recorded coverage for {satisfied_count}/{len(report.criteria)} criterion(a)."
 
-        skill_toolset = self._skills.get_toolset()
-        if isinstance(skill_toolset, AbstractToolset):
-            typed_skill = cast("AbstractToolset[Any]", skill_toolset)
-            return CombinedToolset([typed_skill, toolset])
         return toolset
 
     async def after_output_validate(

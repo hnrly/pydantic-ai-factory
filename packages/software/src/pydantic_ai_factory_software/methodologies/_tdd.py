@@ -6,11 +6,16 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, ClassVar, Self, cast
+from typing import Any, ClassVar, cast
 
 from pydantic import Field
 from pydantic_ai import ModelRetry, RunContext
-from pydantic_ai.capabilities import OutputContext, ValidatedToolArgs
+from pydantic_ai.capabilities import (
+    AbstractCapability,
+    CombinedCapability,
+    OutputContext,
+    ValidatedToolArgs,
+)
 from pydantic_ai.messages import ToolCallPart
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai_harness.skills import Skills
@@ -142,20 +147,15 @@ class TestDriven(Methodology):
         super().__post_init__()
         self._skills = bundled_software_skill("test-driven", self.skills_dir)
 
-    async def for_run(self, ctx: RunContext[Any]) -> Self:
-        del ctx
-        return type(self)(
+    async def for_run(self, ctx: RunContext[Any]) -> AbstractCapability[Any]:
+        fresh = type(self)(
             require_red_before_green=self.require_red_before_green,
             test_command_patterns=self.test_command_patterns,
             skills_dir=self.skills_dir,
             id=self.id,
         )
-
-    def get_instructions(self) -> Any:
-        return self._skills.get_instructions()
-
-    def get_toolset(self) -> Any:
-        return self._skills.get_toolset()
+        loaded_skills = await self._skills.for_run(ctx)
+        return CombinedCapability([fresh, loaded_skills])
 
     async def after_tool_execute(
         self,
