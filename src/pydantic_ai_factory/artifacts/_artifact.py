@@ -184,6 +184,7 @@ class Artifact(Record, Generic[PayloadT]):
             mission_id=self.mission_id,
             methodologies=self.methodologies,
             created_at=created_at,
+            schema_version=self.schema_version,
         )
 
     @classmethod
