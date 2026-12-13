@@ -220,3 +220,51 @@ async def test_compliance_reference_factory_rejects_unchecked_required_disclosur
     assert run.outcome == "failed"
     assert run.steps[-1].decision is not None
     assert any("privacy_notice" in reason for reason in run.steps[-1].decision.reasons)
+
+
+@pytest.mark.anyio
+async def test_compliance_reference_factory_pins_document_id_risk_tier_and_finding_count() -> None:
+    mod = _load_example_module()
+    brief = mod.ComplianceBrief(
+        document_id="DOC-REAL-99",
+        title="Pinned Identity Test",
+        body="Body text.",
+        required_disclosures=("risk_disclosure",),
+    )
+    assessor_model = TestModel(
+        custom_output_args={
+            "document_id": "WRONG-DOC",
+            "checked_disclosures": ["risk_disclosure"],
+            "findings": [
+                {
+                    "code": "WARN-1",
+                    "severity": "warning",
+                    "clause": "Section 1",
+                    "detail": "Minor wording note.",
+                }
+            ],
+            "risk_tier": "medium",
+            "summary": "One non-blocking warning noted during review.",
+        },
+        call_tools=[],
+    )
+    reviewer_model = TestModel(
+        custom_output_args={
+            "document_id": "ANOTHER-WRONG-DOC",
+            "approved": True,
+            "risk_tier": "low",
+            "finding_count": 0,
+            "sign_off_notes": "Cleared with note.",
+        },
+        call_tools=[],
+    )
+    factory = mod.build_compliance_factory(
+        assessor_model=assessor_model,
+        reviewer_model=reviewer_model,
+    )
+    run = await factory.run(brief, store=MemoryStore())
+    assert run.outcome == "passed"
+    assert isinstance(run.output, mod.ComplianceDecision)
+    assert run.output.document_id == "DOC-REAL-99"
+    assert run.output.risk_tier == "medium"
+    assert run.output.finding_count == 1

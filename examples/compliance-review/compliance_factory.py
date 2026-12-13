@@ -142,7 +142,12 @@ def build_compliance_factory(
             f"{brief.body}"
         )
         result = await ctx.run_agent(assessor, prompt)
-        return result.output.model_copy(update={"required_disclosures": brief.required_disclosures})
+        return result.output.model_copy(
+            update={
+                "document_id": brief.document_id,
+                "required_disclosures": brief.required_disclosures,
+            }
+        )
 
     approval: bool | Checkpoint = (
         Checkpoint(
@@ -164,7 +169,13 @@ def build_compliance_factory(
             f"{assessment.summary}"
         )
         result = await ctx.run_agent(reviewer, prompt)
-        return result.output
+        return result.output.model_copy(
+            update={
+                "document_id": assessment.document_id,
+                "risk_tier": assessment.risk_tier,
+                "finding_count": len(assessment.findings),
+            }
+        )
 
     return Factory(
         name="compliance-review",
