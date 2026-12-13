@@ -105,6 +105,33 @@ _SKILL_NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 """Agent Skills naming rule: lowercase ASCII letters, digits, and single hyphens."""
 
 
+class _UniqueKeyLoader(yaml.BaseLoader):
+    """YAML loader that rejects duplicate mapping keys instead of silently overwriting them."""
+
+
+def _construct_unique_mapping(
+    loader: _UniqueKeyLoader, node: yaml.MappingNode, deep: bool = False
+) -> dict[Any, Any]:
+    construct: Any = loader
+    mapping: dict[Any, Any] = {}
+    for key_node, value_node in node.value:
+        key: Any = construct.construct_object(key_node, deep=deep)
+        if key in mapping:
+            raise yaml.constructor.ConstructorError(
+                "while constructing a mapping",
+                node.start_mark,
+                f"found duplicate key {key!r}",
+                key_node.start_mark,
+            )
+        mapping[key] = construct.construct_object(value_node, deep=deep)
+    return mapping
+
+
+_UniqueKeyLoader.add_constructor(
+    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_unique_mapping
+)
+
+
 def _parse_skill(text: str, file: Path) -> tuple[str, str, dict[str, Any]]:
     """Parse one ``SKILL.md`` into ``(name, body, metadata)`` without private harness imports."""
     lines = text.splitlines()
@@ -112,7 +139,7 @@ def _parse_skill(text: str, file: Path) -> tuple[str, str, dict[str, Any]]:
     if not lines or lines[0].rstrip() != "---" or closing is None:
         raise ValueError(f"{file} must start with YAML frontmatter delimited by '---'")
     try:
-        parsed: object = yaml.load("\n".join(lines[1:closing]), Loader=yaml.BaseLoader)
+        parsed: object = yaml.load("\n".join(lines[1:closing]), Loader=_UniqueKeyLoader)
     except yaml.YAMLError as error:
         raise ValueError(f"cannot parse frontmatter in {file}: {error}") from error
     if not isinstance(parsed, dict):

@@ -77,3 +77,27 @@ def test_skill_frontmatter_ignores_indented_horizontal_rules(tmp_path: Path) -> 
     assert loaded.name == "check"
     assert loaded.kinds == ("gap",)
     assert loaded.job == "Check everything."
+
+
+def test_skill_frontmatter_rejects_duplicate_keys(tmp_path: Path) -> None:
+    import pytest
+
+    from pydantic_ai_factory.methodologies._elephant_goldfish._skills import read_goldfish_skill
+
+    skill_dir = tmp_path / "check"
+    skill_dir.mkdir()
+    skill_md = skill_dir / "SKILL.md"
+    skill_md.write_text(
+        "---\n"
+        "name: check\n"
+        "description: Check everything.\n"
+        "metadata:\n"
+        "  kinds: [gap]\n"
+        "  kinds: [drift]\n"
+        "---\n"
+        "Check everything.\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="duplicate key"):
+        read_goldfish_skill(skill_md)
