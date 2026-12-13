@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from pydantic_ai import Agent, RunContext
-from pydantic_ai.capabilities import AbstractCapability, WrapperCapability
+from pydantic_ai.capabilities import AbstractCapability, Caching, WrapperCapability
 from pydantic_ai.models import Model
 from pydantic_ai.workspaces import ReadOnlyWorkspace, Workspace, WorkspaceBackend, WorkspaceRef
 from pydantic_ai_harness.artifact_scanning import ArtifactScanner
@@ -250,8 +250,8 @@ def design_station(
             *([repository_skills(), *_file_tools(grounded), RepoContext()] if grounded else []),
             # A design whose changes the workspace contradicts goes back before any review.
             CheckPaths(),
+            # Each review round resends the whole conversation, so cache it.
+            Caching(),
         ],
-        # Each review round resends the whole conversation, so cache it.
-        model_settings={"cache": True},
     )
     return station(designer, name="design", version="2", gate=design_is_buildable, approval=True)

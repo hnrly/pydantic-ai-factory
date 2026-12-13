@@ -36,7 +36,7 @@ Acceptance criteria are numbered by their place, so the second is AC2, and a che
 
 A design stored before 0.2 still loads: its `goal` becomes `summary` and its `exclusions` become `non_goals`.
 
-The designer asks for prompt caching, `model_settings={"cache": True}`. Each review round resends the whole conversation, so the provider can serve all but the newest part from its cache.
+The designer enables prompt caching with Pydantic AI's `Caching()` capability. Each review round resends the whole conversation, so the provider can serve all but the newest part from its cache.
 
 ## The designer's skills
 

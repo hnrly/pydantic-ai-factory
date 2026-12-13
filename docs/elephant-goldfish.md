@@ -63,7 +63,7 @@ page_goldfish = (
 
 A comprehension goldfish explains the work back in five parts, an `ExplainBack`: the problem, who has it, what will be true when it is done, the approach, and what it will not do. The report keeps them as one paraphrase. When a round goes back to the author, each comprehension goldfish's paraphrase goes with it. If the paraphrase is not what the author meant, the work says something else, and the author fixes it.
 
-Each goldfish is an agent named `goldfish-<name>`, so it shows up by that name in traces. It uses the author's model unless you pass `model=`. Each goldfish asks for prompt caching, `model_settings={"cache": True}`, because it reads again in the next round with the same instructions.
+Each goldfish is an agent named `goldfish-<name>`, so it shows up by that name in traces. It uses the author's model unless you pass `model=`. Each goldfish enables prompt caching with Pydantic AI's `Caching()` capability, because it reads again in the next round with the same instructions.
 
 ## The method as skills
 

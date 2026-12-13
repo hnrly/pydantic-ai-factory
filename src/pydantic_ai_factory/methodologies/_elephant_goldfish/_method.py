@@ -20,7 +20,7 @@ from typing import Any, ClassVar, Literal, cast
 
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent, DeferredToolRequests, ModelRetry, RunContext
-from pydantic_ai.capabilities import AbstractCapability, CombinedCapability
+from pydantic_ai.capabilities import AbstractCapability, Caching, CombinedCapability
 from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.messages import (
     ModelMessage,
@@ -734,6 +734,10 @@ class ElephantGoldfish(Methodology):
         setattr(self, "output_retries", self.rounds if self.goldfish else 0)  # noqa: B010
         self._skills = author_skills()
         self._agents = {}
+        goldfish_capabilities: list[AbstractCapability[Any]] = list(self.capabilities)
+        if not any(isinstance(cap, Caching) for cap in goldfish_capabilities):
+            # Each goldfish reads again in the next round with the same instructions.
+            goldfish_capabilities.insert(0, Caching())
         for fish in self.goldfish:
             agent: Agent[str, Any] = Agent(
                 self.model,
@@ -741,9 +745,7 @@ class ElephantGoldfish(Methodology):
                 deps_type=str,  # the text the goldfish reads, which its quotes are checked against
                 output_type=_Explained if fish.stage == "comprehension" else _Found,
                 instructions=_goldfish_instructions(fish),
-                capabilities=list(self.capabilities),
-                # Each goldfish reads again in the next round with the same instructions.
-                model_settings={"cache": True},
+                capabilities=list(goldfish_capabilities),
                 # A bad kind, too many findings or a misquote is sent back twice at most.
                 retries={"output": 2},
             )
