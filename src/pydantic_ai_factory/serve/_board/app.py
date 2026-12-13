@@ -343,7 +343,11 @@ def _add_routes(
         waiting_station = run.waiting.station if run.waiting is not None else None
         approvers = (
             tuple(station_approvers(factory, waiting_station))
-            if waiting_station is not None
+            if (
+                run.waiting is not None
+                and run.waiting.kind == "approval"
+                and waiting_station is not None
+            )
             else ()
         )
         await require_authorized(
