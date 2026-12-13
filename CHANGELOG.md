@@ -4,6 +4,8 @@ Every change a user can see is listed here, newest first.
 
 ## Unreleased
 
+- Add `release_station`, `GitHubForge`, `Forge`, `StackedPRs`, `StackSlice`, `ReleaseReport`, `PullRequestRef`, `CICheckStatus`, `CIHealingAttempt`, `release_is_ready`, and `make_release_gate` to `pydantic-ai-factory-software`, with bounded 2-round CI self-healing and no auto-merge by default.
+- Add simplified 3-tier `SoftwareFactory` front-door: zero-config `SoftwareFactory()`, `SoftwareFactory.from_preset("standard" | "tdd-strict" | "fast-fix" | "minimal", ...)`, methodology keyword arguments (`design_method`, `build_methodologies`, `quality_review`, `quality_holdout`), and full station overrides including `release=`.
 - Add `quality_station`, `QualityReport`, `RiskPolicy`, `quality_is_verified`, and `make_quality_gate` to `pydantic-ai-factory-software`: verifies an immutable `BuildBundle` across parallel clean-room deterministic checks, `CompartmentalizedReview` (scoped to changed files by default), and `HoldoutVerification`, with a deterministic `RiskPolicy` and risk-gated `Checkpoint` Green Lane, plus optional `quality=` wiring on `SoftwareFactory` with bounded rework back to Build.
 - Add generic zero-config review and verification methodologies in `pydantic_ai_factory.methodologies` (re-exported in `pydantic_ai_factory_software.methodologies`): `CompartmentalizedReview` (3-stage read-only review harness with fixed `Budget`/`BudgetGuard` and deterministic scope/deduplication/severity post-filtering) and `HoldoutVerification` (hidden verification scenarios outside the worker agent's context with flakiness detection), each bundling its default `SKILL.md` via `importlib.resources`.
 

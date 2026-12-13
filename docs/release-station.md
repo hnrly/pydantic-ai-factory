@@ -1,16 +1,96 @@
----
-title: Release
-description: Coming soon. The station that delivers an approved change as pull requests for a person to merge.
----
+# Release Station & SoftwareFactory Presets
 
-# Release
+`release_station` turns an approved `QualityReport` into one or more GitHub pull
+requests and runs bounded CI self-healing before handing off to a human reviewer.
+Pull requests are never auto-merged by default.
 
-**Coming soon.** Release is the last station of the [software factory](software-factory.md). It will deliver a change that has passed [Quality](quality-station.md) as a stack of pull requests on a code host, for a person to merge. Nothing on this page runs yet.
+## Quick start
 
-## What it will do
+```python
+from dataclasses import dataclass, field
 
-- Open one pull request per reviewable step, each with its story, its proof and its technical detail.
-- Never merge. A person merges, and the record says who.
-- Emit the outcome, so a bug report about the released page can come back in as a [signal](missions.md#signals).
+from pydantic_ai_factory import MemoryStore
+from pydantic_ai_factory_software import (
+    BuildBundle,
+    CICheckStatus,
+    CheckResult,
+    PullRequestRef,
+    QualityReport,
+    ReleaseReport,
+    ValidationReport,
+    release_station,
+)
 
-The [roadmap](roadmap.md) says where it sits in the order of work.
+
+@dataclass
+class InMemoryForge:
+    opened: list[PullRequestRef] = field(default_factory=list)
+
+    async def create_pull_request(
+        self,
+        *,
+        title: str,
+        body: str,
+        head_branch: str,
+        base_branch: str,
+        git_patch: str,
+        draft: bool = False,
+    ) -> PullRequestRef:
+        _ = (body, git_patch)
+        pr = PullRequestRef(
+            number=len(self.opened) + 1,
+            url=f"https://github.com/acme/repo/pull/{len(self.opened) + 1}",
+            title=title,
+            head_branch=head_branch,
+            base_branch=base_branch,
+            draft=draft,
+        )
+        self.opened.append(pr)
+        return pr
+
+    async def check_ci(self, pr: PullRequestRef) -> tuple[CICheckStatus, ...]:
+        _ = pr
+        return (CICheckStatus(name="pytest", status="passed"),)
+
+    async def push_fix(self, pr: PullRequestRef, *, git_patch: str, message: str) -> None:
+        _ = (pr, git_patch, message)
+
+
+bundle = BuildBundle(
+    base_sha="a" * 40,
+    git_patch="diff --git a/app.py b/app.py\n+x = 1\n",
+    changed_files=("app.py",),
+    summary="Add retry helper",
+    validation=ValidationReport(
+        checks=(CheckResult(name="pytest", command="pytest", exit_code=0, passed=True),),
+        attempts=1,
+    ),
+)
+quality = QualityReport(bundle=bundle, clean_room=bundle.validation, green_lane=True)
+
+station = release_station(forge=InMemoryForge(), base_branch="main")
+store = MemoryStore()
+result = station.run_sync(quality, store=store)
+assert result.output_ref is not None
+report = store.get_sync(result.output_ref, ReleaseReport).payload
+print(result.outcome, report.ci_passed, report.auto_merged)
+#> passed True False
+```
+
+## Stacked PRs and bounded CI self-healing
+
+- **`StackedPRs(max_files_per_pr=12)`**: splits a large `BuildBundle.git_patch` by file
+  into ordered pull requests chained bottom-to-top (`PR 1 -> main`, `PR 2 -> PR 1`, ...).
+- **`ci_healer` + `max_ci_heal_rounds=2`**: when `forge.check_ci(pr)` reports failures,
+  the station invokes `ci_healer` and pushes a repair commit up to two rounds before
+  failing the `release_is_ready` gate so a human decides.
+- **`GitHubForge(repo="owner/name")`**: production `Forge` implementation backed by
+  isolated temporary git worktrees and `gh pr create` / `gh pr checks`.
+
+## Three-tier `SoftwareFactory` front-door
+
+1. **Zero-config & presets**: `SoftwareFactory()` or
+   `SoftwareFactory.from_preset("standard" | "tdd-strict" | "fast-fix" | "minimal", ...)`.
+2. **Methodology kwargs**: `design_method=`, `build_methodologies=`,
+   `quality_review=`, `quality_holdout=`.
+3. **Full station overrides**: `design=`, `build=`, `quality=`, `release=`.
