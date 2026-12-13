@@ -23,7 +23,13 @@ from pydantic_ai.capabilities import AbstractCapability, CombinedCapability, Wra
 from pydantic_ai.models import Model
 from pydantic_ai.output import OutputContext
 from pydantic_ai.usage import RunUsage, UsageLimits
-from pydantic_ai.workspaces import ReadOnlyWorkspace, Workspace, WorkspaceBackend, WorkspaceRef
+from pydantic_ai.workspaces import (
+    LocalWorkspaceBackend,
+    ReadOnlyWorkspace,
+    Workspace,
+    WorkspaceBackend,
+    WorkspaceRef,
+)
 from pydantic_ai_harness.skills import Skills
 
 from ..._methodology import Methodology, MethodologyDefinitionError
@@ -311,10 +317,12 @@ def _render_subject(output: Any, to_text: Callable[[Any], str] | None) -> str:
 
 def _bundled_review_skill(skills_dir: str | Path | None = None) -> Skills[Any]:
     if skills_dir is not None:
+        workspace = ReadOnlyWorkspace(Workspace(LocalWorkspaceBackend(Path(skills_dir))))
         return Skills(
-            [str(Path(skills_dir))],
+            ".",
             missing_directories="skip",
             duplicate_names="keep_first",
+            workspace=workspace,
         )
     return load_packaged_skills(
         "pydantic_ai_factory.methodologies._compartmentalized_review",

@@ -18,6 +18,7 @@ from pydantic import Field
 from pydantic_ai import DeferredToolRequests, ModelRetry, RunContext
 from pydantic_ai.capabilities import AbstractCapability, CombinedCapability
 from pydantic_ai.output import OutputContext
+from pydantic_ai.workspaces import LocalWorkspaceBackend, ReadOnlyWorkspace, Workspace
 from pydantic_ai_harness.skills import Skills
 
 from ..._methodology import Methodology, MethodologyDefinitionError
@@ -107,10 +108,12 @@ class HoldoutReport(Record):
 
 def _bundled_holdout_skill(skills_dir: str | Path | None = None) -> Skills[Any]:
     if skills_dir is not None:
+        workspace = ReadOnlyWorkspace(Workspace(LocalWorkspaceBackend(Path(skills_dir))))
         return Skills(
-            [str(Path(skills_dir))],
+            ".",
             missing_directories="skip",
             duplicate_names="keep_first",
+            workspace=workspace,
         )
     return load_packaged_skills(
         "pydantic_ai_factory.methodologies._holdout_verification",
