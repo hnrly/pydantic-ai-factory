@@ -10,6 +10,7 @@ content, and an attribute with no value is left off.
 
 from __future__ import annotations
 
+import traceback
 from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 
@@ -67,6 +68,13 @@ def span(title: str, attributes: Mapping[str, object] | None = None) -> Generato
         try:
             yield current
         except Exception as error:
-            current.record_exception(error)
+            current.add_event(
+                "exception",
+                {
+                    "exception.type": type(error).__qualname__,
+                    "exception.message": DEFAULT_REDACTOR.redact_text(str(error)),
+                    "exception.stacktrace": DEFAULT_REDACTOR.redact_text(traceback.format_exc()),
+                },
+            )
             mark_error(current, f"{type(error).__name__}: {error}")
             raise
