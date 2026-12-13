@@ -203,7 +203,15 @@ class PostgresStore(SyncReads):
     async def schema_version(self) -> int:
         """Return the stored PostgreSQL schema version from ``factory_schema_meta``, or ``0``."""
         async with self._pool.acquire() as conn:
-            row = await conn.fetchrow("SELECT version FROM factory_schema_meta WHERE id = 1")
+            try:
+                row = await conn.fetchrow("SELECT version FROM factory_schema_meta WHERE id = 1")
+            except Exception as error:
+                if (
+                    getattr(error, "sqlstate", None) == "42P01"
+                    or type(error).__name__ == "UndefinedTableError"
+                ):
+                    return 0
+                raise
         if row is None:
             return 0
         return int(row["version"])

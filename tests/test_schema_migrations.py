@@ -49,6 +49,10 @@ class _Note(BaseModel):
     body: str
 
 
+class _UndefinedTableError(Exception):
+    sqlstate = "42P01"
+
+
 class _FakePGConn:
     def __init__(self, state: dict[str, Any]) -> None:
         self._state = state
@@ -59,7 +63,11 @@ class _FakePGConn:
 
     async def execute(self, query: str, *args: Any) -> str:
         sql = " ".join(query.split())
+        if sql.startswith("CREATE TABLE IF NOT EXISTS factory_schema_meta"):
+            self._state["meta_table_exists"] = True
+            return "CREATE"
         if sql.startswith("INSERT INTO factory_schema_meta"):
+            self._state["meta_table_exists"] = True
             self._state.setdefault("schema_version", POSTGRES_SCHEMA_VERSION)
             return "INSERT 0 1"
         if sql.startswith("INSERT INTO factory_artifacts"):
@@ -71,6 +79,8 @@ class _FakePGConn:
     async def fetchrow(self, query: str, *args: Any) -> dict[str, Any] | None:
         sql = " ".join(query.split())
         if "FROM factory_schema_meta" in sql:
+            if not self._state.get("meta_table_exists"):
+                raise _UndefinedTableError('relation "factory_schema_meta" does not exist')
             version = self._state.get("schema_version")
             return None if version is None else {"version": version}
         if "FROM factory_artifacts WHERE digest = $1" in sql:
