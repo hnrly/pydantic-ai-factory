@@ -1,4 +1,4 @@
-"""Software Factory Evals as a :class:`~pydantic_ai_factory.evals.Suite`.
+"""Software Factory Evals as a :class:`~pydantic_ai_factory_evals.Suite`.
 
 It measures how well a system designs software: the Design station of the software
 factory, with and without independent review, and Claude Code, on cases whose requests
@@ -11,15 +11,15 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from pydantic_ai_factory.evals import (
+from pydantic_ai_factory_evals import (
     ChecklistJudge,
     FactSheet,
     GradedRun,
     Judge,
     Suite,
 )
-from pydantic_ai_factory.evals import regrade as regrade_suite
-from pydantic_ai_factory.evals import run_experiment as run_suite
+from pydantic_ai_factory_evals import regrade as regrade_suite
+from pydantic_ai_factory_evals import run_experiment as run_suite
 
 from .arms import ARMS
 from .cases import SPLITS, cases, load_sheet, sheet_for, split_of
@@ -114,7 +114,7 @@ def run_experiment(
     model: str | None = None,
     judge: Judge | None = None,
 ) -> int:
-    """Run the suite's ``arms`` on ``split``, as :func:`pydantic_ai_factory.evals.run_experiment`
+    """Run the suite's ``arms`` on ``split``, as :func:`pydantic_ai_factory_evals.run_experiment`
     does."""
     return run_suite(SUITE, arms, split, repeat, out, offline=offline, model=model, judge=judge)
 

@@ -1,5 +1,5 @@
 """The Design suite's factory arms: the Design station at full strength, run offline
-through the ports, as the framework's :class:`~pydantic_ai_factory.evals.FactorySystem`.
+through the ports, as the framework's :class:`~pydantic_ai_factory_evals.FactorySystem`.
 
 Every model here is scripted. The runs use a local, read-only workspace over the case's
 snapshot, so they need no Docker; the tests that start a container are skipped, with the
@@ -32,7 +32,7 @@ from evals.design.suite import SUITE
 from evals.design.version import SANDBOX_IMAGE
 from evals.design.workspace import workspace_builder
 from pydantic_ai_factory import MemoryStore
-from pydantic_ai_factory.evals import (
+from pydantic_ai_factory_evals import (
     FactSheet,
     RecordingModel,
     RunRecord,
@@ -42,7 +42,7 @@ from pydantic_ai_factory.evals import (
     run_case,
     scripted_picker,
 )
-from pydantic_ai_factory.evals._systems import RunSandbox
+from pydantic_ai_factory_evals._systems import RunSandbox
 
 
 def load(split: str, name: str) -> FactSheet:
@@ -475,7 +475,7 @@ def test_the_suite_builds_both_factory_arms_from_public_names_only() -> None:
 def test_offline_the_default_arms_include_the_factory_arms_when_docker_runs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("pydantic_ai_factory.evals._experiment.docker_available", lambda: True)
+    monkeypatch.setattr("pydantic_ai_factory_evals._experiment.docker_available", lambda: True)
 
     arms, left_out = SUITE.default_arms(offline=True)
 
@@ -489,7 +489,7 @@ def test_offline_the_default_arms_include_the_factory_arms_when_docker_runs(
 def test_offline_without_docker_the_factory_arms_are_left_out_and_a_line_says_so(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr("pydantic_ai_factory.evals._experiment.docker_available", lambda: False)
+    monkeypatch.setattr("pydantic_ai_factory_evals._experiment.docker_available", lambda: False)
 
     code = main(["--offline", "--out", str(tmp_path)])
 
@@ -504,7 +504,7 @@ def test_offline_without_docker_the_factory_arms_are_left_out_and_a_line_says_so
 def test_naming_a_factory_arm_without_docker_returns_2(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr("pydantic_ai_factory.evals._experiment.docker_available", lambda: False)
+    monkeypatch.setattr("pydantic_ai_factory_evals._experiment.docker_available", lambda: False)
 
     code = main(["--offline", "--arm", "factory", "--out", str(tmp_path)])
 

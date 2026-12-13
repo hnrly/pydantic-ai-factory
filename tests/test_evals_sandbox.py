@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from pydantic_ai_factory.evals import (
+from pydantic_ai_factory_evals import (
     Brief,
     Case,
     FactSheet,
@@ -26,7 +26,7 @@ from pydantic_ai_factory.evals import (
     scan,
     scripted_picker,
 )
-from pydantic_ai_factory.evals._sandbox import CANARY, Leak, SnapshotLeak
+from pydantic_ai_factory_evals._sandbox import CANARY, Leak, SnapshotLeak
 
 SHEET = FactSheet.model_validate(
     {

@@ -15,7 +15,7 @@ from pydantic_evals import Dataset
 from pydantic_evals.evaluators import Evaluator, EvaluatorContext
 from pydantic_evals.reporting.analyses import ScalarResult, TableResult
 
-from pydantic_ai_factory.evals import (
+from pydantic_ai_factory_evals import (
     Arm,
     ArmContext,
     Brief,
@@ -33,7 +33,7 @@ from pydantic_ai_factory.evals import (
     run_experiment,
     scripted_system,
 )
-from pydantic_ai_factory.evals._experiment import docker_refusal, scripted_judge_for
+from pydantic_ai_factory_evals._experiment import docker_refusal, scripted_judge_for
 
 SHEET = FactSheet.model_validate(
     {
@@ -139,7 +139,7 @@ def test_a_regrade_calls_no_judge_and_gives_the_same_results(
     def refuse(*args: object, **kwargs: object) -> None:
         raise AssertionError("the judge was called")
 
-    monkeypatch.setattr("pydantic_ai_factory.evals._checklist.ChecklistJudge.judge", refuse)
+    monkeypatch.setattr("pydantic_ai_factory_evals._checklist.ChecklistJudge.judge", refuse)
     assert regrade(suite(), tmp_path, judge="scripted") == 0
     assert (tmp_path / "results.json").read_text(encoding="utf-8") == before
 
@@ -170,7 +170,7 @@ def test_an_arm_that_cannot_run_in_this_mode_is_refused(
 def test_an_arm_that_reads_files_is_refused_when_docker_is_not_running(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("pydantic_ai_factory.evals._experiment.docker_available", lambda: False)
+    monkeypatch.setattr("pydantic_ai_factory_evals._experiment.docker_available", lambda: False)
 
     refusal = docker_refusal(suite(), ["reads", "correct"])
 
@@ -182,7 +182,7 @@ def test_an_arm_that_reads_files_is_refused_when_docker_is_not_running(
 def test_with_no_arm_named_an_offline_experiment_leaves_out_what_needs_docker(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("pydantic_ai_factory.evals._experiment.docker_available", lambda: False)
+    monkeypatch.setattr("pydantic_ai_factory_evals._experiment.docker_available", lambda: False)
 
     assert suite().default_arms(offline=True) == (["correct", "breaks"], ["reads"])
     assert suite().default_arms(offline=False) == (["program", "reads"], [])

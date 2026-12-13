@@ -12,7 +12,7 @@ import pytest
 
 from evals.design.__main__ import main
 from evals.design.cases import PublicCase, case_hash, cases, load_sheet
-from pydantic_ai_factory.evals import (
+from pydantic_ai_factory_evals import (
     Brief,
     FactSheet,
     Outcome,
@@ -75,7 +75,7 @@ def test_the_command_prints_one_line_for_each_run_offline(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The factory arms need Docker; tests/test_evals_factory_adapter.py runs them.
-    monkeypatch.setattr("pydantic_ai_factory.evals._experiment.docker_available", lambda: False)
+    monkeypatch.setattr("pydantic_ai_factory_evals._experiment.docker_available", lambda: False)
 
     code = main(["--offline", "--split", "smoke", "--out", str(tmp_path)])
 
@@ -137,8 +137,8 @@ def test_regrade_on_a_finished_folder_gives_the_same_results_and_calls_no_model(
     def refuse(*args: object, **kwargs: object) -> None:
         raise AssertionError("a model was called")
 
-    monkeypatch.setattr("pydantic_ai_factory.evals._checklist.ChecklistJudge.judge", refuse)
-    monkeypatch.setattr("pydantic_ai_factory.evals._simulator.Stakeholder.ask", refuse)
+    monkeypatch.setattr("pydantic_ai_factory_evals._checklist.ChecklistJudge.judge", refuse)
+    monkeypatch.setattr("pydantic_ai_factory_evals._simulator.Stakeholder.ask", refuse)
     (tmp_path / "results.json").unlink()
 
     assert main(["--regrade", "--out", str(tmp_path)]) == 0

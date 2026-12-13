@@ -25,7 +25,7 @@ from evals.design.report import (
     scorecard_text,
 )
 from evals.design.version import PICKER_PROMPT
-from pydantic_ai_factory.evals import (
+from pydantic_ai_factory_evals import (
     Delivery,
     FactSheet,
     Grade,
@@ -547,7 +547,7 @@ def test_the_skill_library_hash_covers_both_skill_folders(tmp_path: Path, root: 
 def test_the_command_prints_and_writes_the_scorecard_and_the_run_card(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("pydantic_ai_factory.evals._experiment.docker_available", lambda: False)
+    monkeypatch.setattr("pydantic_ai_factory_evals._experiment.docker_available", lambda: False)
 
     code = main(["--offline", "--split", "smoke", "--out", str(tmp_path)])
     printed = capsys.readouterr().out

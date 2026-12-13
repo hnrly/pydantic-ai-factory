@@ -45,6 +45,7 @@ def problems(tag: str, root: Path = ROOT) -> list[str]:
     found: list[str] = []
     core = _project(root / "pyproject.toml")
     software = _project(root / "packages/software/pyproject.toml")
+    evals = _project(root / "packages/evals/pyproject.toml")
     version = str(core["version"])
     if tag != f"v{version}":
         found.append(f"the tag is {tag}, but pyproject.toml says version {version}")
@@ -54,6 +55,11 @@ def problems(tag: str, root: Path = ROOT) -> list[str]:
         )
     if software["dependencies"] != [f"pydantic-ai-factory=={version}"]:
         found.append(f"the software package does not pin pydantic-ai-factory=={version}")
+    if evals["version"] != version:
+        found.append(f"the evals package is version {evals['version']}, the core is {version}")
+    evals_deps = evals.get("dependencies")
+    if not isinstance(evals_deps, list) or f"pydantic-ai-factory=={version}" not in evals_deps:
+        found.append(f"the evals package does not pin pydantic-ai-factory=={version}")
     changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
     if release_notes(changelog, version) is None:
         found.append(f"CHANGELOG.md has no '## {version}' heading with lines under it")

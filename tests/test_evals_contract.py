@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from pydantic_ai_factory.evals import MAX_QUESTIONS_PER_CALL, Brief, Delivery, check_questions
+from pydantic_ai_factory_evals import MAX_QUESTIONS_PER_CALL, Brief, Delivery, check_questions
 
 
 def test_a_delivery_carries_the_hash_of_its_text_computed_by_the_port() -> None:

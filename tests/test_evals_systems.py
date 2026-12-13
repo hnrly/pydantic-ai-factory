@@ -19,7 +19,8 @@ from pydantic_ai.models import Model
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from pydantic_ai_factory import Artifact, AskPerson, Factory, Station, station
-from pydantic_ai_factory.evals import (
+from pydantic_ai_factory.gates import Evidence, Verdict, failed, gate
+from pydantic_ai_factory_evals import (
     Case,
     FactorySystem,
     FactSheet,
@@ -29,7 +30,6 @@ from pydantic_ai_factory.evals import (
     run_case,
     scripted_picker,
 )
-from pydantic_ai_factory.gates import Evidence, Verdict, failed, gate
 
 pytestmark = pytest.mark.anyio
 

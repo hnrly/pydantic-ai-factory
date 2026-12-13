@@ -23,7 +23,7 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls, FunctionModel
 
-from pydantic_ai_factory.evals import MAX_QUESTIONS_PER_CALL, Fact, FactSheet, values_in
+from pydantic_ai_factory_evals import MAX_QUESTIONS_PER_CALL, Fact, FactSheet, values_in
 
 DESIGNER_MODEL_NAME = "scripted-designer"
 """The name the scripted designer reports. No price list knows it, so its cost is unknown."""

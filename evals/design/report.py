@@ -10,7 +10,7 @@ so dev and test are reported apart. There is no combined score. Its parts, in or
   each checklist item, the reruns and the limits every scorecard states.
 
 Each rate is computed for each case first, then across cases with
-:func:`~pydantic_ai_factory.evals.estimate`, because the case is the unit of analysis.
+:func:`~pydantic_ai_factory_evals.estimate`, because the case is the unit of analysis.
 With one repeat, a rate is printed with no interval.
 
 The run card says what the results were measured with. An item whose source is missing,
@@ -28,7 +28,7 @@ from typing import TypeVar
 
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
-from pydantic_ai_factory.evals import (
+from pydantic_ai_factory_evals import (
     CardItem,
     Estimate,
     FactSheet,
@@ -38,9 +38,9 @@ from pydantic_ai_factory.evals import (
     estimate,
     stats,
 )
-from pydantic_ai_factory.evals._claude_code import claude_options
-from pydantic_ai_factory.evals._port_tools import ASK_DESCRIPTION
-from pydantic_ai_factory.evals._report import (
+from pydantic_ai_factory_evals._claude_code import claude_options
+from pydantic_ai_factory_evals._port_tools import ASK_DESCRIPTION
+from pydantic_ai_factory_evals._report import (
     NOT_AVAILABLE,
     Probe,
     folder_hash,
@@ -48,7 +48,7 @@ from pydantic_ai_factory.evals._report import (
     package_version,
     sha256_text,
 )
-from pydantic_ai_factory.evals._report import probe as default_probe
+from pydantic_ai_factory_evals._report import probe as default_probe
 
 from .arms import CLAUDE_CODE_ARM, FACTORY_ARM, SIMPLE_ARM, designer_question_caps
 from .cases import CASES, SPLITS, case_hash, cases, load_sheet, split_of
