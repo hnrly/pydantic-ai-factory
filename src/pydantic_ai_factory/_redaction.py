@@ -64,6 +64,9 @@ DEFAULT_SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 _SCHEME_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-")
 
 
+_AUTHORITY_STOPS = frozenset("/?#,;\"'()[]{}<>")
+
+
 def _redact_url_credentials(text: str, replacement: str) -> str:
     """Redact passwords in ``scheme://user:password@host`` URLs in linear time."""
     if "://" not in text:
@@ -76,15 +79,23 @@ def _redact_url_credentials(text: str, replacement: str) -> str:
         if sep == -1:
             out.append(text[pos:])
             return "".join(out)
-        # Verify a valid RFC 3986 scheme immediately precedes "://".
+        # Verify a valid RFC 3986 scheme immediately precedes "://", ignoring leading punctuation.
         scheme_start = sep
         while scheme_start > pos and text[scheme_start - 1] in _SCHEME_CHARS:
             scheme_start -= 1
-        valid_scheme = scheme_start < sep and text[scheme_start].isalpha()
+        while scheme_start < sep and not text[scheme_start].isalpha():
+            scheme_start += 1
+        valid_scheme = scheme_start < sep
         authority_start = sep + 3
-        # Scan authority up to whitespace, '/', '?', or '#'.
+        # Scan authority up to any whitespace, URL/list delimiter, or a subsequent "://".
+        next_sep = text.find("://", authority_start)
+        limit = next_sep if next_sep != -1 else length
         authority_end = authority_start
-        while authority_end < length and text[authority_end] not in " \t\r\n/?#":
+        while (
+            authority_end < limit
+            and not text[authority_end].isspace()
+            and text[authority_end] not in _AUTHORITY_STOPS
+        ):
             authority_end += 1
         authority = text[authority_start:authority_end]
         at_idx = authority.rfind("@")
