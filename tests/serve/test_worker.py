@@ -276,7 +276,7 @@ def test_a_worker_that_catches_an_error_abandons_the_run_with_the_error_as_reaso
     assert (failed.state, failed.refused) == ("failed", False)
     assert failed.error is not None and "the disk is full" in failed.error
     run = get_run(store, job.run_id)
-    assert run.outcome == "did_not_run"
+    assert run.outcome == "errored"
     assert run.abandoned is not None
     assert (run.abandoned.reason, run.abandoned.by) == (failed.error, "worker")
 
@@ -349,7 +349,7 @@ def test_a_slow_worker_whose_run_was_abandoned_by_start_again_fails_its_job_unre
     assert failed.error.startswith("The run moved on while this job was working on it:")
     after = get_run(store, job.run_id)
     assert after.abandoned is not None
-    assert (after.outcome, after.abandoned.by) == ("did_not_run", "Bo")
+    assert (after.outcome, after.abandoned.by) == ("errored", "Bo")
 
 
 def test_an_approval_refused_after_the_job_saved_its_run_is_not_marked_refused(

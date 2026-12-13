@@ -101,7 +101,7 @@ async def stopped_page(
     the caller read them already."""
     # Three sources, each newest change first; the card rules give each one state.
     ended = await reader.store.list_runs(
-        outcome=("failed", "did_not_run"),
+        outcome=("failed", "errored"),
         factory=reader.factory.name,
         limit=size + 1,
         **_after(before),

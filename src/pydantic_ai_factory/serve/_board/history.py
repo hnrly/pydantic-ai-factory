@@ -285,9 +285,9 @@ async def _run_events(factory: Factory, store: Store, card: Card, run: Run) -> l
         )
     elif run.outcome == "passed":
         events.append(HistoryEvent(kind="done", title="Done", at=run.updated_at))
-    elif run.outcome in ("failed", "did_not_run"):
+    elif run.outcome in ("failed", "errored"):
         stopped = run.stopped_at or (run.steps[-1].station if run.steps else None)
-        verb = "Failed" if run.outcome == "failed" else "Did not run"
+        verb = "Failed" if run.outcome == "failed" else "Errored"
         events.append(
             HistoryEvent(
                 kind="failed",

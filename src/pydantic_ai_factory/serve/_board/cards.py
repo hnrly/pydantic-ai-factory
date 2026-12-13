@@ -99,7 +99,7 @@ def run_card(factory: Factory, run: Run, mission: str, jobs: list[Job], now: dat
             actions=answer_actions(run),
         )
     # 4. The run failed or did not run.
-    if run.outcome in ("failed", "did_not_run"):
+    if run.outcome in ("failed", "errored"):
         reason = (
             run.abandoned.reason
             if run.abandoned

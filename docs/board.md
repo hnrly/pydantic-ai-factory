@@ -177,7 +177,7 @@ If two people answer before the worker has applied either, both answers are queu
 
 A card in Stopped offers "Start again", once. It queues a new run of the same mission, which appears in Missions as queued. The old card stays in Stopped, linking to the new run, with no actions.
 
-A stalled card's run may still be saved as running, because its worker died part-way through a station. Start again first ends that run with [`factory.abandon`](factories.md#ending-a-run-that-is-stuck), as `"did_not_run"` with the reason "Started again by" and the person's name. The run's panel warns that the worker may only be slow, and offers Keep waiting instead. If it is, its next save fails, because the run has moved on, and nothing it does reaches the store.
+A stalled card's run may still be saved as running, because its worker died part-way through a station. Start again first ends that run with [`factory.abandon`](factories.md#ending-a-run-that-is-stuck), as `"errored"` with the reason "Started again by" and the person's name. The run's panel warns that the worker may only be slow, and offers Keep waiting instead. If it is, its next save fails, because the run has moved on, and nothing it does reaches the store.
 
 Three things to know:
 

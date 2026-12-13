@@ -244,7 +244,7 @@ async def test_a_station_that_did_not_run_stops_the_run_and_is_never_reworked() 
         Brief(goal="x"), store=MemoryStore(), deps=deps
     )
 
-    assert (run.outcome, run.finished, run.stopped_at) == ("did_not_run", False, "check")
+    assert (run.outcome, run.finished, run.stopped_at) == ("errored", False, "check")
     assert outcomes(run) == [("draft", 1, "not_judged"), ("check", 1, "did_not_run")]
     latest = run.latest("check")
     assert latest is not None
@@ -493,7 +493,7 @@ def test_a_record_that_contradicts_itself_is_refused() -> None:
         {"outcome": "failed", "finished": False, "station": None},
         {"outcome": "failed", "finished": True, "output_ref": ref, "stopped_at": "check"}
         | {"station": None},
-        {"outcome": "did_not_run", "finished": True, "output_ref": ref, "station": None},
+        {"outcome": "errored", "finished": True, "output_ref": ref, "station": None},
         {"outcome": "running", "finished": False, "stopped_at": "check", "station": "check"},
         {"outcome": "waiting", "finished": False, "stopped_at": "check", "station": "check"},
         # Where the run is: named exactly while it has not ended, and where a wait stopped.
@@ -512,7 +512,7 @@ def test_a_record_that_contradicts_itself_is_refused() -> None:
         {"outcome": "running", "finished": False, "station": "check"},
         {"outcome": "waiting", "finished": False, "stopped_at": "check", "waiting": waits}
         | {"station": "check"},
-        {"outcome": "did_not_run", "finished": False, "stopped_at": "check", "station": None}
+        {"outcome": "errored", "finished": False, "stopped_at": "check", "station": None}
         | {"abandoned": abandoned},
     ]
     for right in sound:
@@ -661,7 +661,7 @@ async def test_a_run_that_ended_has_no_station() -> None:
     assert [r.outcome for r in (passed_run, failed_run, not_run)] == [
         "passed",
         "failed",
-        "did_not_run",
+        "errored",
     ]
     assert (failed_run.stopped_at, not_run.stopped_at) == ("check", "check")
 
@@ -805,7 +805,7 @@ async def test_abandon_ends_a_running_run_as_did_not_run_with_its_reason(clock: 
     ended = await built.abandon(stuck, reason="the worker died", by="ops", store=store)
 
     assert (ended.outcome, ended.finished, ended.station, ended.stopped_at) == (
-        "did_not_run",
+        "errored",
         False,
         None,
         "check",
@@ -831,7 +831,7 @@ async def test_a_save_after_abandon_fails_with_run_conflict() -> None:
         )
 
     assert await store.get_run("slow") == ended[0]
-    assert ended[0].outcome == "did_not_run"
+    assert ended[0].outcome == "errored"
 
 
 async def test_abandon_refuses_a_run_that_is_not_running() -> None:
@@ -867,7 +867,7 @@ async def test_abandon_refuses_a_waiting_run_that_its_own_factory_can_resume() -
     other = Factory("document", [draft, settle, publish], version="2")
     ended = await other.abandon(waiting, reason="the factory changed", by="ops", store=store)
     assert (ended.outcome, ended.stopped_at, ended.station, ended.waiting) == (
-        "did_not_run",
+        "errored",
         "check",
         None,
         None,
@@ -906,7 +906,7 @@ def test_a_run_can_be_abandoned_from_code_that_is_not_async() -> None:
         built.run_sync(Brief(goal="x"), store=store, deps=Deps(), run_id="stuck", on_step=die)
 
     ended = built.abandon_sync(store.get_run_sync("stuck"), reason="died", by="ops", store=store)
-    assert (ended.outcome, ended.stopped_at) == ("did_not_run", "check")
+    assert (ended.outcome, ended.stopped_at) == ("errored", "check")
 
 
 async def test_abandon_refuses_a_run_that_moved_on_since_it_was_read() -> None:

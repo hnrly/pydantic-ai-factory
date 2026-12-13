@@ -34,9 +34,40 @@ print(done.outcome)
 
 | `run.waiting.kind` | Why | Answered with |
 |---|---|---|
-| `"approval"` | The station has `approval=True`, and every gate passed. | `run.approve`, `run.request_changes` or `run.reject` |
+| `"approval"` | The station has `approval=True` or a `Checkpoint` whose condition holds, and every gate passed. | `run.approve`, `run.request_changes` or `run.reject` |
 | `"escalation"` | Something only a person should settle. | The same three |
 | `"tool-calls"` | An agent asked a person something, or asked before an action. | `run.reply`, `run.allow` or `run.deny` |
+
+## Conditional checkpoints
+
+Pass a `Checkpoint` to `approval=` when plain code should decide whether a person must sign off. `approval=True` is shorthand for `Checkpoint()`, which always pauses.
+
+```python
+from pydantic_ai_factory import Checkpoint, Factory, MemoryStore, StationContext, station
+
+
+@station(
+    approval=Checkpoint(
+        when=lambda output, evidence: "schema" in output.payload,
+        approvers=("staff-eng",),
+        reason="Schema change requires sign-off.",
+    )
+)
+async def build(ctx: StationContext, plan: str) -> str:
+    return plan
+
+
+software = Factory("software", [build])
+store = MemoryStore()
+
+fast = software.run_sync("Fix blank task validation.", store=store)
+print(fast.outcome)
+#> passed
+
+paused = software.run_sync("Update task schema.", store=store)
+print(paused.outcome, paused.waiting.approvers)
+#> waiting ('staff-eng',)
+```
 
 ## Approve, change or reject
 

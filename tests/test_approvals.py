@@ -448,7 +448,7 @@ async def test_a_resumed_station_that_runs_its_agents_in_another_order_did_not_r
 
     done = await software.resume(run.reply("Blue.", by="ada"), store=store)
 
-    assert done.outcome == "did_not_run"
+    assert done.outcome == "errored"
     assert done.steps[-1].error_type == "StationDefinitionError"
     assert "keep the code between agent runs deterministic" in (done.steps[-1].reason or "")
 
@@ -563,3 +563,104 @@ def test_ask_person_says_how_to_ask_in_its_instructions() -> None:
 def test_a_badly_set_up_ask_person_is_refused(rounds: object) -> None:
     with pytest.raises(DefinitionError, match="max_rounds must be a whole number, 0 or more"):
         AskPerson(max_rounds=rounds)  # pyright: ignore[reportArgumentType]
+
+
+async def test_checkpoint_without_condition_pauses_with_approvers_and_reason() -> None:
+    from pydantic_ai_factory import Checkpoint
+
+    @station(
+        approval=Checkpoint(
+            approvers=("staff-eng", "sec-eng"),
+            reason="High blast-radius change requires human sign-off",
+        )
+    )
+    async def deploy(ctx: StationContext, plan: str) -> str:
+        return plan
+
+    factory = Factory("release", [deploy])
+    store = MemoryStore()
+    run = await factory.run("ship it", store=store)
+
+    assert run.outcome == "waiting"
+    assert run.waiting is not None
+    assert run.waiting.kind == "approval"
+    assert run.waiting.approvers == ("staff-eng", "sec-eng")
+    assert run.waiting.reasons == ("High blast-radius change requires human sign-off",)
+    assert factory.shape().stations[0].approval is True
+
+    done = await factory.resume(run.approve(by="ada"), store=store)
+    assert done.outcome == "passed"
+
+
+async def test_conditional_checkpoint_skips_pause_on_green_lane_and_pauses_on_risk() -> None:
+    from pydantic_ai_factory import Checkpoint
+
+    @station(
+        approval=Checkpoint(
+            when=lambda output, evidence: "risky" in output.payload,
+            approvers=("lead",),
+            reason="Risky change",
+        )
+    )
+    async def build(ctx: StationContext, plan: str) -> str:
+        await ctx.record("checked")
+        return plan
+
+    factory = Factory("software", [build])
+    store = MemoryStore()
+
+    green = await factory.run("small typo fix", store=store)
+    assert green.outcome == "passed"
+    assert green.waiting is None
+
+    risky = await factory.run("risky schema migration", store=store)
+    assert risky.outcome == "waiting"
+    assert risky.waiting is not None
+    assert risky.waiting.approvers == ("lead",)
+    assert risky.waiting.reasons == ("Risky change",)
+    assert isinstance(risky.waiting.artifact, type(green.output_ref))
+
+    # Evidence is passed into `when` as well.
+    seen_evidence: list[int] = []
+
+    def check_evidence(output: Artifact[str], evidence: Evidence) -> bool:
+        seen_evidence.append(len(evidence))
+        return False
+
+    @station(approval=Checkpoint(when=check_evidence))
+    async def inspect_step(ctx: StationContext, plan: str) -> str:
+        await ctx.record("note")
+        return plan
+
+    res = await Factory("inspect", [inspect_step]).run("ok", store=store)
+    assert res.outcome == "passed"
+    assert seen_evidence == [1]
+
+
+async def test_checkpoint_condition_that_raises_errors_the_run_and_marks_station_did_not_run() -> (
+    None
+):
+    from pydantic_ai_factory import Checkpoint
+
+    def broken(output: object, evidence: object) -> bool:
+        raise RuntimeError("policy service down")
+
+    @station(approval=Checkpoint(when=broken))
+    async def build(ctx: StationContext, plan: str) -> str:
+        return plan
+
+    run = await Factory("software", [build]).run("ok", store=MemoryStore())
+    assert run.outcome == "errored"
+    assert run.steps[-1].outcome == "did_not_run"
+    assert run.steps[-1].error_type == "RuntimeError"
+
+
+def test_invalid_checkpoint_is_refused_at_declaration_time() -> None:
+    from pydantic_ai_factory import Checkpoint, StationDefinitionError
+
+    with pytest.raises(StationDefinitionError, match="when must be a plain-code callable"):
+        Checkpoint(when="not-callable")  # type: ignore[arg-type]
+    with pytest.raises(StationDefinitionError, match="reason must not be blank"):
+        Checkpoint(reason="   ")
+    with pytest.raises(StationDefinitionError, match="approver"):
+        Checkpoint(approvers=(" ",))

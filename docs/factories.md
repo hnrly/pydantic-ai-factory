@@ -43,7 +43,7 @@ Name a factory for what it makes, such as `"software"`, not for one piece of wor
 
 | Field | Holds |
 |---|---|
-| `outcome` | `"passed"`, `"failed"`, `"did_not_run"` or `"waiting"`. A run saved between stations is `"running"`. |
+| `outcome` | `"passed"`, `"failed"`, `"errored"` or `"waiting"`. A run saved between stations is `"running"`. |
 | `station` | The station the work is at while the run is `"running"` or `"waiting"`, and `None` once it has ended. |
 | `stopped_at` | Where a run that did not finish stopped, a waiting run included. |
 | `output` | The last station's output, once the run has finished. |
@@ -56,7 +56,7 @@ Name a factory for what it makes, such as `"software"`, not for one piece of wor
 
 The factory saves `station` before each station attempt starts, so the store always says where a running run is. When work is sent back for [rework](#rework), `station` names the station it went back to. A waiting run's `station` is the station it waits at, the same as `stopped_at`.
 
-`"failed"` means a [gate](gates.md) judged the work and it fell short. `"did_not_run"` means something could not be done at all, such as an unreachable model. The library never reports one as the other.
+`"failed"` means a [gate](gates.md) judged the work and it fell short. `"errored"` means a station could not run (its own outcome is `"did_not_run"`), or the run was abandoned. The library never reports one as the other.
 
 ## Watching a run
 
@@ -115,10 +115,10 @@ print(stuck.outcome, stuck.station)
 #> running builder
 ended = software.abandon_sync(stuck, reason="the worker stopped", by="ops", store=store)
 print(ended.outcome, ended.stopped_at, ended.station, ended.abandoned.reason)
-#> did_not_run builder None the worker stopped
+#> errored builder None the worker stopped
 ```
 
-The run is saved as `"did_not_run"`, with `stopped_at` set to the station it was at and `abandoned` saying why, who ended it and when. `reason` must not be blank.
+The run is saved as `"errored"`, with `stopped_at` set to the station it was at and `abandoned` saying why, who ended it and when. `reason` must not be blank.
 
 The save is a compare-and-swap, as every save is. If the stored run has moved on since you read it, `abandon` raises `RunConflict` and changes nothing. If the old process was only slow, not dead, its next save raises `RunConflict`, so nothing it does afterwards reaches the store.
 

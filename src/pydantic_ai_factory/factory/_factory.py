@@ -260,7 +260,7 @@ class Factory:
         """End a run that is stuck, and say why. Returns the run as saved.
 
         Use it when the worker driving a run has died, so the run would stay
-        ``"running"`` for ever. The run is saved as ``"did_not_run"``, with ``stopped_at``
+        ``"running"`` for ever. The run is saved as ``"errored"``, with ``stopped_at``
         set to the station it was at, no ``station``, and ``abandoned`` saying ``reason``,
         who ended it (``by``) and when.
 

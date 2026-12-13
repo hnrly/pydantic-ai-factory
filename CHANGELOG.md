@@ -4,6 +4,9 @@ Every change a user can see is listed here, newest first.
 
 ## Unreleased
 
+- **Breaking:** Rename `RunOutcome` (and `Outcome.outcome` / board `CardState`) `"did_not_run"` to `"errored"` so a multi-station run that stopped on a station error or was abandoned is reported accurately, while keeping `"did_not_run"` on `StationOutcome`.
+- Introduce `Checkpoint(when=..., approvers=..., reason=...)` for conditional, plain-code human sign-offs on `Station` (`approval=True` remains shorthand for `Checkpoint()`), recording `approvers` and `reason` on `Waiting`.
+
 ## 0.2.0
 
 - Mark `pydantic-ai-factory-software` as experimental in its package metadata and README, verify package `__version__` strings in `scripts/release_check.py`, and update the root README and docs home page for v0.2.0.

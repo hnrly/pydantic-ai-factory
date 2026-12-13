@@ -236,7 +236,7 @@ class FactorySystem:
                     ports.adapter_approved(what, list(waiting.reasons))
                     answer = run.approve(by=self.approver)
                 run = await factory.resume(answer, store=store)
-        if run.outcome == "did_not_run":
+        if run.outcome == "errored":
             return recording.report("infrastructure", _why_not(run))
         if run.outcome == "passed":
             await self._deliver(factory, ports, run.output, "delivered")

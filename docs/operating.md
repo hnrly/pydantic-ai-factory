@@ -195,12 +195,12 @@ print(len(stalled_runs(store, now=later)))
 for run in stalled_runs(store, now=later):
     ended = software.abandon_sync(run, reason="Its worker died.", by="ada", store=store)
     print(ended.outcome, ended.abandoned.reason)
-    #> did_not_run Its worker died.
+    #> errored Its worker died.
 ```
 
 The run is not stalled straight away: it looks like a live station for the first ten minutes.
 
-To end a stalled run whose worker has died, call [`factory.abandon`](factories.md#ending-a-run-that-is-stuck), as the loop above does. It saves the run as `"did_not_run"` with your reason, and a worker that was only slow gets `RunConflict` on its next save, so nothing it does afterwards reaches the store.
+To end a stalled run whose worker has died, call [`factory.abandon`](factories.md#ending-a-run-that-is-stuck), as the loop above does. It saves the run as `"errored"` with your reason, and a worker that was only slow gets `RunConflict` on its next save, so nothing it does afterwards reaches the store.
 
 A stalled run cannot be resumed yet. `factory.resume` carries on only a run that is waiting for a person. Carrying on a run that stopped part-way needs [durable runs](roadmap.md#next), which are on the roadmap. Until then, start the mission again as a new run.
 

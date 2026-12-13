@@ -44,6 +44,45 @@ DepsT = TypeVarWithDefault("DepsT", default=None)
 
 StationOutcome = Literal["passed", "failed", "waiting", "not_judged", "did_not_run"]
 WaitingKind = Literal["approval", "escalation", "tool-calls"]
+CheckpointCondition = Callable[[Artifact[Any], Evidence], bool]
+
+
+@dataclass(frozen=True)
+class Checkpoint:
+    """A human sign-off pause after a station's gates pass.
+
+    ``when`` is plain code over the station's output artifact and recorded evidence that
+    returns ``True`` when a person must approve the work and ``False`` to proceed without
+    pausing. Leaving ``when`` out always pauses. ``approvers`` names who may approve, and
+    ``reason`` says why sign-off is required.
+    """
+
+    when: CheckpointCondition | None = None
+    approvers: tuple[str, ...] = ()
+    reason: str | None = None
+
+    def __post_init__(self) -> None:
+        problems: list[str] = []
+        if self.when is not None and not callable(self.when):
+            problems.append(
+                f"when must be a plain-code callable taking (output, evidence), not {self.when!r}"
+            )
+        object.__setattr__(self, "approvers", tuple(self.approvers))
+        for approver in self.approvers:
+            problem = check_name(approver)
+            if problem:
+                problems.append(f"approver {problem}")
+        if self.reason is not None and not self.reason.strip():
+            problems.append("reason must not be blank")
+        if problems:
+            raise StationDefinitionError("checkpoint", problems)
+
+    def should_pause(self, output: Artifact[Any], evidence: Evidence) -> bool:
+        """Return whether a person must approve ``output`` given ``evidence``."""
+        if self.when is None:
+            return True
+        return bool(self.when(output, evidence))
+
 
 # Arguments of Agent.run that ctx.run_agent fills in itself.
 _RESERVED = ("conversation", "message_history", "deferred_tool_results")
@@ -178,6 +217,7 @@ class Waiting(Record):
     artifact: ArtifactRef | None = None
     output: Any = None
     reasons: tuple[str, ...] = ()
+    approvers: tuple[Name, ...] = ()
     requests: DeferredToolRequests | None = None
     agent: Name | None = None
     conversation: ArtifactRef | None = None
@@ -566,7 +606,7 @@ class Station(Generic[InT, OutT]):
     gate: Gate[OutT] | None = None
     version: str = "0"
     agents: tuple[AbstractAgent[Any, Any], ...] = ()
-    approval: bool = False
+    approval: bool | Checkpoint = False
     output_format: OutputFormat | None = None
     """How a person sees the output. ``None`` is worked out from the output type: a
     string is text, and anything else is Markdown. It is not part of the digest."""
@@ -596,6 +636,8 @@ class Station(Generic[InT, OutT]):
                 names.append(agent.name)
         for name in sorted({n for n in names if n and names.count(n) > 1}):
             problems.append(f"two agents are named {name!r}; give each agent its own name")
+        if not isinstance(self.approval, (bool, Checkpoint)):  # pyright: ignore[reportUnnecessaryIsInstance]
+            problems.append(f"approval must be a bool or Checkpoint, not {self.approval!r}")
         if self.output_format is None:
             object.__setattr__(self, "output_format", format_for(self.output_type))
         elif not isinstance(self.output_format, OutputFormat):  # pyright: ignore[reportUnnecessaryIsInstance]
@@ -620,6 +662,13 @@ class Station(Generic[InT, OutT]):
         Raises ``pydantic.ValidationError`` when ``output`` is not this station's output.
         """
         return show(output, self.output_type, self.output_format or format_for(self.output_type))
+
+    @property
+    def checkpoint(self) -> Checkpoint | None:
+        """The station's human sign-off checkpoint, or ``None`` if it does not pause."""
+        if isinstance(self.approval, Checkpoint):
+            return self.approval
+        return Checkpoint() if self.approval else None
 
     @property
     def methodologies(self) -> tuple[Methodology, ...]:
@@ -801,7 +850,7 @@ def _agent_station(
     name: str | None,
     version: str,
     gate: Gate[OutT] | None,
-    approval: bool,
+    approval: bool | Checkpoint,
     output_format: OutputFormat | None,
 ) -> Station[str, OutT]:
     """Turn one agent into a station: the input is the prompt, the output is the agent's."""
@@ -849,7 +898,7 @@ def station(
     name: str | None = None,
     version: str = "0",
     gate: Gate[OutT] | None = None,
-    approval: bool = False,
+    approval: bool | Checkpoint = False,
     output_format: OutputFormat | None = None,
 ) -> Station[str, OutT]: ...
 
@@ -861,7 +910,7 @@ def station(
     version: str = "0",
     gate: Gate[Any] | None = None,
     agents: Sequence[AbstractAgent[Any, Any]] | None = None,
-    approval: bool = False,
+    approval: bool | Checkpoint = False,
     output_format: OutputFormat | None = None,
 ) -> Callable[[StationFn[InT, OutT]], Station[InT, OutT]]: ...
 
@@ -874,7 +923,7 @@ def station(
     version: str = "0",
     gate: Gate[Any] | None = None,
     agents: Sequence[AbstractAgent[Any, Any]] | None = None,
-    approval: bool = False,
+    approval: bool | Checkpoint = False,
     output_format: OutputFormat | None = None,
 ) -> Station[Any, Any] | Callable[[StationFn[InT, OutT]], Station[InT, OutT]]:
     """Declare a station from an async function, or from one agent.
@@ -1191,10 +1240,24 @@ async def _attempt(
     if isinstance(output, StationResult):
         return output
 
+    evidence = Evidence(session.artifacts)
+
     def approval_or(outcome: StationOutcome, **more: Any) -> StationResult:
-        if not station.approval:
+        checkpoint = station.checkpoint
+        if checkpoint is None:
+            return result(outcome, output_ref=output.ref, **more)
+        try:
+            pause = checkpoint.should_pause(output, evidence)
+        except Exception as error:
+            logger.exception("checkpoint on station %r raised on attempt %d", station.name, attempt)
+            return did_not_run(
+                f"the checkpoint condition raised {type(error).__name__}: {error}", error
+            )
+        if not pause:
             return result(outcome, output_ref=output.ref, **more)
         decision: GateDecision | None = more.get("decision")
+        gate_reasons = decision.reasons if decision else ()
+        reasons = (checkpoint.reason, *gate_reasons) if checkpoint.reason else gate_reasons
         return result(
             "waiting",
             output_ref=output.ref,
@@ -1203,7 +1266,8 @@ async def _attempt(
                 station=station.name,
                 artifact=output.ref,
                 output=output.payload,
-                reasons=decision.reasons if decision else (),
+                reasons=reasons,
+                approvers=checkpoint.approvers,
             ),
             **more,
         )
@@ -1213,7 +1277,7 @@ async def _attempt(
         station.gate,
         session.methodologies,
         output,
-        Evidence(session.artifacts),
+        evidence,
         stamps=session.stamps,
     )
     if judged is None:

@@ -4,6 +4,8 @@ from ._ask import AskPerson
 from ._station import (
     Action,
     AgentCall,
+    Checkpoint,
+    CheckpointCondition,
     Escalate,
     Feedback,
     Question,
@@ -24,6 +26,8 @@ __all__ = [
     "Action",
     "AgentCall",
     "AskPerson",
+    "Checkpoint",
+    "CheckpointCondition",
     "Escalate",
     "Feedback",
     "Question",

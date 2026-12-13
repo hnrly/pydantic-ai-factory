@@ -60,6 +60,7 @@ from .gates import (
 from .stations import (
     Action,
     AskPerson,
+    Checkpoint,
     Escalate,
     Feedback,
     Question,
@@ -94,6 +95,7 @@ __all__ = [
     "AskPerson",
     "CannotAbandon",
     "Changes",
+    "Checkpoint",
     "Declined",
     "DefinitionError",
     "Dispatcher",

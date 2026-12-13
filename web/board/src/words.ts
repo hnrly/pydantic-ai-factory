@@ -6,7 +6,7 @@ export const STATE_LABEL: Record<CardState, string> = {
   waiting: 'Waiting',
   passed: 'Passed',
   failed: 'Failed',
-  did_not_run: 'Did not run',
+  errored: 'Errored',
   stalled: 'Stalled',
   queued: 'Queued',
   starting: 'Starting',
@@ -68,7 +68,7 @@ export type Pill =
   | 'queued'
   | 'done'
   | 'failed'
-  | 'did_not_run'
+  | 'errored'
   | 'earlier_version';
 
 export const PILL_LABEL: Record<Pill, string> = {
@@ -79,7 +79,7 @@ export const PILL_LABEL: Record<Pill, string> = {
   queued: 'Queued',
   done: 'Done',
   failed: 'Failed',
-  did_not_run: 'Did not run',
+  errored: 'Errored',
   earlier_version: 'Earlier version',
 };
 

@@ -224,7 +224,7 @@ legend {
   --dot: var(--strip-done);
 }
 .badge-failed,
-.badge-did_not_run,
+.badge-errored,
 .badge-earlier_version {
   --dot: var(--strip-stopped);
 }

@@ -25,7 +25,7 @@ const SHAPES: Record<Pill, ReactNode> = {
       <path d="M4.2 4.2l3.6 3.6M7.8 4.2l-3.6 3.6" fill="none" strokeWidth="1.5" strokeLinecap="round" />
     </>
   ),
-  did_not_run: (
+  errored: (
     <>
       <circle cx="6" cy="6" r="4.6" fill="none" strokeWidth="1.5" />
       <path d="M3.8 6h4.4" fill="none" strokeWidth="1.5" strokeLinecap="round" />
