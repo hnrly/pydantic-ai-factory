@@ -1,3 +1,8 @@
+---
+title: Release Station & Presets
+description: GitHub PR and stacked-PR creation with bounded CI self-healing and 3-tier SoftwareFactory presets.
+---
+
 # Release Station & SoftwareFactory Presets
 
 `release_station` turns an approved `QualityReport` into one or more GitHub pull
