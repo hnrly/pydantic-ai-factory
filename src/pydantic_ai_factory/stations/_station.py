@@ -505,8 +505,10 @@ class StationContext(Generic[DepsT]):
         output_type = _with_deferred(agent, kwargs)
         if output_type is not None:
             kwargs["output_type"] = output_type
-        collector = EvidenceCollector()
-        kwargs["capabilities"] = [*(kwargs.get("capabilities") or ()), collector]
+        recorded_events: list[Any] = []
+        if methodologies:
+            collector = EvidenceCollector(_sink=recorded_events.append)
+            kwargs["capabilities"] = [*(kwargs.get("capabilities") or ()), collector]
         extra = sum(methodology.output_retries for methodology in methodologies)
         if extra:
             kwargs["retries"] = _widen_output_retries(agent, kwargs.get("retries"), extra)
@@ -517,7 +519,7 @@ class StationContext(Generic[DepsT]):
             **kwargs,
         )
         evidence: list[ArtifactRef] = []
-        for event in collector.recorded:
+        for event in recorded_events:
             recorded = session.artifact(event.payload, inputs=(session.input.ref,))
             await session.store.put(recorded)
             session.artifacts.append(recorded)
