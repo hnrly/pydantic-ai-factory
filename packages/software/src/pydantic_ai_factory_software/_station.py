@@ -115,7 +115,7 @@ class _ReadOnly(WrapperCapability[Any]):
 
     def __post_init__(self) -> None:
         if self.id is None:
-            self.id = f"read_only:{self.wrapped.id}" if self.wrapped.id else "read_only"
+            self.id = f"read_only_{self.wrapped.id}" if self.wrapped.id else "read_only"
 
     def get_workspace(
         self, ctx: RunContext[Any], *, ref: WorkspaceRef | None
