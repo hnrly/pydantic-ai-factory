@@ -81,8 +81,9 @@ class _FakeForge:
         base_branch: str,
         git_patch: str,
         draft: bool = False,
+        base_sha: str | None = None,
     ) -> PullRequestRef:
-        _ = (body, git_patch)
+        _ = (body, git_patch, base_sha)
         num = len(self.opened) + 1
         pr = PullRequestRef(
             number=num,

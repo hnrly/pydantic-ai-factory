@@ -40,8 +40,9 @@ class InMemoryForge:
         base_branch: str,
         git_patch: str,
         draft: bool = False,
+        base_sha: str | None = None,
     ) -> PullRequestRef:
-        _ = (body, git_patch)
+        _ = (body, git_patch, base_sha)
         pr = PullRequestRef(
             number=len(self.opened) + 1,
             url=f"https://github.com/acme/repo/pull/{len(self.opened) + 1}",

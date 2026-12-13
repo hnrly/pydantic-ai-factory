@@ -154,13 +154,13 @@ def _split_patch_by_file(git_patch: str) -> list[tuple[str, str]]:
     sections: list[tuple[str, str]] = []
     current_path: str | None = None
     current_lines: list[str] = []
-    header_re = re.compile(r"^diff --git a/(.+?) b/(.+)$")
+    header_re = re.compile(r'^diff --git (?:"a/(.+?)"|a/(.+?)) (?:"b/(.+?)"|b/(.+?))$')
     for line in git_patch.splitlines(keepends=True):
         match = header_re.match(line.rstrip("\r\n"))
         if match is not None:
             if current_path is not None:
                 sections.append((current_path, "".join(current_lines)))
-            current_path = match.group(2)
+            current_path = match.group(3) or match.group(4)
             current_lines = [line]
         else:
             current_lines.append(line)
@@ -240,6 +240,7 @@ class Forge(Protocol):
         base_branch: str,
         git_patch: str,
         draft: bool = False,
+        base_sha: str | None = None,
     ) -> PullRequestRef:
         """Create and return a pull request for ``git_patch``."""
         ...
@@ -304,11 +305,13 @@ class GitHubForge:
         base_branch: str,
         git_patch: str,
         draft: bool,
+        base_sha: str | None = None,
     ) -> PullRequestRef:
         repo_root = (self.repo_path or Path.cwd()).resolve()
         tmp_root = Path(tempfile.mkdtemp(prefix="paf-release-"))
         worktree_dir = tmp_root / "wt"
         created = False
+        start_point = base_sha if base_sha else base_branch
         try:
             add_proc = self._run_cmd(
                 [
@@ -320,7 +323,7 @@ class GitHubForge:
                     "-B",
                     head_branch,
                     str(worktree_dir),
-                    base_branch,
+                    start_point,
                 ],
                 cwd=repo_root,
             )
@@ -416,6 +419,7 @@ class GitHubForge:
         base_branch: str,
         git_patch: str,
         draft: bool = False,
+        base_sha: str | None = None,
     ) -> PullRequestRef:
         return await asyncio.to_thread(
             self._create_pr_sync,
@@ -425,6 +429,7 @@ class GitHubForge:
             base_branch=base_branch,
             git_patch=git_patch,
             draft=draft,
+            base_sha=base_sha,
         )
 
     def _check_ci_sync(self, pr: PullRequestRef) -> tuple[CICheckStatus, ...]:
@@ -562,9 +567,12 @@ def make_release_gate(
         if not report.pull_requests:
             reasons.append("no pull request was opened")
         if require_ci_green and not report.ci_passed:
-            failed_names = [c.name for c in report.ci_checks if c.status != "passed"]
-            detail = ", ".join(failed_names) if failed_names else "unknown check"
-            reasons.append(f"CI checks are not green: {detail}")
+            if not report.ci_checks:
+                reasons.append("no CI checks were reported")
+            else:
+                failed_names = [c.name for c in report.ci_checks if c.status != "passed"]
+                detail = ", ".join(failed_names) if failed_names else "unknown check"
+                reasons.append(f"CI checks are not green: {detail}")
         if not allow_auto_merge and report.auto_merged:
             reasons.append("auto-merge is disabled by release policy")
         if reasons:
@@ -589,6 +597,8 @@ def release_station(
     stacked_prs: StackedPRs | None = None,
     ci_healer: CIHealer | None = None,
     max_ci_heal_rounds: int = DEFAULT_MAX_CI_HEAL_ROUNDS,
+    ci_poll_attempts: int = 3,
+    ci_poll_interval_seconds: float = 0.0,
     require_ci_green: bool = True,
     budget: Budget | None = None,
     version: str = "1",
@@ -632,34 +642,54 @@ def release_station(
         current_base = base_branch
 
         for idx, item in enumerate(slices, start=1):
-            head_branch = f"{planner.branch_prefix}/{ctx.run_id[:8]}-{item.slug}"
+            attempt_part = f"a{ctx.attempt}-" if ctx.attempt > 1 else ""
+            head_branch = f"{planner.branch_prefix}/{ctx.run_id[:8]}-{attempt_part}{item.slug}"
             slice_body = body
             if len(slices) > 1:
                 slice_body = (
                     f"Part {idx} of {len(slices)} in stacked release `{ctx.run_id[:8]}`.\n\n{body}"
                 )
-            pr = await forge.create_pull_request(
-                title=item.title,
-                body=slice_body,
-                head_branch=head_branch,
-                base_branch=current_base,
-                git_patch=item.git_patch,
-                draft=draft or planner.draft,
-            )
+            create_kwargs: dict[str, Any] = {
+                "title": item.title,
+                "body": slice_body,
+                "head_branch": head_branch,
+                "base_branch": current_base,
+                "git_patch": item.git_patch,
+                "draft": draft or planner.draft,
+            }
+            if idx == 1 and bundle.base_sha:
+                sig = inspect.signature(forge.create_pull_request)
+                if "base_sha" in sig.parameters:
+                    create_kwargs["base_sha"] = bundle.base_sha
+            pr = await forge.create_pull_request(**create_kwargs)
             opened.append(pr)
             current_base = pr.head_branch
 
         top_pr = opened[-1]
-        ci_checks = await forge.check_ci(top_pr)
-        healing_attempts: list[CIHealingAttempt] = []
 
         def _ci_ok(checks: tuple[CICheckStatus, ...]) -> bool:
-            return all(check.status == "passed" for check in checks)
+            return bool(checks) and all(check.status == "passed" for check in checks)
+
+        def _has_pending(checks: tuple[CICheckStatus, ...]) -> bool:
+            return not checks or any(check.status == "pending" for check in checks)
+
+        async def _poll_ci(pr: PullRequestRef) -> tuple[CICheckStatus, ...]:
+            latest = await forge.check_ci(pr)
+            for _ in range(max(0, ci_poll_attempts - 1)):
+                if not _has_pending(latest):
+                    break
+                if ci_poll_interval_seconds > 0:
+                    await asyncio.sleep(ci_poll_interval_seconds)
+                latest = await forge.check_ci(pr)
+            return latest
+
+        ci_checks = await _poll_ci(top_pr)
+        healing_attempts: list[CIHealingAttempt] = []
 
         for round_num in range(1, max_ci_heal_rounds + 1):
-            if _ci_ok(ci_checks) or ci_healer is None:
+            failed_checks = tuple(c.name for c in ci_checks if c.status == "failed")
+            if _ci_ok(ci_checks) or not failed_checks or ci_healer is None:
                 break
-            failed_checks = tuple(c.name for c in ci_checks if c.status != "passed")
             healed = ci_healer(top_pr, ci_checks, quality)
             fix_patch, fix_summary = await healed if inspect.isawaitable(healed) else healed
             patch_applied = bool(fix_patch.strip())
@@ -669,7 +699,7 @@ def release_station(
                     git_patch=fix_patch,
                     message=f"fix(ci): {fix_summary or 'heal failing CI checks'}",
                 )
-                ci_checks = await forge.check_ci(top_pr)
+                ci_checks = await _poll_ci(top_pr)
             healing_attempts.append(
                 CIHealingAttempt(
                     round_number=round_num,
