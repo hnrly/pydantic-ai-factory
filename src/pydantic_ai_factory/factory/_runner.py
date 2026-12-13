@@ -16,6 +16,7 @@ from pydantic_ai import DeferredToolResults, ToolApproved, ToolDenied
 from .. import _tracing as tracing
 from ..artifacts import Artifact, ArtifactRef
 from ..contracts import Digest, FactoryError, Name, Record, check_name
+from ..gates import Evidence
 from ..stations import (
     Action,
     Budget,
@@ -773,10 +774,13 @@ async def _resume_factory(
         return await _drive(progress, index=index, input=station_input, feedback=feedback)
     # check has made sure an approval has work to accept.
     accepted = await store.get(cast(ArtifactRef, answer.work), station.output_type)
+    next_index = await _resolve_route(factory, store, index, accepted, step)
+    if next_index is None:
+        return await progress.save(progress.record("errored", stopped_at=station.name))
     # The work moves on to the next station, or, after the last one, stays to finish there.
-    after = factory.stations[index + 1] if index + 1 < len(factory.stations) else station
+    after = factory.stations[next_index] if next_index < len(factory.stations) else station
     await _claim(progress, after.name)
-    return await _drive(progress, index=index + 1, input=accepted)
+    return await _drive(progress, index=next_index, input=accepted)
 
 
 async def abandon_run(factory: Factory, run: Run, *, reason: str, by: str, store: Store) -> Run:
@@ -927,13 +931,40 @@ async def _drive(
         if result.output_ref is None:  # cannot happen: a station that ran has an output
             return await progress.save(progress.record("errored", stopped_at=station.name))
         current = await store.get(result.output_ref, station.output_type)
-        index += 1
+        next_index = await _resolve_route(factory, store, index, current, result)
+        if next_index is None:
+            return await progress.save(progress.record("errored", stopped_at=station.name))
+        index = next_index
 
     return await progress.save(
         progress.record(
             "failed" if _any_failed(progress) else "passed", finished=True, output=current
         )
     )
+
+
+async def _resolve_route(
+    factory: Factory,
+    store: Store,
+    index: int,
+    output: Artifact[Any],
+    step: StationResult,
+) -> int | None:
+    """Return the next station index after ``index`` completes, or ``None`` if routing failed."""
+    station = factory.stations[index]
+    route = factory.route_for(station.name)
+    if route is None:
+        return index + 1
+    evidence_items: list[Artifact[Any]] = [await store.get(ref, object) for ref in step.evidence]
+    try:
+        chosen = route.choose(output, Evidence(evidence_items))
+    except Exception:
+        return None
+    if chosen is None:
+        return len(factory.stations) if route.allow_end else None
+    if not any(chosen is target for target in route.targets):
+        return None
+    return factory.index_of(chosen.name)
 
 
 def _next_station(progress: _Progress, index: int, result: StationResult) -> str:

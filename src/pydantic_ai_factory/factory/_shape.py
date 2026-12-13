@@ -45,8 +45,16 @@ class ReworkShape(Record):
     on_limit: Literal["halt", "continue", "escalate"]
 
 
+class RouteShape(Record):
+    """A declared forward branch from ``from_station`` to one of ``targets``."""
+
+    from_station: Name
+    targets: tuple[Name, ...]
+    allow_end: bool = False
+
+
 class FactoryShape(Record):
-    """What a factory looks like: its stations in order and its rework rules.
+    """What a factory looks like: its stations in order, routes, and rework rules.
 
     It holds what ``Factory.digest`` covers, and the digest itself, so a page can show
     the factory without importing its code.
@@ -57,11 +65,12 @@ class FactoryShape(Record):
     digest: Digest
     stations: tuple[StationShape, ...]
     rework: tuple[ReworkShape, ...]
+    routes: tuple[RouteShape, ...] = ()
 
 
 def described(factory: Factory) -> dict[str, Any]:
     """The data ``Factory.digest`` hashes. Changing it changes every factory's digest."""
-    return {
+    data: dict[str, Any] = {
         "name": factory.name,
         "version": factory.version,
         "stations": [
@@ -82,6 +91,12 @@ def described(factory: Factory) -> dict[str, Any]:
             for rule in factory.rework
         ],
     }
+    if factory.routes:
+        data["routes"] = [
+            [route.from_.name, [t.name for t in route.targets], route.allow_end]
+            for route in factory.routes
+        ]
+    return data
 
 
 def shape_of(factory: Factory) -> FactoryShape:
@@ -103,6 +118,10 @@ def shape_of(factory: Factory) -> FactoryShape:
             "rework": [
                 {"station": station, "to": to, "limit": limit, "on_limit": on_limit}
                 for station, to, limit, on_limit in data["rework"]
+            ],
+            "routes": [
+                {"from_station": src, "targets": targets, "allow_end": allow_end}
+                for src, targets, allow_end in data.get("routes", ())
             ],
         }
     )

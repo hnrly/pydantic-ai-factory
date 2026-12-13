@@ -2,10 +2,10 @@
 
 from ._answer import Answer, AnswerProblem, Approve, Changes, Reject, Reply
 from ._dispatch import AlreadyRestarted, Dispatcher, Job, JobNotFound, JobState
-from ._factory import Factory, FactoryDefinitionError, OnLimit, Rework
+from ._factory import Factory, FactoryDefinitionError, OnLimit, Rework, Route, RouteChooser
 from ._mission import Accept, Declined, IntakeError, Mission, Outcome, Signal
 from ._runner import Abandoned, ApprovalRefused, CannotAbandon, OnStep, Run, RunOutcome
-from ._shape import FactoryShape, GateShape, ReworkShape, StationShape
+from ._shape import FactoryShape, GateShape, ReworkShape, RouteShape, StationShape
 from ._store import RunConflict, RunNotFound, RunStore, Store
 
 __all__ = [
@@ -36,6 +36,9 @@ __all__ = [
     "Reply",
     "Rework",
     "ReworkShape",
+    "Route",
+    "RouteChooser",
+    "RouteShape",
     "Run",
     "RunConflict",
     "RunNotFound",
