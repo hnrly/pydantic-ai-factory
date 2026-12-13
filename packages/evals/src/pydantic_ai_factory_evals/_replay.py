@@ -52,6 +52,24 @@ class RepoRef(_EvalRecord):
     repo: str = Field(min_length=1, description="Local path or Git URL of the source repository.")
     commit_sha: str = Field(description="Exact 40-character lowercase hexadecimal Git commit SHA.")
 
+    @field_validator("name")
+    @classmethod
+    def _validate_name(cls, value: str) -> str:
+        stripped = value.strip()
+        if (
+            not stripped
+            or stripped != value
+            or stripped in {".", ".."}
+            or "/" in stripped
+            or "\\" in stripped
+            or Path(stripped).is_absolute()
+        ):
+            raise ValueError(
+                f"RepoRef.name must be a single relative folder name (not '.' or '..'), "
+                f"got {value!r}"
+            )
+        return value
+
     @field_validator("commit_sha")
     @classmethod
     def _validate_sha(cls, value: str) -> str:
@@ -238,30 +256,38 @@ def materialize_repo_ref(
     Any ``hidden_paths`` (such as merged PR tests or ground-truth files) are removed
     before the workspace is handed to an arm.
     """
-    target = dest / ref.name
-    if target.exists():
-        shutil.rmtree(target)
+    dest.mkdir(parents=True, exist_ok=True)
+    resolved_dest = dest.resolve()
+    target = (resolved_dest / ref.name).resolve()
+    if target == resolved_dest or target.parent != resolved_dest:
+        raise ReplayError(f"RepoRef.name {ref.name!r} must resolve to a direct child of {dest}")
 
-    local_repo = Path(ref.repo)
-    if local_repo.exists():
-        _extract_git_archive(local_repo, ref.commit_sha, target)
-    else:
-        with tempfile.TemporaryDirectory(prefix="paf-replay-clone-") as tmp_dir:
-            clone_dir = Path(tmp_dir) / "repo"
-            proc = subprocess.run(
-                ["git", "clone", "--no-checkout", ref.repo, str(clone_dir)],
-                capture_output=True,
-                check=False,
-            )
-            if proc.returncode != 0:
-                stderr = proc.stderr.decode("utf-8", errors="replace").strip()
-                raise ReplayError(f"git clone failed for {ref.repo}: {stderr}")
-            _extract_git_archive(clone_dir, ref.commit_sha, target)
+    with tempfile.TemporaryDirectory(prefix=".paf-replay-stage-", dir=resolved_dest) as stage_dir:
+        staged = Path(stage_dir) / ref.name
+        local_repo = Path(ref.repo)
+        if local_repo.exists():
+            _extract_git_archive(local_repo, ref.commit_sha, staged)
+        else:
+            with tempfile.TemporaryDirectory(prefix="paf-replay-clone-") as tmp_dir:
+                clone_dir = Path(tmp_dir) / "repo"
+                proc = subprocess.run(
+                    ["git", "clone", "--no-checkout", ref.repo, str(clone_dir)],
+                    capture_output=True,
+                    check=False,
+                )
+                if proc.returncode != 0:
+                    stderr = proc.stderr.decode("utf-8", errors="replace").strip()
+                    raise ReplayError(f"git clone failed for {ref.repo}: {stderr}")
+                _extract_git_archive(clone_dir, ref.commit_sha, staged)
 
-    git_dir = target / ".git"
-    if git_dir.exists():
-        shutil.rmtree(git_dir)
-    _remove_hidden_paths(target, hidden_paths)
+        git_dir = staged / ".git"
+        if git_dir.exists():
+            shutil.rmtree(git_dir)
+        _remove_hidden_paths(staged, hidden_paths)
+
+        if target.exists():
+            shutil.rmtree(target)
+        shutil.move(str(staged), str(target))
     return target
 
 

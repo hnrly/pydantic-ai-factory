@@ -361,3 +361,24 @@ async def test_replay_matrix_records_failed_tasks_instead_of_dropping_them(
     assert point.samples == 2
     assert point.quality == pytest.approx(0.5)
     assert point.pass_rate == pytest.approx(0.5)
+
+
+def test_repo_ref_rejects_dot_and_nested_names_and_preserves_workspace_on_failure(
+    tmp_path: Path,
+) -> None:
+    for bad in (".", "..", "a/b", "/abs"):
+        with pytest.raises(ValidationError):
+            RepoRef(name=bad, repo="/tmp/repo", commit_sha="a" * 40)
+
+    repo_dir = tmp_path / "repo"
+    _init_sample_repo(repo_dir)
+    workspace = tmp_path / "workspace"
+    existing = workspace / "app"
+    existing.mkdir(parents=True)
+    sentinel = existing / "keep.txt"
+    sentinel.write_text("do not delete")
+
+    bad_ref = RepoRef(name="app", repo=str(repo_dir), commit_sha="0" * 40)
+    with pytest.raises(ReplayError):
+        materialize_repo_ref(bad_ref, workspace)
+    assert sentinel.read_text() == "do not delete"
