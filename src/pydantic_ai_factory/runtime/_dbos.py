@@ -298,21 +298,26 @@ class DBOSRuntime:
         wf_id = self.workflow_id_for(factory.name, answer.run_id)
 
         if answer.run_id in self._live_handles:
-            prior_rev = current.revision
-            await DBOS.send_async(wf_id, answer_json, topic=_ANSWER_TOPIC)
-            # Wait briefly until the workflow advances the run revision or finishes.
             handle = self._live_handles[answer.run_id]
-            for _ in range(200):
-                updated = await store.get_run(answer.run_id)
-                if updated.revision > prior_rev and updated.outcome != "running":
-                    if updated.outcome != "waiting":
+            wf_status = await handle.get_status()
+            if wf_status.status not in ("PENDING", "ENQUEUED"):
+                self._cleanup_live(answer.run_id)
+            else:
+                prior_rev = current.revision
+                await DBOS.send_async(wf_id, answer_json, topic=_ANSWER_TOPIC)
+                while True:
+                    updated = await store.get_run(answer.run_id)
+                    if updated.revision > prior_rev and updated.outcome != "running":
+                        if updated.outcome != "waiting":
+                            await handle.get_result()
+                            self._cleanup_live(answer.run_id)
+                        return updated
+                    wf_status = await handle.get_status()
+                    if wf_status.status not in ("PENDING", "ENQUEUED"):
                         await handle.get_result()
                         self._cleanup_live(answer.run_id)
-                    return updated
-                await asyncio.sleep(0.01)
-            await handle.get_result()
-            self._cleanup_live(answer.run_id)
-            return await store.get_run(answer.run_id)
+                        return await store.get_run(answer.run_id)
+                    await asyncio.sleep(0.01)
 
         binding_id = uuid.uuid4().hex
         _RESUME_BINDINGS[binding_id] = _ResumeBinding(
