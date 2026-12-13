@@ -356,7 +356,7 @@ describe('the one thing the run asks of a person', () => {
       }),
     );
 
-    expect(await screen.findByText(/Started again by Ben at .*\. This run ended as did not run\./)).toBeTruthy();
+    expect(await screen.findByText(/Started again by Ben at .*\. This run ended as errored\./)).toBeTruthy();
     const links = screen.getAllByRole('link', { name: 'Open the new run' });
     expect(links.map((link) => link.getAttribute('href'))).toEqual(['#/runs/run-2', '#/runs/run-2']);
     expect(buttons()).toEqual([]);
