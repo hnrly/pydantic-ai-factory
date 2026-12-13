@@ -435,9 +435,25 @@ async def run_replay_matrix(
                     materialize_repo_ref(ref, run_root, hidden_paths=task.hidden_paths)
 
                 started = time.perf_counter()
-                raw_out = _arm.run(task, run_root)
-                if inspect.isawaitable(raw_out):
-                    raw_out = await raw_out
+                try:
+                    raw_out = _arm.run(task, run_root)
+                    if inspect.isawaitable(raw_out):
+                        raw_out = await raw_out
+                except Exception as exc:
+                    elapsed = time.perf_counter() - started
+                    return _ReplayTaskOutcome(
+                        task=task,
+                        workspace=run_root,
+                        delivery=None,
+                        cost_usd=0.0,
+                        latency_seconds=elapsed,
+                        verification=ReplayVerification(
+                            passed=False,
+                            score=0.0,
+                            reason=f"arm failed: {exc}",
+                        ),
+                        metadata={"error": str(exc)},
+                    )
                 elapsed = time.perf_counter() - started
 
                 if isinstance(raw_out, ReplayArmOutput):
@@ -445,10 +461,19 @@ async def run_replay_matrix(
                 else:
                     arm_out = ReplayArmOutput(delivery=raw_out)
 
-                raw_ver = task.verify(run_root, arm_out.delivery)
-                if inspect.isawaitable(raw_ver):
-                    raw_ver = await raw_ver
-                verification = _normalise_verification(raw_ver)
+                meta = dict(arm_out.metadata)
+                try:
+                    raw_ver = task.verify(run_root, arm_out.delivery)
+                    if inspect.isawaitable(raw_ver):
+                        raw_ver = await raw_ver
+                    verification = _normalise_verification(raw_ver)
+                except Exception as exc:
+                    meta["error"] = str(exc)
+                    verification = ReplayVerification(
+                        passed=False,
+                        score=0.0,
+                        reason=f"verification failed: {exc}",
+                    )
 
                 return _ReplayTaskOutcome(
                     task=task,
@@ -457,7 +482,7 @@ async def run_replay_matrix(
                     cost_usd=arm_out.cost_usd,
                     latency_seconds=elapsed,
                     verification=verification,
-                    metadata=dict(arm_out.metadata),
+                    metadata=meta,
                 )
 
             report = await dataset.evaluate(

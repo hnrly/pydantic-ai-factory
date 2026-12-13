@@ -506,3 +506,36 @@ def test_materialize_repo_ref_works_for_bare_mirrors_and_monorepo_subdirectories
     )
     assert (from_sub / "mod.py").read_text() == "VALUE = 42\n"
     assert not (from_sub / "packages").exists()
+
+
+@pytest.mark.anyio
+async def test_replay_matrix_preserves_cost_and_latency_when_verifier_raises(
+    tmp_path: Path,
+) -> None:
+    repo_dir = tmp_path / "repo"
+    sha_v1, _ = _init_sample_repo(repo_dir)
+    ref = RepoRef(name="app", repo=str(repo_dir), commit_sha=sha_v1)
+
+    def crashing_verifier(_ws: Path, _delivery: Any) -> ReplayVerification:
+        raise RuntimeError("verifier exploded")
+
+    task = ReplayTask(
+        name="verify-boom",
+        prompt="Run paid arm.",
+        starting_repo_refs=(ref,),
+        verify=crashing_verifier,
+    )
+    arm = ReplayArm(
+        name="paid-arm",
+        model="test:paid",
+        run=lambda _t, _w: ReplayArmOutput(delivery="patch", cost_usd=0.50),
+    )
+    report = await run_replay_matrix(tasks=(task,), arms=(arm,))
+    assert len(report.results) == 1
+    res = report.results[0]
+    assert res.passed is False
+    assert res.score == 0.0
+    assert res.cost_usd == pytest.approx(0.50)
+    assert res.latency_seconds >= 0.0
+    assert "verifier exploded" in res.reason
+    assert report.model_points()[0].cost_usd == pytest.approx(0.50)
