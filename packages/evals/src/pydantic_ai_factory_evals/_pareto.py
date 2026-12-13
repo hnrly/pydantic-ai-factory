@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 class _EvalRecord(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+
 PolicyPreference = Literal["quality", "cost", "latency", "balanced"]
 """Selection objective used by :meth:`ModelPolicy.select`."""
 

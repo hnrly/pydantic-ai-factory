@@ -38,6 +38,7 @@ from ._pareto import ModelPoint, ParetoFrontier, pareto_front
 class _EvalRecord(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+
 _SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
 
 
@@ -216,12 +217,24 @@ def _remove_hidden_paths(root: Path, hidden_paths: Sequence[str]) -> None:
         cleaned = rel.strip().lstrip("/")
         if not cleaned:
             continue
-        candidate = (resolved_root / cleaned).resolve()
+        rel_path = Path(cleaned)
+        if rel_path.is_absolute() or ".." in rel_path.parts:
+            raise ReplayError(f"hidden_path {rel!r} escapes workspace root")
+
+        # Validate intermediate parent containment without resolving a final symlink.
+        raw_target = resolved_root / rel_path
+        parent_resolved = raw_target.parent.resolve()
         try:
-            candidate.relative_to(resolved_root)
+            parent_resolved.relative_to(resolved_root)
         except ValueError as exc:
             raise ReplayError(f"hidden_path {rel!r} escapes workspace root") from exc
-        if candidate.is_dir():
+
+        candidate = parent_resolved / raw_target.name
+        if candidate == resolved_root:
+            raise ReplayError(f"hidden_path {rel!r} cannot target the workspace root")
+        if candidate.is_symlink():
+            candidate.unlink()
+        elif candidate.is_dir():
             shutil.rmtree(candidate)
         elif candidate.exists():
             candidate.unlink()
