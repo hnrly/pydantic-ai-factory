@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import tempfile
 from collections.abc import Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import KW_ONLY, dataclass, field
 from pathlib import Path
 from types import TracebackType
@@ -33,6 +34,16 @@ from pydantic_ai_harness.docker_sandbox import DockerSandbox
 from pydantic_ai_harness.permissions import DEFAULT_ASK_COMMANDS, PermissionMode, Permissions
 
 from pydantic_ai_factory import FactoryDefinitionError
+
+_ACTIVE_WORKTREE_PATH: ContextVar[Path | None] = ContextVar(
+    "pydantic_ai_factory_software_active_worktree_path",
+    default=None,
+)
+
+
+def active_worktree_path() -> Path | None:
+    """Return the worktree path bound to the current async task, if any."""
+    return _ACTIVE_WORKTREE_PATH.get()
 
 
 class WorkspaceIsolationError(RuntimeError):
@@ -241,15 +252,33 @@ class GitWorktreeWorkspace(AbstractCapability[Any]):
         del ctx
         if self._worktree_path is not None:
             backend = LocalWorkspaceBackend(self._worktree_path, env=self.env)
-            return None if (ref is not None and ref != backend.ref) else backend
+            if ref is not None and ref != backend.ref:
+                return None
+            _ACTIVE_WORKTREE_PATH.set(self._worktree_path)
+            return backend
         if ref is not None:
             reattached = self._reattach_worktree(ref)
             if reattached is None:
                 return None
             backend = LocalWorkspaceBackend(reattached, env=self.env)
-            return backend if ref == backend.ref else None
+            if ref != backend.ref:
+                return None
+            _ACTIVE_WORKTREE_PATH.set(reattached)
+            return backend
         path, _, _ = self._create_worktree()
+        _ACTIVE_WORKTREE_PATH.set(path)
         return LocalWorkspaceBackend(path, env=self.env)
+
+    def remove_worktree(self, target: Path, *, remove_parent_temp: bool = False) -> None:
+        """Remove a specific git worktree directory created by this workspace."""
+        try:
+            _run_git(self._repo_root, "worktree", "remove", "--force", str(target))
+        except WorkspaceIsolationError:
+            shutil.rmtree(target, ignore_errors=True)
+            with contextlib.suppress(WorkspaceIsolationError):
+                _run_git(self._repo_root, "worktree", "prune")
+        if remove_parent_temp and target.parent.name.startswith("pydantic-ai-factory-worktree-"):
+            shutil.rmtree(target.parent, ignore_errors=True)
 
     def _stage_intent_for_untracked(self) -> None:
         """Mark untracked files with ``git add -N`` so ``git diff`` includes new files."""
@@ -275,7 +304,7 @@ class GitWorktreeWorkspace(AbstractCapability[Any]):
         if self._worktree_path is None or self._base_sha is None:
             raise WorkspaceIsolationError("worktree has not been prepared yet")
         self._stage_intent_for_untracked()
-        return _run_git(self._worktree_path, "diff", "--no-color", self._base_sha)
+        return _run_git(self._worktree_path, "diff", "--no-color", "--binary", self._base_sha)
 
     def changed_files(self) -> list[str]:
         """Return sorted repository-relative paths created, modified, or deleted in the worktree."""
@@ -288,6 +317,7 @@ class GitWorktreeWorkspace(AbstractCapability[Any]):
             "core.quotepath=false",
             "diff",
             "-z",
+            "--no-renames",
             "--name-only",
             self._base_sha,
         )

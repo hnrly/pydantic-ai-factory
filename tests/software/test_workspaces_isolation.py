@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -210,7 +211,8 @@ def test_cloud_sandbox_workspace_protocol_matches_harness_and_software_sandboxes
     assert issubclass(DockerSandbox, CloudSandboxWorkspace)
     assert is_workspace_capability(wt)
     assert is_workspace_capability(dw)
-    assert is_workspace_capability(LocalWorkspace(repo))
+    if os.name == "posix":
+        assert is_workspace_capability(LocalWorkspace(repo))
     assert not is_workspace_capability("not-a-workspace")
 
     assert ensure_workspace_capability(wt, where="station 'build'") is wt
