@@ -230,3 +230,59 @@ def test_custom_cloud_sandbox_satisfies_protocol() -> None:
             del ref
 
     assert isinstance(ModalLikeSandbox(), CloudSandboxWorkspace)
+
+
+@pytest.mark.posix_only
+def test_git_worktree_handles_non_ascii_paths_and_preserves_crlf_and_non_utf8_bytes(
+    tmp_path: Path,
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _init_git_repo(repo)
+
+    with GitWorktreeWorkspace(repo) as wt:
+        assert wt.worktree_path is not None
+        (wt.worktree_path / "café.md").write_bytes(b"line1\r\nline2\r\n")
+        (wt.worktree_path / "latin1.txt").write_bytes(b"caf\xe9\r\n")
+
+        assert wt.changed_files() == ["café.md", "latin1.txt"]
+        patch = wt.diff()
+        assert "line1\r\n" in patch
+        assert "latin1.txt" in patch
+
+
+@pytest.mark.posix_only
+def test_git_worktree_isolates_independent_runs_and_reattaches_across_workers(
+    tmp_path: Path,
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _init_git_repo(repo)
+
+    shared_cap = GitWorktreeWorkspace(repo)
+    seen_dirs: list[str] = []
+
+    agent = Agent(TestModel(call_tools=["record_dir"]), name="multi-run", capabilities=[shared_cap])
+
+    @agent.tool
+    async def record_dir(ctx: RunContext[Any]) -> str:
+        ws = ctx.workspace
+        assert isinstance(ws, Workspace)
+        wd = await ws.working_dir()
+        seen_dirs.append(wd)
+        return wd
+
+    agent.run_sync("first run")
+    agent.run_sync("second run")
+    assert len(seen_dirs) == 2
+    assert seen_dirs[0] != seen_dirs[1]
+
+    # Worker handoff: a fresh capability instance reattaches to an existing worktree ref.
+    with GitWorktreeWorkspace(repo) as origin:
+        origin_backend = origin.get_workspace(None, ref=None)  # type: ignore[arg-type]
+        assert origin_backend is not None
+        ref = origin_backend.ref
+        worker_cap = GitWorktreeWorkspace(repo)
+        reattached = worker_cap.get_workspace(None, ref=ref)  # type: ignore[arg-type]
+        assert reattached is not None
+        assert reattached.ref == ref

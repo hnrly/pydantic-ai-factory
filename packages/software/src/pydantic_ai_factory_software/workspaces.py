@@ -98,19 +98,24 @@ def worktree_permissions(
     return Permissions(mode, ask_commands=ask_commands)
 
 
-def _run_git(cwd: Path, *args: str) -> str:
-    """Run a git command in ``cwd`` and return stdout, raising :class:`WorkspaceIsolationError`."""
+def _run_git_bytes(cwd: Path, *args: str) -> bytes:
+    """Run a git command in ``cwd`` and return raw stdout bytes."""
     proc = subprocess.run(
         ["git", *args],
         cwd=str(cwd),
         capture_output=True,
-        text=True,
         check=False,
     )
     if proc.returncode != 0:
-        detail = (proc.stderr or proc.stdout).strip() or f"exit code {proc.returncode}"
+        raw_err = proc.stderr or proc.stdout
+        detail = raw_err.decode("utf-8", errors="replace").strip() or f"exit code {proc.returncode}"
         raise WorkspaceIsolationError(f"git {' '.join(args)} failed in {cwd}: {detail}")
     return proc.stdout
+
+
+def _run_git(cwd: Path, *args: str) -> str:
+    """Run a git command in ``cwd`` and return stdout without stripping CRLF."""
+    return _run_git_bytes(cwd, *args).decode("utf-8", errors="replace")
 
 
 @dataclass
@@ -170,21 +175,18 @@ class GitWorktreeWorkspace(AbstractCapability[Any]):
         """The resolved 40-character base commit SHA, or ``None`` before :meth:`prepare` runs."""
         return self._base_sha
 
-    def prepare(self) -> Path:
-        """Create the git worktree if it has not been created yet, and return its path."""
-        if self._worktree_path is not None and self._worktree_path.is_dir():
-            return self._worktree_path
-
+    def _create_worktree(self) -> tuple[Path, str, bool]:
+        """Create a new git worktree and return ``(resolved_path, base_sha, owns_temp_dir)``."""
         sha = _run_git(
             self._repo_root, "rev-parse", "--verify", f"{self.base_ref}^{{commit}}"
         ).strip()
         if self.worktree_dir is not None:
             target = Path(self.worktree_dir).expanduser().resolve()
-            self._owns_temp_dir = False
+            owns_temp_dir = False
         else:
-            parent = Path(tempfile.mkdtemp(prefix="pydantic-ai-factory-worktree-"))
+            parent = Path(tempfile.mkdtemp(prefix="pydantic-ai-factory-worktree-")).resolve()
             target = parent / "worktree"
-            self._owns_temp_dir = True
+            owns_temp_dir = True
 
         args: list[str] = ["worktree", "add"]
         if self.branch is not None:
@@ -194,53 +196,108 @@ class GitWorktreeWorkspace(AbstractCapability[Any]):
         try:
             _run_git(self._repo_root, *args)
         except Exception:
-            if self._owns_temp_dir:
+            if owns_temp_dir:
                 shutil.rmtree(target.parent, ignore_errors=True)
-                self._owns_temp_dir = False
             raise
+        return target.resolve(), sha, owns_temp_dir
 
+    def prepare(self) -> Path:
+        """Create the git worktree if it has not been created yet, and return its path."""
+        if self._worktree_path is not None and self._worktree_path.is_dir():
+            return self._worktree_path
+        path, sha, owns_temp_dir = self._create_worktree()
         self._base_sha = sha
-        self._worktree_path = target
-        return target
+        self._worktree_path = path
+        self._owns_temp_dir = owns_temp_dir
+        return path
+
+    def _reattach_worktree(self, ref: WorkspaceRef) -> Path | None:
+        """Reattach to an existing worktree directory referenced by ``ref`` across workers."""
+        candidate = Path(ref.id)
+        if not candidate.is_dir():
+            return None
+        resolved = candidate.resolve()
+        # Verify the path is a registered worktree of this repository.
+        listing = _run_git(self._repo_root, "worktree", "list", "--porcelain")
+        registered = {
+            Path(line[len("worktree ") :]).resolve()
+            for line in listing.splitlines()
+            if line.startswith("worktree ")
+        }
+        if resolved not in registered:
+            return None
+        return resolved
 
     def get_workspace(
         self, ctx: RunContext[Any], *, ref: WorkspaceRef | None
     ) -> WorkspaceBackend | None:
-        """Supply a ``LocalWorkspaceBackend`` rooted at the isolated worktree."""
+        """Supply a ``LocalWorkspaceBackend`` rooted at an isolated worktree.
+
+        When pre-prepared via :meth:`prepare` (or ``with GitWorktreeWorkspace(...)``),
+        returns that worktree. Otherwise each new run (``ref is None``) gets a fresh
+        ephemeral worktree so edits never leak between runs, and resumed runs
+        (``ref is not None``) reattach to the existing worktree across workers.
+        """
         del ctx
-        path = self.prepare()
-        backend = LocalWorkspaceBackend(path, env=self.env)
-        if ref is not None and ref != backend.ref:
-            return None
-        return backend
+        if self._worktree_path is not None:
+            backend = LocalWorkspaceBackend(self._worktree_path, env=self.env)
+            return None if (ref is not None and ref != backend.ref) else backend
+        if ref is not None:
+            reattached = self._reattach_worktree(ref)
+            if reattached is None:
+                return None
+            backend = LocalWorkspaceBackend(reattached, env=self.env)
+            return backend if ref == backend.ref else None
+        path, _, _ = self._create_worktree()
+        return LocalWorkspaceBackend(path, env=self.env)
 
     def _stage_intent_for_untracked(self) -> None:
         """Mark untracked files with ``git add -N`` so ``git diff`` includes new files."""
         if self._worktree_path is None:
             return
-        status = _run_git(self._worktree_path, "status", "--porcelain", "--untracked-files=all")
+        raw = _run_git_bytes(
+            self._worktree_path,
+            "-c",
+            "core.quotepath=false",
+            "ls-files",
+            "-z",
+            "--others",
+            "--exclude-standard",
+        )
         untracked = [
-            line[3:].strip()
-            for line in status.splitlines()
-            if line.startswith("?? ") and line[3:].strip()
+            entry.decode("utf-8", errors="surrogateescape") for entry in raw.split(b"\x00") if entry
         ]
         if untracked:
-            _run_git(self._worktree_path, "add", "-N", "--", *untracked)
+            _run_git_bytes(self._worktree_path, "add", "-N", "--", *untracked)
 
     def diff(self) -> str:
         """Return the unified git diff of the worktree against :attr:`base_sha`."""
         if self._worktree_path is None or self._base_sha is None:
             raise WorkspaceIsolationError("worktree has not been prepared yet")
         self._stage_intent_for_untracked()
-        return _run_git(self._worktree_path, "diff", self._base_sha)
+        return _run_git(self._worktree_path, "diff", "--no-color", self._base_sha)
 
     def changed_files(self) -> list[str]:
         """Return sorted repository-relative paths created, modified, or deleted in the worktree."""
         if self._worktree_path is None or self._base_sha is None:
             raise WorkspaceIsolationError("worktree has not been prepared yet")
         self._stage_intent_for_untracked()
-        names = _run_git(self._worktree_path, "diff", "--name-only", self._base_sha)
-        return sorted({line.strip() for line in names.splitlines() if line.strip()})
+        raw = _run_git_bytes(
+            self._worktree_path,
+            "-c",
+            "core.quotepath=false",
+            "diff",
+            "-z",
+            "--name-only",
+            self._base_sha,
+        )
+        return sorted(
+            {
+                entry.decode("utf-8", errors="surrogateescape")
+                for entry in raw.split(b"\x00")
+                if entry
+            }
+        )
 
     def cleanup(self) -> None:
         """Remove the git worktree and any ephemeral directory created for it."""
