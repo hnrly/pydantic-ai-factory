@@ -32,6 +32,13 @@ class _DecisionLike(Protocol):
     def reasons(self) -> Sequence[str]: ...
 
 
+class _WaitingLike(Protocol):
+    @property
+    def kind(self) -> str: ...
+    @property
+    def reasons(self) -> Sequence[str]: ...
+
+
 class _StepLike(Protocol):
     @property
     def station(self) -> str: ...
@@ -43,6 +50,8 @@ class _StepLike(Protocol):
     def error_type(self) -> str | None: ...
     @property
     def decision(self) -> _DecisionLike | None: ...
+    @property
+    def waiting(self) -> _WaitingLike | None: ...
 
 
 class _AbandonedLike(Protocol):
@@ -174,6 +183,24 @@ def extract_paper_cuts(run: PaperCutRun) -> tuple[PaperCutEvent, ...]:
                         station=step.station,
                         category=category,
                         fingerprint=_fingerprint(category, step.station, norm),
+                        message=reason,
+                    )
+                )
+        elif (
+            step.outcome == "waiting"
+            and step.waiting is not None
+            and step.waiting.kind == "escalation"
+        ):
+            reasons = step.waiting.reasons or ("escalated to human",)
+            for reason in reasons:
+                norm = _normalise_message(reason)
+                events.append(
+                    PaperCutEvent(
+                        run_id=run.run_id,
+                        factory=run.factory,
+                        station=step.station,
+                        category="escalation",
+                        fingerprint=_fingerprint("escalation", step.station, norm),
                         message=reason,
                     )
                 )

@@ -73,3 +73,41 @@ async def test_paper_cut_collector_respects_min_samples_and_supports_agent_propo
     assert proposals[0].pattern.category == "gate_failure"
     assert proposals[0].requires_human_approval is True
     assert "approval stamp" in proposals[0].suggested_change
+
+
+@pytest.mark.anyio
+async def test_paper_cut_collector_extracts_resolved_escalation_waiting_steps() -> None:
+    from pydantic_ai_factory import escalate
+
+    def _always_escalate(_out: object, _ev: object) -> Verdict:
+        return escalate("needs compliance officer sign-off")
+
+    @station(gate=Gate(name="escalator", version="1", check=_always_escalate))
+    async def triage(ctx: StationContext, mission: str) -> str:
+        return mission
+
+    factory = Factory(name="escalations", stations=(triage,))
+    store = MemoryStore()
+    completed_runs = []
+    for i in range(3):
+        waiting = await factory.run(f"case-{i}", store=store)
+        assert waiting.outcome == "waiting"
+        resumed = await factory.resume(
+            waiting.run_id,
+            waiting.approve(by="reviewer"),
+            store=store,
+        )
+        assert resumed.outcome == "passed"
+        completed_runs.append(resumed)
+
+    events = extract_paper_cuts(completed_runs[0])
+    assert len(events) == 1
+    assert events[0].category == "escalation"
+    assert "compliance officer" in events[0].message
+
+    collector = PaperCutCollector(min_samples=3)
+    proposals = await collector.propose(completed_runs)
+    assert len(proposals) == 1
+    assert proposals[0].pattern.category == "escalation"
+    assert proposals[0].pattern.count == 3
+
