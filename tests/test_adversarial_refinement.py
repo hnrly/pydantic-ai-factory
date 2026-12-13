@@ -211,3 +211,28 @@ async def test_adversarial_refinement_propagates_usage_and_limits_to_agent_adver
             usage_limits=UsageLimits(request_limit=2),
         )
 
+
+@pytest.mark.anyio
+async def test_adversarial_refinement_gate_rejects_output_mutated_after_trial() -> None:
+    method = adversarial_refinement(
+        positive_cases=(AdversarialCase(name="target", content="BUG"),),
+        adversary=lambda cand, case: "REQUIRE_CHECK" in cand and "BUG" in case,
+        replays=2,
+        min_target_hits=2,
+    )
+    agent = Agent(
+        TestModel(custom_output_text="REQUIRE_CHECK", call_tools=[]),
+        name="rule-writer",
+        capabilities=[method],
+    )
+
+    @station(methodologies=(method,))
+    async def draft_and_mutate(ctx: StationContext, prompt: str) -> str:
+        result = await ctx.run_agent(agent, prompt)
+        return f"{result.output} (untested edit)"
+
+    factory = Factory(name="adv-mutate", stations=(draft_and_mutate,), max_attempts=1)
+    run = await factory.run("write rule", store=MemoryStore())
+    assert run.outcome == "failed"
+    assert run.steps[0].decision is not None
+    assert any("does not match" in reason for reason in run.steps[0].decision.reasons)

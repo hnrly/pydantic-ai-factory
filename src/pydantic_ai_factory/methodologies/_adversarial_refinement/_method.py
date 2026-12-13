@@ -408,11 +408,15 @@ class AdversarialRefinement(Methodology):
 
     def judge(self, output: Artifact[Any], evidence: Evidence) -> Verdict:
         """Plain-code gate: blind isolation held, target replays met, false positives within cap."""
-        del output
         trials = evidence.of(AdversarialTrial)
         if not trials:
             return failed("no adversarial refinement trial recorded")
         latest = trials[-1].payload
+        expected_digest = hashlib.sha256(
+            _render_candidate(output.payload).encode("utf-8")
+        ).hexdigest()
+        if latest.candidate_digest != expected_digest:
+            return failed("latest adversarial trial does not match the station output")
         if not latest.blind_isolation_verified:
             return failed("blind adversary isolation was not verified")
         if self.require_cases and not latest.positive_results:
