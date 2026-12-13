@@ -108,8 +108,8 @@ _SKILL_NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 def _parse_skill(text: str, file: Path) -> tuple[str, str, dict[str, Any]]:
     """Parse one ``SKILL.md`` into ``(name, body, metadata)`` without private harness imports."""
     lines = text.splitlines()
-    closing = next((n for n, line in enumerate(lines[1:], start=1) if line.strip() == "---"), None)
-    if not lines or lines[0].strip() != "---" or closing is None:
+    closing = next((n for n, line in enumerate(lines[1:], start=1) if line.rstrip() == "---"), None)
+    if not lines or lines[0].rstrip() != "---" or closing is None:
         raise ValueError(f"{file} must start with YAML frontmatter delimited by '---'")
     try:
         parsed: object = yaml.load("\n".join(lines[1:closing]), Loader=yaml.BaseLoader)

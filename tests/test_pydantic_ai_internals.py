@@ -51,3 +51,29 @@ def test_pydantic_ai_internals_used_by_station_replay_and_retries_still_match() 
     agent: Agent[None, str] = Agent("test", name="contract-check", retries={"output": 3})
     assert getattr(agent, "_max_output_retries", None) == 3
     assert isinstance(getattr(agent, "_output_validators", None), list)
+
+
+def test_skill_frontmatter_ignores_indented_horizontal_rules(tmp_path: Path) -> None:
+    from pydantic_ai_factory.methodologies._elephant_goldfish._skills import read_goldfish_skill
+
+    skill_dir = tmp_path / "check"
+    skill_dir.mkdir()
+    skill_md = skill_dir / "SKILL.md"
+    skill_md.write_text(
+        "---\n"
+        "name: check\n"
+        "description: |\n"
+        "  First line.\n"
+        "  ---\n"
+        "  Second line.\n"
+        "metadata:\n"
+        "  kinds: [gap]\n"
+        "---\n"
+        "Check everything.\n",
+        encoding="utf-8",
+    )
+
+    loaded = read_goldfish_skill(skill_md)
+    assert loaded.name == "check"
+    assert loaded.kinds == ("gap",)
+    assert loaded.job == "Check everything."
