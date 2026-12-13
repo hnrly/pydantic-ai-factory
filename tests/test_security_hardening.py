@@ -196,6 +196,7 @@ def _init_git_repo(repo: Path) -> None:
     subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True, capture_output=True)
 
 
+@pytest.mark.posix_only
 @pytest.mark.anyio
 async def test_git_worktree_workspace_and_docker_workspace_enforce_confinement(
     tmp_path: Path,
