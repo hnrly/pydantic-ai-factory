@@ -39,9 +39,16 @@ SUBMIT_ONLY_INSTRUCTION = (
 class BudgetExceeded(FactoryError):
     """A station or factory run exceeded its configured :class:`Budget`."""
 
-    def __init__(self, reason: str, *, usage: UsageSummary | None = None) -> None:
+    def __init__(
+        self,
+        reason: str,
+        *,
+        usage: UsageSummary | None = None,
+        budget: Budget | None = None,
+    ) -> None:
         self.reason = reason
         self.usage = usage or UsageSummary()
+        self.budget = budget
         super().__init__(reason)
 
 
@@ -152,18 +159,33 @@ class Budget(Record):
             return "wrap_up"
         return "explore"
 
-    def exceeded_reason(self, usage: UsageSummary, *, elapsed_seconds: float = 0.0) -> str | None:
-        """Return why the budget was exceeded, or ``None`` if still within limits."""
-        if self.max_tokens is not None and usage.total_tokens >= self.max_tokens:
+    def exceeded_reason(
+        self,
+        usage: UsageSummary,
+        *,
+        elapsed_seconds: float = 0.0,
+        strict: bool = False,
+    ) -> str | None:
+        """Return why the budget was exceeded, or ``None`` if still within limits.
+
+        When ``strict=False`` (default, before starting another request), reaching a limit
+        (``>=``) blocks further requests. When ``strict=True`` (after a station finishes),
+        only strictly exceeding a limit (``>``) rejects the completed output.
+        """
+
+        def _over(used: float, limit: float) -> bool:
+            return used > limit if strict else used >= limit
+
+        if self.max_tokens is not None and _over(usage.total_tokens, self.max_tokens):
             return f"token budget exceeded ({usage.total_tokens}/{self.max_tokens})"
-        if self.max_cost_usd is not None and usage.cost_usd >= self.max_cost_usd:
+        if self.max_cost_usd is not None and _over(usage.cost_usd, self.max_cost_usd):
             return f"cost budget exceeded (${usage.cost_usd:.4f}/${self.max_cost_usd:.4f})"
         wall = max(elapsed_seconds, usage.wall_seconds)
-        if self.max_wall_seconds is not None and wall >= self.max_wall_seconds:
+        if self.max_wall_seconds is not None and _over(wall, self.max_wall_seconds):
             return f"wall-clock budget exceeded ({wall:.1f}s/{self.max_wall_seconds:.1f}s)"
-        if self.max_requests is not None and usage.requests >= self.max_requests:
+        if self.max_requests is not None and _over(usage.requests, self.max_requests):
             return f"request budget exceeded ({usage.requests}/{self.max_requests})"
-        if self.max_tool_calls is not None and usage.tool_calls >= self.max_tool_calls:
+        if self.max_tool_calls is not None and _over(usage.tool_calls, self.max_tool_calls):
             return f"tool-call budget exceeded ({usage.tool_calls}/{self.max_tool_calls})"
         return None
 
@@ -275,5 +297,5 @@ class BudgetGuard(AbstractCapability[Any]):
         combined, elapsed = self._combined_usage(ctx)
         reason = self.budget.exceeded_reason(combined, elapsed_seconds=elapsed)
         if reason is not None:
-            raise BudgetExceeded(reason, usage=combined)
+            raise BudgetExceeded(reason, usage=combined, budget=self.budget)
         return request_context

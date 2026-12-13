@@ -1224,8 +1224,9 @@ async def _attempt(
 
     active_budgets: list[tuple[Budget, UsageSummary]] = []
     if station.budget is not None:
-        active_budgets.append((station.budget, UsageSummary()))
-    if budget is not None and budget is not station.budget:
+        station_prior = resume.usage if resume is not None else UsageSummary()
+        active_budgets.append((station.budget, station_prior))
+    if budget is not None:
         active_budgets.append((budget, prior_usage or UsageSummary()))
     effective_budget = active_budgets[0][0] if active_budgets else None
     started = time.monotonic()
@@ -1330,7 +1331,12 @@ async def _attempt(
             waiting=escalation((raised.reason,), offered),
         )
     except (BudgetExceeded, UsageLimitExceeded) as error:
-        if effective_budget is not None and effective_budget.on_exceed == "escalate":
+        tripped = (
+            error.budget
+            if isinstance(error, BudgetExceeded) and error.budget is not None
+            else effective_budget
+        )
+        if tripped is not None and tripped.on_exceed == "escalate":
             return result(
                 "waiting",
                 waiting=escalation((f"budget exceeded: {error}",), None),
@@ -1350,6 +1356,7 @@ async def _attempt(
         reason = active_budget.exceeded_reason(
             active_prior + step_usage,
             elapsed_seconds=active_prior.wall_seconds + elapsed,
+            strict=True,
         )
         if reason is not None:
             if active_budget.on_exceed == "escalate":
@@ -1359,7 +1366,7 @@ async def _attempt(
                 )
             return did_not_run(
                 f"budget exceeded: {reason}",
-                BudgetExceeded(reason, usage=active_prior + step_usage),
+                BudgetExceeded(reason, usage=active_prior + step_usage, budget=active_budget),
             )
 
     output = await record_output(produced)
