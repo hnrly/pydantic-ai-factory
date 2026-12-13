@@ -597,16 +597,16 @@ class StationContext(Generic[DepsT]):
         )
         if session.capability_hook is not None:
             extra_capabilities.extend(session.capability_hook(call_ctx))
-        if (
-            conversation is None
-            and "message_history" not in kwargs
-            and session.history_hook is not None
-        ):
+        if "message_history" not in kwargs and session.history_hook is not None:
             recovered = await session.history_hook(call_ctx)
             if recovered:
-                kwargs["message_history"] = list(recovered)
-                if isinstance(recovered[-1], ModelRequest):
-                    prompt = None
+                existing_len = len(conversation.messages) if conversation is not None else 0
+                if conversation is None or len(recovered) > existing_len:
+                    kwargs["message_history"] = list(recovered)
+                    conversation = None
+                    deferred_results = None
+                    if isinstance(recovered[-1], ModelRequest):
+                        prompt = None
         if methodologies:
             collector = EvidenceCollector(_sink=recorded_events.append)
             extra_capabilities.append(collector)

@@ -952,6 +952,15 @@ async def _recover_factory(
             station_input = await store.get(last.input_ref, station.input_type)
             resume_step = last
             deferred_answer = run.answers[-1].results
+        elif (
+            last.outcome == "waiting"
+            and last.station == station.name
+            and run.answers
+            and isinstance(run.answers[-1], Changes)
+            and run.answers[-1].station == station.name
+        ):
+            station_input = await store.get(last.input_ref, station.input_type)
+            feedback = Feedback(reasons=(run.answers[-1].note,), by=run.answers[-1].by)
         elif last.outcome == "failed":
             rule = factory.rework_for(last.station)
             if rule is not None and rule.target.name == station.name:
@@ -964,16 +973,20 @@ async def _recover_factory(
                         f"for station {station.name!r}"
                     ) from error
                 station_input = await store.get(target_input_ref, station.input_type)
+                if last.decision is not None and last.decision.reasons:
+                    feedback = Feedback(reasons=last.decision.reasons, by=last.station)
             elif last.station == station.name:
                 station_input = await store.get(last.input_ref, station.input_type)
+                if last.decision is not None and last.decision.reasons:
+                    feedback = Feedback(reasons=last.decision.reasons, by=last.station)
+            elif last.output_ref is not None:
+                station_input = await store.get(last.output_ref, station.input_type)
             elif index == 0:
                 station_input = incoming
             else:
                 raise CannotRecover(
                     f"run {run.run_id!r} has no saved input artifact for station {station.name!r}"
                 )
-            if last.decision is not None and last.decision.reasons:
-                feedback = Feedback(reasons=last.decision.reasons, by=last.station)
         elif last.output_ref is not None:
             last_index = factory.index_of(last.station)
             last_station = factory.stations[last_index]
