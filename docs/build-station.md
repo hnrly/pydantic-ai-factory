@@ -46,3 +46,24 @@ decision = build_is_valid.evaluate(artifact, Evidence())
 print(decision.judgement)
 #> passed
 ```
+
+## Build methodologies
+
+`pydantic_ai_factory_software.methodologies` ships zero-config methodologies whose default `SKILL.md` files are bundled via `importlib.resources` (no `skills_dir` required), alongside convenient re-exports of core generic methodologies such as `ElephantGoldfish`:
+
+- **`InnerLoopValidation`**: discovers `.factory/validation.yaml` (or `.yml`) in the workspace, runs fast deterministic checks via Pydantic AI's `Workspace`, auto-fixes failures with bounded `ModelRetry` rounds, and records a `ValidationReport` checked by a plain-code gate.
+- **`TestDriven`**: enforces Red → Green → Refactor by observing test commands run in the workspace and proving a failing test run occurred before a passing test run.
+- **`SpecDriven`**: guides implementation against the approved `Design` and verifies criterion-by-criterion coverage recorded via `record_spec_coverage`.
+
+```python
+from pydantic_ai_factory_software.methodologies import (
+    ElephantGoldfish,
+    InnerLoopValidation,
+    SpecDriven,
+    TestDriven,
+    list_software_methodologies,
+)
+
+print(list_software_methodologies())
+#> ('inner_loop_validation', 'test_driven', 'spec_driven', 'elephant_goldfish')
+```

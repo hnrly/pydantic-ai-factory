@@ -561,7 +561,9 @@ def build_station(
                             validated_workspace.branch,
                         )
 
-        validation = ValidationReport()
+        from .methodologies._validation import current_validation_report
+
+        validation = current_validation_report() or ValidationReport()
         for cap in methods:
             latest = getattr(cap, "last_report", None)
             if isinstance(latest, ValidationReport):
