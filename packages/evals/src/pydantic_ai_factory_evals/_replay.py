@@ -15,10 +15,10 @@ directly into :func:`~pydantic_ai_factory_evals.pareto_front` and
 from __future__ import annotations
 
 import inspect
+import os
 import re
 import shutil
 import subprocess
-import tarfile
 import tempfile
 import time
 from collections.abc import Awaitable, Callable, Sequence
@@ -227,22 +227,36 @@ def _remove_hidden_paths(root: Path, hidden_paths: Sequence[str]) -> None:
             candidate.unlink()
 
 
-def _extract_git_archive(repo_dir: Path, commit_sha: str, dest: Path) -> None:
-    proc = subprocess.run(
-        ["git", "-C", str(repo_dir), "archive", "--format=tar", commit_sha],
-        capture_output=True,
-        check=False,
-    )
-    if proc.returncode != 0:
-        stderr = proc.stderr.decode("utf-8", errors="replace").strip()
-        raise ReplayError(f"git archive failed for {repo_dir}@{commit_sha}: {stderr}")
+def _extract_git_tree(repo_dir: Path, commit_sha: str, dest: Path) -> None:
+    """Extract the exact tracked tree of ``commit_sha`` without ``.git`` or archive rules.
 
+    Uses ``git read-tree`` + ``git checkout-index`` with a temporary ``GIT_INDEX_FILE`` so
+    ``.gitattributes`` ``export-ignore`` and ``export-subst`` rules never alter the pinned tree.
+    """
     dest.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(suffix=".tar") as tmp:
-        tmp.write(proc.stdout)
-        tmp.flush()
-        with tarfile.open(tmp.name, mode="r:") as archive:
-            archive.extractall(dest, filter="data")
+    with tempfile.TemporaryDirectory(prefix="paf-replay-index-") as idx_dir:
+        index_file = Path(idx_dir) / "index"
+        env = {**os.environ, "GIT_INDEX_FILE": str(index_file)}
+        read_proc = subprocess.run(
+            ["git", "-C", str(repo_dir), "read-tree", commit_sha],
+            capture_output=True,
+            check=False,
+            env=env,
+        )
+        if read_proc.returncode != 0:
+            stderr = read_proc.stderr.decode("utf-8", errors="replace").strip()
+            raise ReplayError(f"git read-tree failed for {repo_dir}@{commit_sha}: {stderr}")
+
+        prefix = dest.resolve().as_posix().rstrip("/") + "/"
+        checkout_proc = subprocess.run(
+            ["git", "-C", str(repo_dir), "checkout-index", "-a", "-f", f"--prefix={prefix}"],
+            capture_output=True,
+            check=False,
+            env=env,
+        )
+        if checkout_proc.returncode != 0:
+            stderr = checkout_proc.stderr.decode("utf-8", errors="replace").strip()
+            raise ReplayError(f"git checkout-index failed for {repo_dir}@{commit_sha}: {stderr}")
 
 
 def materialize_repo_ref(
@@ -266,7 +280,7 @@ def materialize_repo_ref(
         staged = Path(stage_dir) / ref.name
         local_repo = Path(ref.repo)
         if local_repo.exists():
-            _extract_git_archive(local_repo, ref.commit_sha, staged)
+            _extract_git_tree(local_repo, ref.commit_sha, staged)
         else:
             with tempfile.TemporaryDirectory(prefix="paf-replay-clone-") as tmp_dir:
                 clone_dir = Path(tmp_dir) / "repo"
@@ -278,7 +292,7 @@ def materialize_repo_ref(
                 if proc.returncode != 0:
                     stderr = proc.stderr.decode("utf-8", errors="replace").strip()
                     raise ReplayError(f"git clone failed for {ref.repo}: {stderr}")
-                _extract_git_archive(clone_dir, ref.commit_sha, staged)
+                _extract_git_tree(clone_dir, ref.commit_sha, staged)
 
         git_dir = staged / ".git"
         if git_dir.exists():

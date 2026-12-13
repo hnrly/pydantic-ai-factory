@@ -414,3 +414,24 @@ async def test_replay_matrix_rejects_duplicate_arm_names_and_model_points_separa
     points = manual.model_points()
     assert len(points) == 2
     assert {p.model for p in points} == {"test:a", "test:b"}
+
+
+def test_materialize_repo_ref_ignores_gitattributes_export_rules(tmp_path: Path) -> None:
+    repo_dir = tmp_path / "repo"
+    _init_sample_repo(repo_dir)
+    (repo_dir / ".gitattributes").write_text(
+        "ignored.txt export-ignore\nsubst.txt export-subst\n"
+    )
+    (repo_dir / "ignored.txt").write_text("still here")
+    (repo_dir / "subst.txt").write_text("literal $Format:%H$")
+    _git(repo_dir, "add", ".gitattributes", "ignored.txt", "subst.txt")
+    _git(repo_dir, "commit", "-m", "add export attributes")
+    sha = _git(repo_dir, "rev-parse", "HEAD")
+
+    checked_out = materialize_repo_ref(
+        RepoRef(name="app", repo=str(repo_dir), commit_sha=sha),
+        tmp_path / "ws",
+    )
+    assert (checked_out / "ignored.txt").read_text() == "still here"
+    assert (checked_out / "subst.txt").read_text() == "literal $Format:%H$"
+    assert not (checked_out / ".git").exists()
