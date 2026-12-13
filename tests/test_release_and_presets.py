@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -214,6 +215,10 @@ def test_github_forge_and_stacked_prs_validate_configuration() -> None:
         StackedPRs(max_files_per_pr=0)
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="Pydantic AI's LocalWorkspace runs only on POSIX",
+)
 def test_software_factory_tier1_zero_config_and_presets(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -257,6 +262,10 @@ def test_software_factory_tier1_zero_config_and_presets(
         SoftwareFactory.from_preset("nonexistent", model=TestModel())  # type: ignore[arg-type]
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="Pydantic AI's LocalWorkspace runs only on POSIX",
+)
 def test_software_factory_tier2_methodology_kwargs_and_validation(tmp_path: Path) -> None:
     ws = LocalWorkspace(tmp_path)
     factory = SoftwareFactory(
