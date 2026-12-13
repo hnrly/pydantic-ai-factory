@@ -243,33 +243,58 @@ def _remove_hidden_paths(root: Path, hidden_paths: Sequence[str]) -> None:
 def _extract_git_tree(repo_dir: Path, commit_sha: str, dest: Path) -> None:
     """Extract the exact tracked tree of ``commit_sha`` without ``.git`` or archive rules.
 
-    Uses ``git read-tree`` + ``git checkout-index`` with a temporary ``GIT_INDEX_FILE`` so
-    ``.gitattributes`` ``export-ignore`` and ``export-subst`` rules never alter the pinned tree.
+    Uses ``git --git-dir=... --work-tree=... read-tree`` + ``checkout-index`` with a temporary
+    ``GIT_INDEX_FILE`` so bare mirrors, monorepo subdirectories, and ``.gitattributes``
+    ``export-ignore``/``export-subst`` rules are all handled accurately.
     """
+    git_dir_proc = subprocess.run(
+        ["git", "-C", str(repo_dir), "rev-parse", "--git-dir"],
+        capture_output=True,
+        check=False,
+    )
+    if git_dir_proc.returncode != 0:
+        stderr = git_dir_proc.stderr.decode("utf-8", errors="replace").strip()
+        raise ReplayError(f"not a git repository: {repo_dir}: {stderr}")
+    raw_git_dir = Path(git_dir_proc.stdout.decode("utf-8", errors="replace").strip())
+    git_dir = raw_git_dir if raw_git_dir.is_absolute() else (repo_dir / raw_git_dir).resolve()
+
+    prefix_proc = subprocess.run(
+        ["git", "-C", str(repo_dir), "rev-parse", "--show-prefix"],
+        capture_output=True,
+        check=False,
+    )
+    sub_prefix = (
+        prefix_proc.stdout.decode("utf-8", errors="replace").strip().rstrip("/")
+        if prefix_proc.returncode == 0
+        else ""
+    )
+    tree_ref = f"{commit_sha}:{sub_prefix}" if sub_prefix else commit_sha
+
     dest.mkdir(parents=True, exist_ok=True)
+    resolved_dest = dest.resolve()
     with tempfile.TemporaryDirectory(prefix="paf-replay-index-") as idx_dir:
         index_file = Path(idx_dir) / "index"
         env = {**os.environ, "GIT_INDEX_FILE": str(index_file)}
+        base_cmd = ["git", f"--git-dir={git_dir}", f"--work-tree={resolved_dest}"]
         read_proc = subprocess.run(
-            ["git", "-C", str(repo_dir), "read-tree", commit_sha],
+            [*base_cmd, "read-tree", tree_ref],
             capture_output=True,
             check=False,
             env=env,
         )
         if read_proc.returncode != 0:
             stderr = read_proc.stderr.decode("utf-8", errors="replace").strip()
-            raise ReplayError(f"git read-tree failed for {repo_dir}@{commit_sha}: {stderr}")
+            raise ReplayError(f"git read-tree failed for {repo_dir}@{tree_ref}: {stderr}")
 
-        prefix = dest.resolve().as_posix().rstrip("/") + "/"
         checkout_proc = subprocess.run(
-            ["git", "-C", str(repo_dir), "checkout-index", "-a", "-f", f"--prefix={prefix}"],
+            [*base_cmd, "checkout-index", "-a", "-f"],
             capture_output=True,
             check=False,
             env=env,
         )
         if checkout_proc.returncode != 0:
             stderr = checkout_proc.stderr.decode("utf-8", errors="replace").strip()
-            raise ReplayError(f"git checkout-index failed for {repo_dir}@{commit_sha}: {stderr}")
+            raise ReplayError(f"git checkout-index failed for {repo_dir}@{tree_ref}: {stderr}")
 
 
 def materialize_repo_ref(

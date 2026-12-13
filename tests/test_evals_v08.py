@@ -472,3 +472,37 @@ def test_materialize_repo_ref_refuses_symlink_checkout_target(tmp_path: Path) ->
             workspace,
         )
     assert sentinel.read_text() == "keep me"
+
+
+def test_materialize_repo_ref_works_for_bare_mirrors_and_monorepo_subdirectories(
+    tmp_path: Path,
+) -> None:
+    repo_dir = tmp_path / "repo"
+    sha_v1, _ = _init_sample_repo(repo_dir)
+
+    bare_dir = tmp_path / "mirror.git"
+    subprocess.run(
+        ["git", "clone", "--bare", str(repo_dir), str(bare_dir)],
+        capture_output=True,
+        check=True,
+    )
+    from_bare = materialize_repo_ref(
+        RepoRef(name="app", repo=str(bare_dir), commit_sha=sha_v1),
+        tmp_path / "ws-bare",
+    )
+    assert (from_bare / "app.py").exists()
+    assert not (from_bare / ".git").exists()
+
+    sub_dir = repo_dir / "packages" / "sub"
+    sub_dir.mkdir(parents=True)
+    (sub_dir / "mod.py").write_text("VALUE = 42\n")
+    _git(repo_dir, "add", "packages/sub/mod.py")
+    _git(repo_dir, "commit", "-m", "add monorepo subpackage")
+    sha_sub = _git(repo_dir, "rev-parse", "HEAD")
+
+    from_sub = materialize_repo_ref(
+        RepoRef(name="sub", repo=str(sub_dir), commit_sha=sha_sub),
+        tmp_path / "ws-sub",
+    )
+    assert (from_sub / "mod.py").read_text() == "VALUE = 42\n"
+    assert not (from_sub / "packages").exists()
