@@ -71,6 +71,9 @@ def test_actor_and_checkpoint_authorizer_match_ids_roles_and_prefixes() -> None:
     assert auth.authorize(sec, "answer", approvers=("security",))
     assert not auth.authorize(alice, "answer", approvers=("security",))
     assert auth.authorize(admin, "answer", approvers=("security",))
+    # Username matching an admin role name without holding that role must not grant admin access.
+    impostor = Actor(id="admin", roles=("dev",))
+    assert not auth.authorize(impostor, "answer", approvers=("security",))
     assert auth.authorize(alice, "answer", approvers=())
 
     strict = CheckpointAuthorizer(allow_open=False)

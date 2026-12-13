@@ -125,7 +125,7 @@ class CheckpointAuthorizer:
         *,
         approvers: tuple[str, ...] = (),
     ) -> bool:
-        if self.admin_roles and actor.matches(self.admin_roles):
+        if self.admin_roles and any(role in self.admin_roles for role in actor.roles):
             return True
         if action == "answer":
             if not approvers:
