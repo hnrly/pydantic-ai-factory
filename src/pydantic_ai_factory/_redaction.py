@@ -56,7 +56,7 @@ DEFAULT_SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
     (
         "url_credentials",
-        re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@]+:)([^/\s@]+)(@)"),
+        re.compile(r"\b([a-zA-Z][a-zA-Z0-9+.-]{0,15}://[^/\s:@]{1,128}:)([^/\s@]{1,256})(@)"),
     ),
 )
 
@@ -97,7 +97,8 @@ class SecretRedactor:
         result = text
         for name, pattern in self.patterns:
             if name == "url_credentials":
-                result = pattern.sub(rf"\1{self.replacement}\3", result)
+                if "://" in result:
+                    result = pattern.sub(rf"\1{self.replacement}\3", result)
             elif name == "bearer_token":
                 result = pattern.sub(f"Bearer {self.replacement}", result)
             else:
