@@ -12,7 +12,7 @@ from pydantic_ai.agent import AbstractAgent
 from .._methodology import Methodology
 from ..artifacts import ArtifactRef, ArtifactStore
 from ..contracts import DefinitionError, check_name, digest_of, run_sync
-from ..stations import Station
+from ..stations import Budget, Station
 from ..stations._station import type_name
 from ._answer import Answer, AnswerProblem, Approve, Reply, reply_problem
 from ._mission import Accept, Declined, IntakeError, Mission, Signal, signal_artifact
@@ -50,6 +50,7 @@ class Rework:
     to: Station[Any, Any] | None = None
     limit: int = 1
     on_limit: OnLimit = "halt"
+    identical_failure_limit: int | None = None
 
     @property
     def target(self) -> Station[Any, Any]:
@@ -77,6 +78,7 @@ class Factory:
     rework: tuple[Rework, ...] = ()
     accept: Accept | None = None
     version: str = "0"
+    budget: Budget | None = None
 
     def __init__(
         self,
@@ -86,15 +88,19 @@ class Factory:
         rework: list[Rework] | tuple[Rework, ...] = (),
         accept: Accept | None = None,
         version: str = "0",
+        budget: Budget | None = None,
     ) -> None:
         object.__setattr__(self, "name", name)
         object.__setattr__(self, "stations", tuple(stations))
         object.__setattr__(self, "rework", tuple(rework))
         object.__setattr__(self, "accept", accept)
         object.__setattr__(self, "version", version)
+        object.__setattr__(self, "budget", budget)
         findings = self._findings()
         if accept is not None and not callable(accept):
             findings.append(f"accept must be a function that reads signals, not {accept!r}")
+        if budget is not None and not isinstance(budget, Budget):  # pyright: ignore[reportUnnecessaryIsInstance]
+            findings.append(f"budget must be a Budget, not {budget!r}")
         if findings:
             raise FactoryDefinitionError(f"factory {name!r}", findings)
 
@@ -143,6 +149,7 @@ class Factory:
         deps: Any = None,
         run_id: str | None = None,
         on_step: OnStep | None = None,
+        budget: Budget | None = None,
     ) -> Run:
         """Run ``input`` through the stations until the work finishes or has to stop.
 
@@ -171,6 +178,7 @@ class Factory:
             deps=deps,
             run_id=run_id,
             on_step=on_step,
+            budget=budget,
         )
 
     def check(self, run: Run, answer: Answer) -> AnswerProblem | None:
@@ -206,6 +214,7 @@ class Factory:
         store: Store,
         deps: Any = None,
         on_step: OnStep | None = None,
+        budget: Budget | None = None,
     ) -> Run:
         """Carry on a run that is waiting for a person, with that person's answer.
 
@@ -223,7 +232,9 @@ class Factory:
         The call is traced as a span of its own, in a new trace, with the same
         ``factory.run.id`` as the run that started the work.
         """
-        return await resume_factory(self, answer, store=store, deps=deps, on_step=on_step)
+        return await resume_factory(
+            self, answer, store=store, deps=deps, on_step=on_step, budget=budget
+        )
 
     def resume_sync(
         self,
@@ -232,9 +243,10 @@ class Factory:
         store: Store,
         deps: Any = None,
         on_step: OnStep | None = None,
+        budget: Budget | None = None,
     ) -> Run:
         """Carry on a waiting run, from code that is not async. See :meth:`resume`."""
-        return run_sync(self.resume(answer, store=store, deps=deps, on_step=on_step))
+        return run_sync(self.resume(answer, store=store, deps=deps, on_step=on_step, budget=budget))
 
     def run_sync(
         self,
@@ -244,6 +256,7 @@ class Factory:
         deps: Any = None,
         run_id: str | None = None,
         on_step: OnStep | None = None,
+        budget: Budget | None = None,
     ) -> Run:
         """Run ``input`` through the stations, from code that is not async. See :meth:`run`."""
         return run_sync(
@@ -253,6 +266,7 @@ class Factory:
                 deps=deps,
                 run_id=run_id,
                 on_step=on_step,
+                budget=budget,
             )
         )
 
@@ -362,6 +376,12 @@ class Factory:
                 findings.append(f"{label}: the limit must be a whole number, at least 1")
             if rule.on_limit not in ("halt", "continue", "escalate"):
                 findings.append(f"{label}: on_limit must be 'halt', 'continue' or 'escalate'")
+            if rule.identical_failure_limit is not None and (
+                type(rule.identical_failure_limit) is not int or rule.identical_failure_limit < 2
+            ):
+                findings.append(
+                    f"{label}: identical_failure_limit must be a whole number, at least 2"
+                )
             source = position(rule.station)
             if source is None:
                 findings.append(f"{label}: the station is not in this factory")

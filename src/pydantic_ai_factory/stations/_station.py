@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import logging
+import time
 import traceback
 import types
 import uuid
@@ -16,6 +17,7 @@ from pydantic_ai import Conversation, DeferredToolRequests, DeferredToolResults
 from pydantic_ai._agent_graph import GraphAgentState
 from pydantic_ai.agent import AbstractAgent, AgentRunResult
 from pydantic_ai.conversation import ConversationTypeAdapter
+from pydantic_ai.exceptions import UsageLimitExceeded
 from typing_extensions import TypeVar as TypeVarWithDefault
 
 from .. import _tracing as tracing
@@ -34,6 +36,7 @@ from ..contracts import DefinitionError, FactoryError, MethodologyRef, Name, Rec
 from ..contracts import run_sync as _run_sync
 from ..gates import Evidence, Gate, GateDecision, NotEvaluated
 from ._ask import ask_request
+from ._budget import Budget, BudgetExceeded, BudgetGuard, UsageSummary
 
 logger = logging.getLogger("pydantic_ai_factory")
 
@@ -309,6 +312,9 @@ class _Session:
     conversations: dict[str, ArtifactRef] = field(default_factory=lambda: {})
     calls: list[AgentCall] = field(default_factory=lambda: [])
     in_force: list[Methodology] = field(default_factory=lambda: [])
+    budget: Budget | None = None
+    prior_usage: UsageSummary = field(default_factory=UsageSummary)
+    usage: UsageSummary = field(default_factory=UsageSummary)
     closed: bool = False
 
     @property
@@ -546,9 +552,19 @@ class StationContext(Generic[DepsT]):
         if output_type is not None:
             kwargs["output_type"] = output_type
         recorded_events: list[Any] = []
+        extra_capabilities: list[Any] = list(kwargs.get("capabilities") or ())
         if methodologies:
             collector = EvidenceCollector(_sink=recorded_events.append)
-            kwargs["capabilities"] = [*(kwargs.get("capabilities") or ()), collector]
+            extra_capabilities.append(collector)
+        if session.budget is not None:
+            spent = session.prior_usage + session.usage
+            extra_capabilities.append(BudgetGuard(budget=session.budget, prior_usage=spent))
+            if "usage_limits" not in kwargs:
+                limits = session.budget.to_usage_limits(spent=spent)
+                if limits is not None:
+                    kwargs["usage_limits"] = limits
+        if extra_capabilities:
+            kwargs["capabilities"] = extra_capabilities
         extra = sum(methodology.output_retries for methodology in methodologies)
         if extra:
             kwargs["retries"] = _widen_output_retries(agent, kwargs.get("retries"), extra)
@@ -558,6 +574,7 @@ class StationContext(Generic[DepsT]):
             deferred_tool_results=deferred_results,
             **kwargs,
         )
+        session.usage = session.usage + UsageSummary.from_run_usage(result.usage)
         evidence: list[ArtifactRef] = []
         for event in recorded_events:
             recorded = session.artifact(event.payload, inputs=(session.input.ref,))
@@ -607,6 +624,7 @@ class Station(Generic[InT, OutT]):
     version: str = "0"
     agents: tuple[AbstractAgent[Any, Any], ...] = ()
     approval: bool | Checkpoint = False
+    budget: Budget | None = None
     output_format: OutputFormat | None = None
     """How a person sees the output. ``None`` is worked out from the output type: a
     string is text, and anything else is Markdown. It is not part of the digest."""
@@ -638,6 +656,8 @@ class Station(Generic[InT, OutT]):
             problems.append(f"two agents are named {name!r}; give each agent its own name")
         if not isinstance(self.approval, (bool, Checkpoint)):  # pyright: ignore[reportUnnecessaryIsInstance]
             problems.append(f"approval must be a bool or Checkpoint, not {self.approval!r}")
+        if self.budget is not None and not isinstance(self.budget, Budget):  # pyright: ignore[reportUnnecessaryIsInstance]
+            problems.append(f"budget must be a Budget, not {self.budget!r}")
         if self.output_format is None:
             object.__setattr__(self, "output_format", format_for(self.output_type))
         elif not isinstance(self.output_format, OutputFormat):  # pyright: ignore[reportUnnecessaryIsInstance]
@@ -688,6 +708,8 @@ class Station(Generic[InT, OutT]):
         conversations: Mapping[str, ArtifactRef] | None = None,
         resume: StationResult | None = None,
         answer: DeferredToolResults | None = None,
+        budget: Budget | None = None,
+        prior_usage: UsageSummary | None = None,
     ) -> StationResult:
         """Run this station once and record what happened.
 
@@ -732,6 +754,8 @@ class Station(Generic[InT, OutT]):
                 previous=conversations or {},
                 resume=resume,
                 answer=answer,
+                budget=budget,
+                prior_usage=prior_usage,
             )
             tracing.annotate(
                 current,
@@ -851,6 +875,7 @@ def _agent_station(
     version: str,
     gate: Gate[OutT] | None,
     approval: bool | Checkpoint,
+    budget: Budget | None,
     output_format: OutputFormat | None,
 ) -> Station[str, OutT]:
     """Turn one agent into a station: the input is the prompt, the output is the agent's."""
@@ -882,6 +907,7 @@ def _agent_station(
         version=version,
         agents=(agent,),
         approval=approval,
+        budget=budget,
         output_format=output_format,
     )
 
@@ -899,6 +925,7 @@ def station(
     version: str = "0",
     gate: Gate[OutT] | None = None,
     approval: bool | Checkpoint = False,
+    budget: Budget | None = None,
     output_format: OutputFormat | None = None,
 ) -> Station[str, OutT]: ...
 
@@ -911,6 +938,7 @@ def station(
     gate: Gate[Any] | None = None,
     agents: Sequence[AbstractAgent[Any, Any]] | None = None,
     approval: bool | Checkpoint = False,
+    budget: Budget | None = None,
     output_format: OutputFormat | None = None,
 ) -> Callable[[StationFn[InT, OutT]], Station[InT, OutT]]: ...
 
@@ -924,6 +952,7 @@ def station(
     gate: Gate[Any] | None = None,
     agents: Sequence[AbstractAgent[Any, Any]] | None = None,
     approval: bool | Checkpoint = False,
+    budget: Budget | None = None,
     output_format: OutputFormat | None = None,
 ) -> Station[Any, Any] | Callable[[StationFn[InT, OutT]], Station[InT, OutT]]:
     """Declare a station from an async function, or from one agent.
@@ -954,6 +983,7 @@ def station(
             version=version,
             gate=gate,
             approval=approval,
+            budget=budget,
             output_format=output_format,
         )
 
@@ -982,6 +1012,7 @@ def station(
             version=version,
             agents=agents_used_by(run) if agents is None else tuple(agents),
             approval=approval,
+            budget=budget,
             output_format=output_format,
         )
 
@@ -1019,6 +1050,7 @@ class StationResult(Record):
     reason: str | None = None
     error_type: str | None = None
     traceback: str | None = None
+    usage: UsageSummary = Field(default_factory=UsageSummary)
 
     @property
     def ran(self) -> bool:
@@ -1105,6 +1137,8 @@ async def _attempt(
     previous: Mapping[str, ArtifactRef],
     resume: StationResult | None,
     answer: DeferredToolResults | None,
+    budget: Budget | None = None,
+    prior_usage: UsageSummary | None = None,
 ) -> StationResult:
     """Do the work of :meth:`Station.run`."""
     given: object = input
@@ -1140,6 +1174,8 @@ async def _attempt(
         )
     await store.put(incoming)
 
+    effective_budget = station.budget or budget
+    started = time.monotonic()
     session = _Session(
         station=station.name,
         agents=station.agents,
@@ -1152,6 +1188,8 @@ async def _attempt(
         replay=resume.calls if resume is not None else (),
         answer=answer,
         waiting=resume.waiting if resume is not None else None,
+        budget=effective_budget,
+        prior_usage=prior_usage or UsageSummary(),
     )
     context: StationContext[Any] = StationContext(
         deps=deps,
@@ -1162,6 +1200,8 @@ async def _attempt(
     )
 
     def result(outcome: StationOutcome, **more: Any) -> StationResult:
+        elapsed = round(max(0.0, time.monotonic() - started), 6)
+        usage = session.usage.model_copy(update={"wall_seconds": elapsed})
         return StationResult(
             station=producer.station,
             station_version=producer.station_version,
@@ -1173,6 +1213,7 @@ async def _attempt(
             conversations=dict(session.conversations),
             calls=tuple(session.calls),
             feedback=feedback,
+            usage=usage,
             **more,
         )
 
@@ -1234,6 +1275,13 @@ async def _attempt(
             output_ref=offered.ref if offered else None,
             waiting=escalation((raised.reason,), offered),
         )
+    except (BudgetExceeded, UsageLimitExceeded) as error:
+        if effective_budget is not None and effective_budget.on_exceed == "escalate":
+            return result(
+                "waiting",
+                waiting=escalation((f"budget exceeded: {error}",), None),
+            )
+        return did_not_run(f"budget exceeded: {error}", error)
     except Exception as error:
         logger.exception("station %r raised on attempt %d", station.name, attempt)
         return did_not_run(f"the station raised {type(error).__name__}: {error}", error)
