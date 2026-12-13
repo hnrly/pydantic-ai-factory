@@ -84,6 +84,9 @@ class Abandoned(Record):
         return self
 
 
+RUN_SCHEMA_VERSION = 1
+
+
 class Run(Record):
     """The record of one piece of work moving through a factory.
 
@@ -123,6 +126,7 @@ class Run(Record):
     """
 
     run_id: Name
+    schema_version: int = RUN_SCHEMA_VERSION
     factory: Name
     factory_version: Name
     factory_digest: Digest

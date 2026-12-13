@@ -56,6 +56,8 @@ class _FakePGConn:
         if sql.startswith("CREATE TABLE") or sql.startswith("CREATE INDEX"):
             self._state.ddl.append(sql)
             return "CREATE"
+        if sql.startswith("INSERT INTO factory_schema_meta"):
+            return "INSERT 0 1"
         if sql.startswith("INSERT INTO factory_artifacts"):
             digest, data = args
             self._state.artifacts.setdefault(str(digest), bytes(data))
@@ -232,7 +234,7 @@ async def test_rich_list_runs_filters_and_prune_across_all_stores(
         pool = _FakePGPool()
         store = PostgresStore(pool)
         await store.ensure_schema()
-        assert len(pool.state.ddl) == 8
+        assert len(pool.state.ddl) == 9
 
     @station
     async def echo(ctx: StationContext, prompt: str) -> str:
