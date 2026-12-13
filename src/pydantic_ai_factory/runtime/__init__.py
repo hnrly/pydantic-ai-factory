@@ -22,6 +22,7 @@ from ._recovery import (
 
 if TYPE_CHECKING:
     from ._dbos import DBOSRuntime
+    from ._temporal import TemporalRuntime
 
 
 def __getattr__(name: str) -> Any:
@@ -29,6 +30,10 @@ def __getattr__(name: str) -> Any:
         from ._dbos import DBOSRuntime
 
         return DBOSRuntime
+    if name == "TemporalRuntime":
+        from ._temporal import TemporalRuntime
+
+        return TemporalRuntime
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -41,6 +46,7 @@ __all__ = [
     "DurableCapabilityError",
     "FactoryRuntime",
     "InProcessRuntime",
+    "TemporalRuntime",
     "UnresolvedToolEffectsError",
     "agent_capabilities",
     "check_durable_capabilities",

@@ -4,6 +4,7 @@ Every change a user can see is listed here, newest first.
 
 ## Unreleased
 
+- Add `TemporalRuntime` (`[temporal]` extra) in `pydantic_ai_factory.runtime`, composing natively with Pydantic AI's `TemporalDurability`, `PydanticAIPlugin`, and `AgentPlugin` (one Temporal workflow per run, activity-backed station orchestration, Temporal `answer` signals, synchronous `submit_answer` updates, `status` queries, and `as_dispatcher()`).
 - Add `DBOSRuntime` (`[dbos]` extra) in `pydantic_ai_factory.runtime`, composing natively with Pydantic AI's `DBOSDurability` (DBOS workflow per run, automatic `DBOSDurability` wiring per agent call, zero-polling `DBOS.recv_async()`/`DBOS.send_async()` for human `Waiting`/`Answer`, and `as_dispatcher()`).
 - Add `pydantic_ai_factory.runtime` layer with `AgentCallContext` / `AgentCapabilityHook` / `AgentHistoryHook` hooks on `Station.run`, `check_durable_capabilities` (`DurableCapabilityError`), and zero-engine local crash recovery via Pydantic AI Harness `StepPersistence` (`InProcessRuntime(step_store=...)`, `InProcessRuntime.recover()`, `recover_run`, `CannotRecover`, `UnresolvedToolEffectsError`).
 - Add zero-config `importlib.resources` skill loading (`PackageResources`, `discover_skill_names`, `load_packaged_skills`, `list_methodologies`, `elephant_goldfish`) under `pydantic_ai_factory.methodologies`, and declare thin `[software]` and `[evals]` meta-extras in `pyproject.toml`.
