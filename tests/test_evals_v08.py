@@ -1,0 +1,321 @@
+"""Tests for Milestone 0.8.0 evals: Git-SHA replay benchmarks, Pareto ModelPolicy, and Scorers."""
+
+from __future__ import annotations
+
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import pytest
+from pydantic import ValidationError
+from pydantic_ai.models.test import TestModel
+from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorContext
+from pydantic_evals.online import OnlineEvaluator
+from pydantic_evals.online_capability import OnlineEvaluation
+
+from pydantic_ai_factory import Factory, MemoryStore, StationContext, station
+from pydantic_ai_factory_evals import (
+    ModelPoint,
+    ModelPolicy,
+    NoEligibleModelError,
+    ProductionScorer,
+    ReplayArm,
+    ReplayArmOutput,
+    ReplayError,
+    ReplayTask,
+    ReplayVerification,
+    RepoRef,
+    Scorer,
+    ScoreRecord,
+    detect_trend_alerts,
+    materialize_repo_ref,
+    pareto_front,
+    run_replay_matrix,
+)
+
+
+def _git(repo: Path, *args: str) -> str:
+    proc = subprocess.run(
+        ["git", "-C", str(repo), *args],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return proc.stdout.strip()
+
+
+def _init_sample_repo(path: Path) -> tuple[str, str]:
+    """Create a real local Git repo with two commits and return (sha_v1, sha_v2)."""
+    path.mkdir(parents=True, exist_ok=True)
+    _git(path, "init", "-b", "main")
+    _git(path, "config", "user.email", "test@example.com")
+    _git(path, "config", "user.name", "Test Author")
+
+    (path / "app.py").write_text("def add(a: int, b: int) -> int:\n    return a - b\n")
+    (path / "tests").mkdir()
+    (path / "tests" / "hidden_test.py").write_text("SECRET_ASSERTION = True\n")
+    _git(path, "add", ".")
+    _git(path, "commit", "-m", "initial buggy implementation")
+    sha_v1 = _git(path, "rev-parse", "HEAD")
+
+    (path / "app.py").write_text("def add(a: int, b: int) -> int:\n    return a + b\n")
+    _git(path, "add", "app.py")
+    _git(path, "commit", "-m", "fix addition bug")
+    sha_v2 = _git(path, "rev-parse", "HEAD")
+    return sha_v1, sha_v2
+
+
+def test_repo_ref_requires_exact_40_char_lowercase_hex_sha() -> None:
+    valid = RepoRef(name="repo", repo="/tmp/repo", commit_sha="a" * 40)
+    assert valid.commit_sha == "a" * 40
+
+    with pytest.raises(ValidationError):
+        RepoRef(name="repo", repo="/tmp/repo", commit_sha="abc1234")
+
+    with pytest.raises(ValidationError):
+        RepoRef(name="repo", repo="/tmp/repo", commit_sha="A" * 40)
+
+
+def test_materialize_repo_ref_pins_sha_strips_git_and_hidden_paths(tmp_path: Path) -> None:
+    source = tmp_path / "src-repo"
+    sha_v1, _sha_v2 = _init_sample_repo(source)
+
+    dest = tmp_path / "workspace"
+    checkout = materialize_repo_ref(
+        RepoRef(name="service", repo=str(source), commit_sha=sha_v1),
+        dest,
+        hidden_paths=("tests/hidden_test.py",),
+    )
+
+    assert checkout == dest / "service"
+    assert "return a - b" in (checkout / "app.py").read_text()
+    assert not (checkout / ".git").exists()
+    assert not (checkout / "tests" / "hidden_test.py").exists()
+
+
+def test_materialize_repo_ref_rejects_escaping_hidden_path(tmp_path: Path) -> None:
+    source = tmp_path / "src-repo"
+    sha_v1, _ = _init_sample_repo(source)
+
+    with pytest.raises(ReplayError, match="escapes workspace root"):
+        materialize_repo_ref(
+            RepoRef(name="service", repo=str(source), commit_sha=sha_v1),
+            tmp_path / "workspace",
+            hidden_paths=("../outside.txt",),
+        )
+
+
+@pytest.mark.anyio
+async def test_run_replay_matrix_executes_arms_via_pydantic_evals_and_builds_pareto(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "src-repo"
+    sha_v1, _ = _init_sample_repo(source)
+
+    def _verify(workspace: Path, delivery: Any) -> ReplayVerification:
+        app_text = (workspace / "service" / "app.py").read_text()
+        if "return a + b" in app_text:
+            return ReplayVerification(passed=True, score=1.0, reason="add fixed")
+        return ReplayVerification(passed=False, score=0.25, reason="still subtracts")
+
+    task = ReplayTask(
+        name="fix-add",
+        prompt="Fix the bug in service/app.py so add(a, b) sums its arguments.",
+        starting_repo_refs=(RepoRef(name="service", repo=str(source), commit_sha=sha_v1),),
+        hidden_paths=("tests",),
+        verify=_verify,
+    )
+
+    def _run_standard(_task: ReplayTask, workspace: Path) -> ReplayArmOutput:
+        assert not (workspace / "service" / ".git").exists()
+        assert not (workspace / "service" / "tests").exists()
+        (workspace / "service" / "app.py").write_text(
+            "def add(a: int, b: int) -> int:\n    return a + b\n"
+        )
+        return ReplayArmOutput(delivery="patched", cost_usd=0.12)
+
+    def _run_expensive(_task: ReplayTask, workspace: Path) -> ReplayArmOutput:
+        (workspace / "service" / "app.py").write_text(
+            "def add(a: int, b: int) -> int:\n    return a + b\n"
+        )
+        return ReplayArmOutput(delivery="patched", cost_usd=0.60)
+
+    def _run_baseline(_task: ReplayTask, _workspace: Path) -> ReplayArmOutput:
+        return ReplayArmOutput(delivery="no-op", cost_usd=0.02)
+
+    arms = (
+        ReplayArm(
+            name="standard-sonnet",
+            model="anthropic:claude-sonnet-4-6",
+            methodology="standard",
+            run=_run_standard,
+        ),
+        ReplayArm(
+            name="tdd-opus",
+            model="anthropic:claude-opus-4-6",
+            methodology="tdd-strict",
+            run=_run_expensive,
+        ),
+        ReplayArm(
+            name="minimal-haiku",
+            model="anthropic:claude-haiku-4-5",
+            methodology="none",
+            run=_run_baseline,
+        ),
+    )
+
+    report = await run_replay_matrix([task], arms)
+    assert len(report.results) == 3
+    assert report.for_arm("standard-sonnet")[0].passed is True
+    assert report.for_arm("minimal-haiku")[0].passed is False
+
+    points = report.model_points()
+    assert len(points) == 3
+    frontier = report.pareto()
+    frontier_arms = {p.arm for p in frontier.frontier}
+    assert "standard-sonnet" in frontier_arms
+    assert "minimal-haiku" in frontier_arms
+    table = frontier.to_markdown_table()
+    assert "| standard-sonnet |" in table
+
+
+def test_pareto_front_separates_non_dominated_and_dominated_points() -> None:
+    points = (
+        ModelPoint(
+            arm="a-best-quality",
+            model="m-opus",
+            quality=0.95,
+            cost_usd=0.50,
+            latency_seconds=12.0,
+        ),
+        ModelPoint(
+            arm="b-balanced",
+            model="m-sonnet",
+            quality=0.88,
+            cost_usd=0.15,
+            latency_seconds=5.0,
+        ),
+        ModelPoint(
+            arm="c-cheap-fast",
+            model="m-haiku",
+            quality=0.70,
+            cost_usd=0.03,
+            latency_seconds=1.5,
+        ),
+        ModelPoint(
+            arm="d-dominated",
+            model="m-slow-bad",
+            quality=0.80,
+            cost_usd=0.25,
+            latency_seconds=8.0,
+        ),
+    )
+
+    result = pareto_front(points)
+    assert [p.arm for p in result.frontier] == ["a-best-quality", "b-balanced", "c-cheap-fast"]
+    assert [p.arm for p in result.dominated] == ["d-dominated"]
+
+
+def test_model_policy_selects_by_preference_and_constraints() -> None:
+    points = (
+        ModelPoint(arm="opus", model="m-opus", quality=0.96, cost_usd=0.60, latency_seconds=14.0),
+        ModelPoint(
+            arm="sonnet", model="m-sonnet", quality=0.90, cost_usd=0.15, latency_seconds=4.5
+        ),
+        ModelPoint(arm="haiku", model="m-haiku", quality=0.72, cost_usd=0.02, latency_seconds=1.0),
+    )
+    policy = ModelPolicy.from_points(points)
+
+    assert policy.select(preference="quality").arm == "opus"
+    assert policy.select(preference="cost").arm == "haiku"
+    assert policy.select(preference="latency").arm == "haiku"
+    assert policy.select(preference="balanced").arm == "sonnet"
+    assert policy.select(preference="quality", max_cost_usd=0.20).arm == "sonnet"
+
+    with pytest.raises(NoEligibleModelError):
+        policy.select(min_quality=0.99)
+
+
+@dataclass
+class _LengthScoreEvaluator(Evaluator[Any, Any, Any]):
+    min_chars: int = 10
+
+    def evaluate(self, ctx: EvaluatorContext[Any, Any, Any]) -> dict[str, Any]:
+        text = str(ctx.output or "")
+        ratio = min(1.0, len(text) / float(self.min_chars))
+        return {
+            "length_score": ratio,
+            "length_pass": EvaluationReason(
+                value=len(text) >= self.min_chars,
+                reason=f"length={len(text)}",
+            ),
+        }
+
+
+@pytest.mark.anyio
+async def test_production_scorer_samples_runs_and_detects_trend_alerts() -> None:
+    @station
+    async def draft(ctx: StationContext, mission: str) -> str:
+        return mission
+
+    factory = Factory(name="notes", stations=(draft,))
+    store = MemoryStore()
+
+    good_runs = [
+        await factory.run(f"Detailed note number {i} with context", store=store) for i in range(4)
+    ]
+    bad_runs = [await factory.run(f"s{i}", store=store) for i in range(4)]
+
+    scorer = Scorer(
+        name="detail-length",
+        evaluator=_LengthScoreEvaluator(min_chars=20),
+        sampling_rate=1.0,
+        scorer_model="heuristic:length",
+    )
+    prod = ProductionScorer(
+        scorers=(scorer,),
+        seed=42,
+        drop_threshold=0.25,
+        min_window=3,
+    )
+
+    report = await prod.score_runs([*good_runs, *bad_runs])
+    assert report.runs_considered == 8
+    assert report.runs_sampled == 8
+    assert len(report.records) == 8
+    assert len(report.alerts) == 1
+    alert = report.alerts[0]
+    assert alert.scorer == "detail-length"
+    assert alert.baseline_mean == pytest.approx(1.0)
+    assert alert.recent_mean < 0.25
+    assert "dropped by" in alert.message
+
+
+def test_production_scorer_deterministic_sampling_and_online_capability() -> None:
+    scorer = Scorer.from_rubric(
+        "readiness",
+        "The output is clear and complete.",
+        scorer_model=TestModel(),
+        sampling_rate=0.5,
+    )
+    prod = ProductionScorer(scorers=(scorer,), seed=7)
+
+    first = [prod.should_sample(scorer, f"run-{i}") for i in range(20)]
+    second = [prod.should_sample(scorer, f"run-{i}") for i in range(20)]
+    assert first == second
+    assert any(first) and not all(first)
+
+    online_eval = scorer.to_online_evaluator()
+    assert isinstance(online_eval, OnlineEvaluator)
+    assert online_eval.sample_rate == 0.5
+
+    capability = prod.as_online_capability(id="prod-scorer-cap")
+    assert isinstance(capability, OnlineEvaluation)
+    assert capability.id == "prod-scorer-cap"
+
+
+def test_detect_trend_alerts_ignores_short_or_stable_series() -> None:
+    stable = [ScoreRecord(scorer="s", run_id=f"r-{i}", factory="f", score=0.9) for i in range(6)]
+    assert detect_trend_alerts(stable, drop_threshold=0.10, min_window=3) == ()
+    assert detect_trend_alerts(stable[:4], drop_threshold=0.10, min_window=3) == ()

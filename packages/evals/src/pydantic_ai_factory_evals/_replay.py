@@ -1,0 +1,402 @@
+"""Git-SHA replay benchmarks composed natively on ``pydantic-evals``.
+
+A :class:`ReplayTask` pins one or more repositories to exact 40-character Git commit SHAs
+(``starting_repo_refs``). Before an arm runs, :func:`materialize_repo_ref` extracts the
+pinned tree with ``.git`` history stripped and ``hidden_paths`` removed so the system
+under test cannot peek at merged PR tests or future commits.
+
+:func:`run_replay_matrix` executes every :class:`ReplayArm` across every task via
+``pydantic_evals.Dataset``, runs each task's hidden verifier on the resulting workspace
+and delivery, and emits a :class:`ReplayMatrixReport` whose :meth:`model_points` feed
+directly into :func:`~pydantic_ai_factory_evals.pareto_front` and
+:class:`~pydantic_ai_factory_evals.ModelPolicy`.
+"""
+
+from __future__ import annotations
+
+import inspect
+import re
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import time
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from pydantic import Field, field_validator
+from pydantic_ai.models import Model
+from pydantic_evals import Case as EvalsCase
+from pydantic_evals import Dataset
+from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorContext
+
+from pydantic_ai_factory.contracts import Record
+
+from ._pareto import ModelPoint, ParetoFrontier, pareto_front
+
+_SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
+
+
+class ReplayError(RuntimeError):
+    """Raised when a Git-SHA replay workspace cannot be materialised or verified."""
+
+
+class RepoRef(Record):
+    """A repository pinned to an exact 40-character hexadecimal Git commit SHA."""
+
+    name: str = Field(min_length=1, description="Logical checkout folder name in the workspace.")
+    repo: str = Field(min_length=1, description="Local path or Git URL of the source repository.")
+    commit_sha: str = Field(description="Exact 40-character lowercase hexadecimal Git commit SHA.")
+
+    @field_validator("commit_sha")
+    @classmethod
+    def _validate_sha(cls, value: str) -> str:
+        if not _SHA40_RE.match(value):
+            raise ValueError(
+                f"commit_sha must be an exact 40-character lowercase hex Git SHA, got {value!r}"
+            )
+        return value
+
+
+class ReplayVerification(Record):
+    """Structured outcome returned by a :class:`ReplayTask` hidden verifier."""
+
+    passed: bool = Field(description="True when the hidden verification suite passed.")
+    score: float = Field(ge=0.0, le=1.0, description="Continuous quality score in [0.0, 1.0].")
+    reason: str = Field(
+        default="", description="Plain-code explanation of the verification result."
+    )
+
+
+ReplayVerifier = Callable[
+    [Path, Any],
+    bool | float | ReplayVerification | Awaitable[bool | float | ReplayVerification],
+]
+"""Plain-code verifier taking ``(workspace_root, delivery)`` after an arm finishes."""
+
+
+class ReplayArmOutput(Record):
+    """Structured output returned by a :class:`ReplayArm` runner."""
+
+    delivery: Any = Field(default=None, description="Delivered artifact, patch, or text.")
+    cost_usd: float = Field(default=0.0, ge=0.0, description="Measured model spend in USD.")
+    metadata: dict[str, Any] = Field(default_factory=dict, description="Extra arm telemetry.")
+
+
+@dataclass(frozen=True, kw_only=True)
+class ReplayTask:
+    """One Git-SHA replay benchmark task with hidden verification."""
+
+    name: str
+    prompt: str
+    starting_repo_refs: tuple[RepoRef, ...]
+    verify: ReplayVerifier
+    hidden_paths: tuple[str, ...] = ()
+    metadata: dict[str, Any] = field(default_factory=lambda: {})
+
+    def __post_init__(self) -> None:
+        if not self.name.strip():
+            raise ValueError("ReplayTask.name must be non-empty")
+        if not self.starting_repo_refs:
+            raise ValueError("ReplayTask.starting_repo_refs must contain at least one RepoRef")
+        seen: set[str] = set()
+        for ref in self.starting_repo_refs:
+            if ref.name in seen:
+                raise ValueError(f"duplicate RepoRef name {ref.name!r} in task {self.name!r}")
+            seen.add(ref.name)
+
+
+ReplayArmRunner = Callable[
+    [ReplayTask, Path],
+    ReplayArmOutput | Any | Awaitable[ReplayArmOutput | Any],
+]
+"""Callable that executes one arm on ``(task, workspace_root)``."""
+
+
+@dataclass(frozen=True, kw_only=True)
+class ReplayArm:
+    """One system under test in a replay comparison matrix (model, harness, methodology)."""
+
+    name: str
+    model: Model | str
+    run: ReplayArmRunner
+    methodology: str = "none"
+
+    def __post_init__(self) -> None:
+        if not self.name.strip():
+            raise ValueError("ReplayArm.name must be non-empty")
+
+    @property
+    def model_label(self) -> str:
+        """Human-readable model identifier for reports and :class:`ModelPoint` records."""
+        if isinstance(self.model, str):
+            return self.model
+        return self.model.model_id
+
+
+class ReplayRunResult(Record):
+    """Recorded outcome of running one :class:`ReplayArm` on one :class:`ReplayTask`."""
+
+    arm: str = Field(min_length=1)
+    model: str = Field(min_length=1)
+    methodology: str = Field(default="none")
+    task: str = Field(min_length=1)
+    passed: bool
+    score: float = Field(ge=0.0, le=1.0)
+    reason: str = Field(default="")
+    cost_usd: float = Field(default=0.0, ge=0.0)
+    latency_seconds: float = Field(default=0.0, ge=0.0)
+    starting_repo_refs: tuple[RepoRef, ...] = ()
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class ReplayMatrixReport(Record):
+    """Aggregated results of a replay benchmark matrix across arms and tasks."""
+
+    results: tuple[ReplayRunResult, ...] = ()
+
+    def for_arm(self, arm: str) -> tuple[ReplayRunResult, ...]:
+        """Return every run result recorded for ``arm``."""
+        return tuple(item for item in self.results if item.arm == arm)
+
+    def model_points(self) -> tuple[ModelPoint, ...]:
+        """Aggregate per-arm mean quality, cost, latency, and pass rate into ModelPoints."""
+        grouped: dict[str, list[ReplayRunResult]] = {}
+        for item in self.results:
+            grouped.setdefault(item.arm, []).append(item)
+
+        points: list[ModelPoint] = []
+        for arm_name, items in grouped.items():
+            n = len(items)
+            first = items[0]
+            points.append(
+                ModelPoint(
+                    arm=arm_name,
+                    model=first.model,
+                    methodology=first.methodology,
+                    quality=sum(r.score for r in items) / n,
+                    pass_rate=sum(1.0 for r in items if r.passed) / n,
+                    cost_usd=sum(r.cost_usd for r in items) / n,
+                    latency_seconds=sum(r.latency_seconds for r in items) / n,
+                    samples=n,
+                )
+            )
+        return tuple(points)
+
+    def pareto(self) -> ParetoFrontier:
+        """Compute the Pareto frontier across all arms in this matrix."""
+        return pareto_front(self.model_points())
+
+
+def _remove_hidden_paths(root: Path, hidden_paths: Sequence[str]) -> None:
+    resolved_root = root.resolve()
+    for rel in hidden_paths:
+        cleaned = rel.strip().lstrip("/")
+        if not cleaned:
+            continue
+        candidate = (resolved_root / cleaned).resolve()
+        try:
+            candidate.relative_to(resolved_root)
+        except ValueError as exc:
+            raise ReplayError(f"hidden_path {rel!r} escapes workspace root") from exc
+        if candidate.is_dir():
+            shutil.rmtree(candidate)
+        elif candidate.exists():
+            candidate.unlink()
+
+
+def _extract_git_archive(repo_dir: Path, commit_sha: str, dest: Path) -> None:
+    proc = subprocess.run(
+        ["git", "-C", str(repo_dir), "archive", "--format=tar", commit_sha],
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        stderr = proc.stderr.decode("utf-8", errors="replace").strip()
+        raise ReplayError(f"git archive failed for {repo_dir}@{commit_sha}: {stderr}")
+
+    dest.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(suffix=".tar") as tmp:
+        tmp.write(proc.stdout)
+        tmp.flush()
+        with tarfile.open(tmp.name, mode="r:") as archive:
+            archive.extractall(dest, filter="data")
+
+
+def materialize_repo_ref(
+    ref: RepoRef,
+    dest: Path,
+    *,
+    hidden_paths: Sequence[str] = (),
+) -> Path:
+    """Materialise ``ref`` at its exact ``commit_sha`` with ``.git`` history stripped.
+
+    Any ``hidden_paths`` (such as merged PR tests or ground-truth files) are removed
+    before the workspace is handed to an arm.
+    """
+    target = dest / ref.name
+    if target.exists():
+        shutil.rmtree(target)
+
+    local_repo = Path(ref.repo)
+    if local_repo.exists():
+        _extract_git_archive(local_repo, ref.commit_sha, target)
+    else:
+        with tempfile.TemporaryDirectory(prefix="paf-replay-clone-") as tmp_dir:
+            clone_dir = Path(tmp_dir) / "repo"
+            proc = subprocess.run(
+                ["git", "clone", "--no-checkout", ref.repo, str(clone_dir)],
+                capture_output=True,
+                check=False,
+            )
+            if proc.returncode != 0:
+                stderr = proc.stderr.decode("utf-8", errors="replace").strip()
+                raise ReplayError(f"git clone failed for {ref.repo}: {stderr}")
+            _extract_git_archive(clone_dir, ref.commit_sha, target)
+
+    git_dir = target / ".git"
+    if git_dir.exists():
+        shutil.rmtree(git_dir)
+    _remove_hidden_paths(target, hidden_paths)
+    return target
+
+
+def _normalise_verification(raw: bool | float | ReplayVerification) -> ReplayVerification:
+    if isinstance(raw, ReplayVerification):
+        return raw
+    if isinstance(raw, bool):
+        return ReplayVerification(passed=raw, score=1.0 if raw else 0.0)
+    score = max(0.0, min(1.0, float(raw)))
+    return ReplayVerification(passed=score >= 1.0, score=score)
+
+
+@dataclass
+class _ReplayTaskOutcome:
+    """Internal output passed from a ``pydantic_evals`` task function to its evaluator."""
+
+    task: ReplayTask
+    workspace: Path
+    delivery: Any
+    cost_usd: float
+    latency_seconds: float
+    verification: ReplayVerification
+    metadata: dict[str, Any]
+
+
+@dataclass
+class _ReplayVerificationEvaluator(Evaluator[ReplayTask, _ReplayTaskOutcome, None]):
+    """Pydantic Evals evaluator that surfaces the hidden verifier's score and pass/fail."""
+
+    def evaluate(
+        self,
+        ctx: EvaluatorContext[ReplayTask, _ReplayTaskOutcome, None],
+    ) -> dict[str, float | EvaluationReason]:
+        ver = ctx.output.verification
+        return {
+            "replay_score": ver.score,
+            "replay_passed": EvaluationReason(value=ver.passed, reason=ver.reason or None),
+        }
+
+
+async def run_replay_matrix(
+    tasks: Sequence[ReplayTask],
+    arms: Sequence[ReplayArm],
+    *,
+    work_dir: Path | None = None,
+    max_concurrency: int = 1,
+) -> ReplayMatrixReport:
+    """Execute every ``arm`` on every ``task`` via ``pydantic_evals.Dataset``.
+
+    Each ``(arm, task)`` pair receives a fresh checkout of ``task.starting_repo_refs``
+    with ``.git`` history and ``task.hidden_paths`` stripped.
+    """
+    if max_concurrency < 1:
+        raise ValueError(f"max_concurrency must be >= 1, got {max_concurrency}")
+
+    collected: list[ReplayRunResult] = []
+    temp_ctx: tempfile.TemporaryDirectory[str] | None = None
+    if work_dir is None:
+        temp_ctx = tempfile.TemporaryDirectory(prefix="paf-replay-matrix-")
+        base_dir = Path(temp_ctx.name)
+    else:
+        base_dir = work_dir
+        base_dir.mkdir(parents=True, exist_ok=True)
+
+    try:
+        for arm in arms:
+            dataset: Dataset[ReplayTask, _ReplayTaskOutcome, None] = Dataset(
+                name=arm.name,
+                cases=[EvalsCase(name=task.name, inputs=task) for task in tasks],
+                evaluators=[_ReplayVerificationEvaluator()],
+            )
+
+            async def _run_one(
+                task: ReplayTask,
+                *,
+                _arm: ReplayArm = arm,
+                _base: Path = base_dir,
+            ) -> _ReplayTaskOutcome:
+                run_root = _base / _arm.name / task.name
+                if run_root.exists():
+                    shutil.rmtree(run_root)
+                run_root.mkdir(parents=True, exist_ok=True)
+
+                for ref in task.starting_repo_refs:
+                    materialize_repo_ref(ref, run_root, hidden_paths=task.hidden_paths)
+
+                started = time.perf_counter()
+                raw_out = _arm.run(task, run_root)
+                if inspect.isawaitable(raw_out):
+                    raw_out = await raw_out
+                elapsed = time.perf_counter() - started
+
+                if isinstance(raw_out, ReplayArmOutput):
+                    arm_out = raw_out
+                else:
+                    arm_out = ReplayArmOutput(delivery=raw_out)
+
+                raw_ver = task.verify(run_root, arm_out.delivery)
+                if inspect.isawaitable(raw_ver):
+                    raw_ver = await raw_ver
+                verification = _normalise_verification(raw_ver)
+
+                return _ReplayTaskOutcome(
+                    task=task,
+                    workspace=run_root,
+                    delivery=arm_out.delivery,
+                    cost_usd=arm_out.cost_usd,
+                    latency_seconds=elapsed,
+                    verification=verification,
+                    metadata=dict(arm_out.metadata),
+                )
+
+            report = await dataset.evaluate(
+                _run_one,
+                name=arm.name,
+                max_concurrency=max_concurrency,
+                progress=False,
+            )
+            for case_result in report.cases:
+                outcome = case_result.output
+                collected.append(
+                    ReplayRunResult(
+                        arm=arm.name,
+                        model=arm.model_label,
+                        methodology=arm.methodology,
+                        task=outcome.task.name,
+                        passed=outcome.verification.passed,
+                        score=outcome.verification.score,
+                        reason=outcome.verification.reason,
+                        cost_usd=outcome.cost_usd,
+                        latency_seconds=outcome.latency_seconds,
+                        starting_repo_refs=outcome.task.starting_repo_refs,
+                        metadata=outcome.metadata,
+                    )
+                )
+    finally:
+        if temp_ctx is not None:
+            temp_ctx.cleanup()
+
+    return ReplayMatrixReport(results=tuple(collected))

@@ -197,3 +197,30 @@ An experiment continues where it stopped: it counts the records already in its f
 ## Plug in a system
 
 Any system can be measured. Write a class with a `name` and an `async run(brief, ports)` that asks through `ports.ask_stakeholder` and ends with `ports.deliver`, and build it in an `Arm`. The contract imports nothing from the factory; in the framework, only the factory and station systems do.
+
+## Git-SHA replay benchmarks and Pareto model selection
+
+To compare models, harnesses or methodologies against real repository states, pin each task to exact 40-character Git commit SHAs with `RepoRef` and `ReplayTask`. `materialize_repo_ref` extracts the pinned commit with `.git` history and any `hidden_paths` removed before an arm runs. `run_replay_matrix` runs each `ReplayArm` through a native `pydantic_evals.Dataset` and converts the measurements into `ModelPoint` records for `pareto_front` and `ModelPolicy`:
+
+```python
+from pydantic_ai_factory_evals import ModelPoint, ModelPolicy, pareto_front
+
+points = (
+    ModelPoint(arm="opus", model="anthropic:claude-opus-4-6", quality=0.96, cost_usd=0.60, latency_seconds=14.0),
+    ModelPoint(arm="sonnet", model="anthropic:claude-sonnet-4-6", quality=0.90, cost_usd=0.15, latency_seconds=4.5),
+    ModelPoint(arm="haiku", model="anthropic:claude-haiku-4-5", quality=0.72, cost_usd=0.02, latency_seconds=1.0),
+    ModelPoint(arm="dominated", model="model:slow", quality=0.80, cost_usd=0.30, latency_seconds=9.0),
+)
+
+frontier = pareto_front(points)
+policy = ModelPolicy.from_frontier(frontier)
+print(len(frontier.frontier), policy.select(preference="balanced").arm)
+#> 3 sonnet
+```
+
+## Continuous sampled production scorers
+
+`Scorer` and `ProductionScorer` sample a fraction (`sampling_rate`) of completed `Run`s asynchronously using `pydantic-evals` evaluators (`Evaluator` and `LLMJudge`, with a separate `scorer_model`) and `pydantic_evals.online.run_evaluators`. Call `as_online_capability()` to attach the same scorers to any Pydantic AI agent via `OnlineEvaluation`.
+
+A scorer only emits observability `ScoreRecord`s and `TrendAlert`s. It never returns a `Verdict` and never decides a `Gate`.
+
