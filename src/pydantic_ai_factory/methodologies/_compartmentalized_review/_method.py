@@ -14,11 +14,11 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, ClassVar, Literal, Self
+from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent, DeferredToolRequests, ModelRetry, RunContext
-from pydantic_ai.capabilities import AbstractCapability, WrapperCapability
+from pydantic_ai.capabilities import AbstractCapability, CombinedCapability, WrapperCapability
 from pydantic_ai.models import Model
 from pydantic_ai.output import OutputContext
 from pydantic_ai.workspaces import ReadOnlyWorkspace, Workspace, WorkspaceBackend, WorkspaceRef
@@ -379,7 +379,7 @@ class CompartmentalizedReview(Methodology):
     """Stable capability ID."""
 
     _revisions: int = field(default=0, init=False, repr=False, compare=False)
-    _skills: Skills[Any] = field(init=False, repr=False, compare=False)
+    _skills: Skills[Any] | None = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -409,9 +409,8 @@ class CompartmentalizedReview(Methodology):
         setattr(self, "output_retries", self.max_revisions)  # noqa: B010
         self._skills = _bundled_review_skill(self.skills_dir)
 
-    async def for_run(self, ctx: RunContext[Any]) -> Self:
-        del ctx
-        return type(self)(
+    async def for_run(self, ctx: RunContext[Any]) -> AbstractCapability[Any]:
+        fresh = type(self)(
             model=self.model,
             stages=self.stages,
             domain_rules=self.domain_rules,
@@ -426,12 +425,17 @@ class CompartmentalizedReview(Methodology):
             skills_dir=self.skills_dir,
             id=self.id,
         )
+        if self._skills is None:
+            return fresh
+        skills = await self._skills.for_run(ctx)
+        fresh._skills = None
+        return CombinedCapability([fresh, skills])
 
     def get_instructions(self) -> Any:
-        return self._skills.get_instructions()
+        return None if self._skills is None else self._skills.get_instructions()
 
     def get_toolset(self) -> Any:
-        return self._skills.get_toolset()
+        return None if self._skills is None else self._skills.get_toolset()
 
     def _effective_rules_for(self, stage: ReviewStage) -> tuple[str, ...]:
         extra: list[str] = list(stage.rules)
