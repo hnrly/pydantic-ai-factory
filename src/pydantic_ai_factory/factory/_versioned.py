@@ -371,20 +371,28 @@ class VersionedFactory:
 
     async def drain_status(self, store: RunStore) -> DrainReport:
         """Count active (running and waiting) runs per registered version in ``store``."""
-        active_runs = await store.list_runs(
-            factory=self.name,
-            outcome=("running", "waiting"),
-            limit=1000,
-        )
+        page_size = 1000
         running_counts: dict[str, int] = {f.digest: 0 for f in self.versions}
         waiting_counts: dict[str, int] = {f.digest: 0 for f in self.versions}
-        for run in active_runs:
-            if run.factory_digest not in running_counts:
-                continue
-            if run.outcome == "running":
-                running_counts[run.factory_digest] += 1
-            elif run.outcome == "waiting":
-                waiting_counts[run.factory_digest] += 1
+        cursor: dict[str, Any] = {}
+        while True:
+            page = await store.list_runs(
+                factory=self.name,
+                outcome=("running", "waiting"),
+                limit=page_size,
+                **cursor,
+            )
+            for run in page:
+                if run.factory_digest not in running_counts:
+                    continue
+                if run.outcome == "running":
+                    running_counts[run.factory_digest] += 1
+                elif run.outcome == "waiting":
+                    waiting_counts[run.factory_digest] += 1
+            if len(page) < page_size:
+                break
+            last = page[-1]
+            cursor = {"updated_before": last.updated_at, "before_run_id": last.run_id}
 
         statuses: list[VersionDrainStatus] = []
         for idx, factory in enumerate(self.versions):
