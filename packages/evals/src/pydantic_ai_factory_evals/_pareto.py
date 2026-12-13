@@ -11,9 +11,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any, Literal
 
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 
-from pydantic_ai_factory.contracts import Record
+
+class _EvalRecord(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
 PolicyPreference = Literal["quality", "cost", "latency", "balanced"]
 """Selection objective used by :meth:`ModelPolicy.select`."""
@@ -23,7 +25,7 @@ class NoEligibleModelError(ValueError):
     """Raised when no model on the Pareto frontier satisfies the requested constraints."""
 
 
-class ModelPoint(Record):
+class ModelPoint(_EvalRecord):
     """One measured (arm, model) outcome in quality/cost/latency space."""
 
     arm: str = Field(min_length=1, description="Benchmark arm identifier.")
@@ -55,7 +57,7 @@ def _dominates(a: ModelPoint, b: ModelPoint) -> bool:
     return no_worse and strictly_better
 
 
-class ParetoFrontier(Record):
+class ParetoFrontier(_EvalRecord):
     """Non-dominated Pareto frontier and dominated points from a benchmark matrix."""
 
     frontier: tuple[ModelPoint, ...] = Field(
@@ -118,7 +120,7 @@ def _normalise(value: float, low: float, high: float, *, higher_is_better: bool)
     return ratio if higher_is_better else 1.0 - ratio
 
 
-class ModelPolicy(Record):
+class ModelPolicy(_EvalRecord):
     """Selects a model from a benchmarked Pareto frontier under budget and latency bounds."""
 
     frontier: tuple[ModelPoint, ...] = Field(

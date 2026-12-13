@@ -16,9 +16,9 @@ import random
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Protocol
 
-from pydantic import AwareDatetime, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from pydantic_ai.models import Model
 from pydantic_evals.evaluators import (
     EvaluationResult,
@@ -38,8 +38,52 @@ from pydantic_evals.online import (
 from pydantic_evals.online_capability import OnlineEvaluation
 from pydantic_evals.otel import SpanTreeRecordingError
 
-from pydantic_ai_factory import Run
-from pydantic_ai_factory.contracts import Record
+
+class _EvalRecord(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+class _InputRefLike(Protocol):
+    @property
+    def digest(self) -> str: ...
+
+
+class _UsageLike(Protocol):
+    @property
+    def cost_usd(self) -> float | None: ...
+
+
+class ScoredRun(Protocol):
+    """Structural contract for any completed factory run scored by :class:`ProductionScorer`."""
+
+    @property
+    def run_id(self) -> str: ...
+    @property
+    def factory(self) -> str: ...
+    @property
+    def factory_version(self) -> str: ...
+    @property
+    def mission_id(self) -> str | None: ...
+    @property
+    def input_ref(self) -> _InputRefLike: ...
+    @property
+    def output(self) -> Any: ...
+    @property
+    def outcome(self) -> str: ...
+    @property
+    def finished(self) -> bool: ...
+    @property
+    def tenant(self) -> str | None: ...
+    @property
+    def tags(self) -> Sequence[str]: ...
+    @property
+    def created_at(self) -> datetime: ...
+    @property
+    def updated_at(self) -> datetime: ...
+    @property
+    def usage(self) -> _UsageLike: ...
+    @property
+    def steps(self) -> Sequence[Any]: ...
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -106,7 +150,7 @@ class Scorer:
         )
 
 
-class ScoreRecord(Record):
+class ScoreRecord(_EvalRecord):
     """One observability measurement emitted by a :class:`Scorer` for a completed ``Run``."""
 
     scorer: str = Field(min_length=1)
@@ -135,7 +179,7 @@ class ScoreRecord(Record):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-class TrendAlert(Record):
+class TrendAlert(_EvalRecord):
     """Alert emitted when a scorer's recent window drops below its baseline window."""
 
     scorer: str = Field(min_length=1)
@@ -147,7 +191,7 @@ class TrendAlert(Record):
     message: str = Field(min_length=1)
 
 
-class ScorerReport(Record):
+class ScorerReport(_EvalRecord):
     """Aggregated observability report produced by :meth:`ProductionScorer.score_runs`."""
 
     records: tuple[ScoreRecord, ...] = ()
@@ -191,7 +235,7 @@ def _extract_score_fields(
     return score, passed, "; ".join(dict.fromkeys(reasons)), False
 
 
-def _run_to_evaluator_context(run: Run) -> EvaluatorContext[Any, Any, Any]:
+def _run_to_evaluator_context(run: ScoredRun) -> EvaluatorContext[Any, Any, Any]:
     duration = max(0.0, (run.updated_at - run.created_at).total_seconds())
     return EvaluatorContext(
         name=run.run_id,
@@ -296,7 +340,7 @@ class ProductionScorer:
             return draw < scorer.sampling_rate
         return random.random() < scorer.sampling_rate
 
-    async def score_run(self, run: Run, *, force: bool = False) -> tuple[ScoreRecord, ...]:
+    async def score_run(self, run: ScoredRun, *, force: bool = False) -> tuple[ScoreRecord, ...]:
         """Run sampled scorers against one completed ``Run`` asynchronously."""
         if run.outcome in ("running", "waiting"):
             return ()
@@ -325,7 +369,7 @@ class ProductionScorer:
 
     async def score_runs(
         self,
-        runs: Sequence[Run],
+        runs: Sequence[ScoredRun],
         *,
         force: bool = False,
     ) -> ScorerReport:

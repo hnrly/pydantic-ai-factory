@@ -26,15 +26,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from pydantic import Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic_ai.models import Model
 from pydantic_evals import Case as EvalsCase
 from pydantic_evals import Dataset
 from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorContext
 
-from pydantic_ai_factory.contracts import Record
-
 from ._pareto import ModelPoint, ParetoFrontier, pareto_front
+
+
+class _EvalRecord(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
 _SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
 
@@ -43,7 +45,7 @@ class ReplayError(RuntimeError):
     """Raised when a Git-SHA replay workspace cannot be materialised or verified."""
 
 
-class RepoRef(Record):
+class RepoRef(_EvalRecord):
     """A repository pinned to an exact 40-character hexadecimal Git commit SHA."""
 
     name: str = Field(min_length=1, description="Logical checkout folder name in the workspace.")
@@ -60,7 +62,7 @@ class RepoRef(Record):
         return value
 
 
-class ReplayVerification(Record):
+class ReplayVerification(_EvalRecord):
     """Structured outcome returned by a :class:`ReplayTask` hidden verifier."""
 
     passed: bool = Field(description="True when the hidden verification suite passed.")
@@ -77,7 +79,7 @@ ReplayVerifier = Callable[
 """Plain-code verifier taking ``(workspace_root, delivery)`` after an arm finishes."""
 
 
-class ReplayArmOutput(Record):
+class ReplayArmOutput(_EvalRecord):
     """Structured output returned by a :class:`ReplayArm` runner."""
 
     delivery: Any = Field(default=None, description="Delivered artifact, patch, or text.")
@@ -136,7 +138,7 @@ class ReplayArm:
         return self.model.model_id
 
 
-class ReplayRunResult(Record):
+class ReplayRunResult(_EvalRecord):
     """Recorded outcome of running one :class:`ReplayArm` on one :class:`ReplayTask`."""
 
     arm: str = Field(min_length=1)
@@ -152,7 +154,7 @@ class ReplayRunResult(Record):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-class ReplayMatrixReport(Record):
+class ReplayMatrixReport(_EvalRecord):
     """Aggregated results of a replay benchmark matrix across arms and tasks."""
 
     results: tuple[ReplayRunResult, ...] = ()
