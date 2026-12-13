@@ -59,6 +59,7 @@ class PolicyAssessment(_ComplianceModel):
     """Structured output of the assessment station."""
 
     document_id: str = Field(min_length=1)
+    required_disclosures: tuple[str, ...] = ()
     checked_disclosures: tuple[str, ...] = ()
     findings: tuple[ComplianceFinding, ...] = ()
     risk_tier: RiskTier = "low"
@@ -80,6 +81,10 @@ def _check_zero_blocking(
     _evidence: Evidence,
 ) -> Verdict:
     assessment = artifact.payload
+    checked = set(assessment.checked_disclosures)
+    missing = [d for d in assessment.required_disclosures if d not in checked]
+    if missing:
+        return failed(f"required disclosure(s) not checked: {', '.join(missing)}")
     blocking = [f for f in assessment.findings if f.severity == "blocking"]
     if blocking:
         codes = ", ".join(f.code for f in blocking)
@@ -137,7 +142,7 @@ def build_compliance_factory(
             f"{brief.body}"
         )
         result = await ctx.run_agent(assessor, prompt)
-        return result.output
+        return result.output.model_copy(update={"required_disclosures": brief.required_disclosures})
 
     approval: bool | Checkpoint = (
         Checkpoint(

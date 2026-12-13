@@ -181,3 +181,42 @@ async def test_compliance_reference_factory_reworks_blocking_finding_and_support
     assert resumed.outcome == "passed"
     assert isinstance(resumed.output, mod.ComplianceDecision)
     assert resumed.output.approved is True
+
+
+@pytest.mark.anyio
+async def test_compliance_reference_factory_rejects_unchecked_required_disclosures() -> None:
+    mod = _load_example_module()
+    brief = mod.ComplianceBrief(
+        document_id="DOC-2026-03",
+        title="Missing Disclosure Test",
+        body="Draft announcement.",
+        required_disclosures=("risk_disclosure", "privacy_notice"),
+    )
+    assessor_model = TestModel(
+        custom_output_args={
+            "document_id": "DOC-2026-03",
+            "checked_disclosures": ["risk_disclosure"],
+            "findings": [],
+            "risk_tier": "low",
+            "summary": "Only checked one disclosure.",
+        },
+        call_tools=[],
+    )
+    reviewer_model = TestModel(
+        custom_output_args={
+            "document_id": "DOC-2026-03",
+            "approved": True,
+            "risk_tier": "low",
+            "finding_count": 0,
+            "sign_off_notes": "Should never be reached.",
+        },
+        call_tools=[],
+    )
+    factory = mod.build_compliance_factory(
+        assessor_model=assessor_model,
+        reviewer_model=reviewer_model,
+    )
+    run = await factory.run(brief, store=MemoryStore())
+    assert run.outcome == "failed"
+    assert run.steps[-1].decision is not None
+    assert any("privacy_notice" in reason for reason in run.steps[-1].decision.reasons)
