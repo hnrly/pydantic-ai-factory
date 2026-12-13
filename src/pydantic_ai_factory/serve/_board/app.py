@@ -8,36 +8,45 @@ its renderers. Everything else comes from the store and the dispatcher, through
 
 from __future__ import annotations
 
+import asyncio
 import html
+import inspect
 import logging
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
 from urllib.parse import unquote
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic_ai.models import Model
 from pydantic_ai.models.test import TestModel
 
 from ...factory import (
+    Actor,
     AlreadyRestarted,
     ApprovalRefused,
+    AuthAction,
+    Authorizer,
     CannotAbandon,
+    CheckpointAuthorizer,
     Dispatcher,
     Factory,
     FactoryShape,
     JobNotFound,
     Mission,
+    Run,
     RunConflict,
     Store,
+    UnauthorizedAnswerError,
 )
 from .. import BoardUnsupported
 from .._sqlite import utc_now
 from . import pages
 from .answers import make_answer
+from .cards import station_approvers
 from .detail import run_detail
 from .reading import BoardReader
 from .views import (
@@ -58,6 +67,7 @@ STATIC = Path(__file__).resolve().parent.parent / "_static"
 BUILD_COMMAND = "npm --prefix web/board ci && npm --prefix web/board run build"
 
 NAME_HEADER = "X-Factory-Name"
+ROLES_HEADER = "X-Factory-Roles"
 NEEDS_NAME = "Type your name first"
 
 ANSWERED_FIRST = "Someone answered first. This is the run as it is now."
@@ -65,6 +75,7 @@ ANSWERED_FIRST = "Someone answered first. This is the run as it is now."
 log = logging.getLogger("pydantic_ai_factory.serve")
 
 Who = Callable[[Request], str | None]
+ActorOf = Callable[[Request], Actor | None]
 
 
 def typed_name(request: Request) -> str | None:
@@ -79,6 +90,40 @@ def typed_name(request: Request) -> str | None:
         return None
     name = unquote(raw).strip()
     return name or None
+
+
+def _typed_roles(request: Request) -> tuple[str, ...]:
+    raw = request.headers.get(ROLES_HEADER)
+    if not raw:
+        return ()
+    return tuple(part.strip() for part in unquote(raw).split(",") if part.strip())
+
+
+def typed_actor(request: Request) -> Actor | None:
+    """Read an :class:`Actor` from ``X-Factory-Name`` and optional ``X-Factory-Roles``."""
+    name = typed_name(request)
+    if name is None:
+        return None
+    return Actor(id=name, roles=_typed_roles(request))
+
+
+class _BoardNotifier:
+    """In-process fan-out waking live SSE subscribers on board mutations."""
+
+    def __init__(self) -> None:
+        self._waiters: set[asyncio.Event] = set()
+
+    def subscribe(self) -> asyncio.Event:
+        event = asyncio.Event()
+        self._waiters.add(event)
+        return event
+
+    def unsubscribe(self, event: asyncio.Event) -> None:
+        self._waiters.discard(event)
+
+    def notify(self) -> None:
+        for event in list(self._waiters):
+            event.set()
 
 
 def _missing_page() -> HTMLResponse:
@@ -109,6 +154,9 @@ def board_app(
     dispatcher: Dispatcher,
     *,
     who: Who | None = None,
+    actor_of: ActorOf | None = None,
+    authorizer: Authorizer | None = None,
+    sse_interval: float = 1.0,
 ) -> FastAPI:
     """Serve the factory ``build_factory`` makes as a board, over ``store`` and ``dispatcher``.
 
@@ -117,15 +165,38 @@ def board_app(
     factory = _checked(build_factory)
     shape = factory.shape()
     reader = BoardReader(factory, store, dispatcher)
-    name_of: Who = typed_name if who is None else who
+    if actor_of is not None:
+        resolve_actor: ActorOf = actor_of
+    elif who is not None:
+
+        def _from_who(request: Request) -> Actor | None:
+            name = who(request)
+            if name is None or not name.strip():
+                return None
+            return Actor(id=name.strip(), roles=_typed_roles(request))
+
+        resolve_actor = _from_who
+    else:
+        resolve_actor = typed_actor
+
+    auth: Authorizer = CheckpointAuthorizer() if authorizer is None else authorizer
     app = FastAPI(title=f"{factory.name} board", summary="Serve a factory as a board.")
-    _add_routes(app, reader, shape, name_of)
+    _add_routes(app, reader, shape, resolve_actor, auth, sse_interval=sse_interval)
     _add_interface(app)
     return app
 
 
-def _add_routes(app: FastAPI, reader: BoardReader, shape: FactoryShape, name_of: Who) -> None:
+def _add_routes(
+    app: FastAPI,
+    reader: BoardReader,
+    shape: FactoryShape,
+    actor_of: ActorOf,
+    authorizer: Authorizer,
+    *,
+    sse_interval: float = 1.0,
+) -> None:
     factory, store, dispatcher = reader.factory, reader.store, reader.dispatcher
+    notifier = _BoardNotifier()
 
     async def detail(run_id: str) -> RunDetail:
         found = await run_detail(reader, shape, run_id, utc_now())
@@ -137,11 +208,31 @@ def _add_routes(app: FastAPI, reader: BoardReader, shape: FactoryShape, name_of:
         body = Conflict(detail=message, run=await detail(run_id))
         return JSONResponse(status_code=409, content=body.model_dump(mode="json"))
 
-    def person(request: Request) -> str:
-        name = name_of(request)
-        if name is None or not name.strip():
+    def caller(request: Request) -> Actor:
+        actor = actor_of(request)
+        if actor is None or not actor.id.strip():
             raise HTTPException(400, NEEDS_NAME)
-        return name.strip()
+        return actor
+
+    async def require_authorized(
+        actor: Actor,
+        action: AuthAction,
+        run: Run | None = None,
+        *,
+        station: str | None = None,
+        approvers: tuple[str, ...] = (),
+    ) -> None:
+        decision = authorizer.authorize(actor, action, run, approvers=approvers)
+        allowed = await decision if inspect.isawaitable(decision) else decision
+        if not allowed:
+            error = UnauthorizedAnswerError(
+                actor,
+                action=action,
+                run_id=None if run is None else run.run_id,
+                station=station,
+                approvers=approvers,
+            )
+            raise HTTPException(403, str(error)) from error
 
     @app.get("/api/board")
     async def board(since: datetime | None = None) -> Board:
@@ -152,6 +243,55 @@ def _add_routes(app: FastAPI, reader: BoardReader, shape: FactoryShape, name_of:
         if since.utcoffset() is None:
             raise HTTPException(422, "since must carry a time zone")
         return await pages.board_since(reader, shape, since, now)
+
+    @app.get("/api/board/events")
+    async def board_events(
+        request: Request,
+        max_events: int | None = Query(None, ge=1),
+    ) -> StreamingResponse:
+        """Stream live board updates as Server-Sent Events (``text/event-stream``)."""
+        interval = max(0.05, sse_interval)
+
+        async def stream() -> AsyncIterator[str]:
+            signal = notifier.subscribe()
+            sent = 0
+            try:
+                now = utc_now()
+                initial = await pages.full_board(reader, shape, now)
+                since = initial.since
+                yield f"event: board\ndata: {initial.model_dump_json()}\n\n"
+                sent += 1
+                if max_events is not None and sent >= max_events:
+                    return
+                while not await request.is_disconnected():
+                    try:
+                        await asyncio.wait_for(signal.wait(), timeout=interval)
+                        signal.clear()
+                    except TimeoutError:
+                        pass
+                    if await request.is_disconnected():
+                        return
+                    now = utc_now()
+                    delta = await pages.board_since(reader, shape, since, now)
+                    since = delta.since
+                    if delta.cards:
+                        yield f"event: board\ndata: {delta.model_dump_json()}\n\n"
+                        sent += 1
+                        if max_events is not None and sent >= max_events:
+                            return
+                    else:
+                        yield ": keepalive\n\n"
+            finally:
+                notifier.unsubscribe(signal)
+
+        return StreamingResponse(
+            stream(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
 
     @app.get("/api/runs")
     async def list_cards(
@@ -178,24 +318,43 @@ def _add_routes(app: FastAPI, reader: BoardReader, shape: FactoryShape, name_of:
     @app.post("/api/runs", status_code=202)
     async def start_run(new: NewRun, request: Request) -> Queued:
         """Queue a new run of a mission. Its run id is known at once."""
-        by = person(request)
-        job = await dispatcher.start(Mission(new.mission), by=by)
+        actor = caller(request)
+        await require_authorized(actor, "start")
+        job = await dispatcher.start(Mission(new.mission), by=actor.id)
+        notifier.notify()
         return Queued(run_id=job.run_id, job_id=job.job_id)
 
     @app.post(
         "/api/runs/{run_id}/answer",
         status_code=202,
         response_model=Queued,
-        responses={409: {"model": Conflict}, 422: {"description": "The answer does not fit"}},
+        responses={
+            403: {"description": "The caller is not authorized to answer this checkpoint"},
+            409: {"model": Conflict},
+            422: {"description": "The answer does not fit"},
+        },
     )
     async def answer_run(run_id: str, body: AnswerBody, request: Request) -> Queued | JSONResponse:
         """Make the answer from the run as it is, check it, and queue it for the worker."""
-        by = person(request)
+        actor = caller(request)
         run = await reader.saved(run_id)
         if run is None:
             raise HTTPException(404, f"There is no saved run {run_id!r} to answer.")
+        waiting_station = run.waiting.station if run.waiting is not None else None
+        approvers = (
+            tuple(station_approvers(factory, waiting_station))
+            if waiting_station is not None
+            else ()
+        )
+        await require_authorized(
+            actor,
+            "answer",
+            run,
+            station=waiting_station,
+            approvers=approvers,
+        )
         try:
-            answer = make_answer(run, body, by)
+            answer = make_answer(run, body, actor.id)
         except RunConflict:
             return await conflict(ANSWERED_FIRST, run_id)
         except (ApprovalRefused, ValueError) as error:
@@ -206,21 +365,24 @@ def _add_routes(app: FastAPI, reader: BoardReader, shape: FactoryShape, name_of:
         if problem is not None:
             raise HTTPException(422, problem.reason)
         job = await dispatcher.answer(answer)
+        notifier.notify()
         return Queued(run_id=run_id, job_id=job.job_id)
 
     @app.post(
         "/api/runs/{run_id}/restart",
         status_code=202,
         response_model=Queued,
-        responses={409: {"model": Conflict}},
+        responses={403: {"description": "Not authorized"}, 409: {"model": Conflict}},
     )
     async def restart_run(run_id: str, request: Request) -> Queued | JSONResponse:
         """Start a stopped card's mission again, abandoning its run first if it is stuck."""
-        by = person(request)
+        actor = caller(request)
+        by = actor.id
         found = await reader.card_of(run_id, utc_now())
         if found is None:
             raise HTTPException(404, f"There is no run {run_id!r}.")
         card, run, start = found.card, found.run, found.start
+        await require_authorized(actor, "restart", run)
         if card.restarted_as is not None:
             return await conflict(
                 f"This run was started again already, as run {card.restarted_as}.", run_id
@@ -241,6 +403,7 @@ def _add_routes(app: FastAPI, reader: BoardReader, shape: FactoryShape, name_of:
             job = await dispatcher.start(mission, by=by, restart_of=run_id)
         except AlreadyRestarted as error:
             return await conflict(str(error), run_id)
+        notifier.notify()
         return Queued(run_id=job.run_id, job_id=job.job_id)
 
     @app.get("/api/jobs/{job_id}")

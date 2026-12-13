@@ -30,6 +30,7 @@ from ._store import Store
 
 if TYPE_CHECKING:
     from ._factory import Factory
+    from ._runtime_dispatcher import RuntimeDispatcher
 
 
 class UnresolvedToolEffectsError(CannotRecover):
@@ -337,3 +338,26 @@ class InProcessRuntime:
         """Abandon ``run_id`` via the factory's store-backed abandon path."""
         run = await store.get_run(run_id)
         return await abandon_run(factory, run, store=store, reason=reason, by=by)
+
+    def as_dispatcher(
+        self,
+        factory: Factory,
+        *,
+        store: Store,
+        deps: Any = None,
+        on_step: OnStep | None = None,
+        budget: Budget | None = None,
+        background: bool = True,
+    ) -> RuntimeDispatcher:
+        """Return a :class:`RuntimeDispatcher` backed by this :class:`InProcessRuntime`."""
+        from ._runtime_dispatcher import RuntimeDispatcher
+
+        return RuntimeDispatcher(
+            self,
+            factory,
+            store=store,
+            deps=deps,
+            on_step=on_step,
+            budget=budget,
+            background=background,
+        )

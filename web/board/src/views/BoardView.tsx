@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import type { Card, FactoryShape, Queued } from '../api';
+import { BOARD_EVENTS_URL, httpApi, type Board, type Card, type FactoryShape, type Queued } from '../api';
 import { enter, inMissions, inStation, latest, merge, needsYou, STATION, type Entries } from '../board';
 import { useServices } from '../context';
 import { lessMotion, useGlide } from '../motion';
@@ -66,20 +66,50 @@ export function BoardView({
   held.current = cards;
   useGlide(root);
 
+  const applyBoard = useCallback((board: Board) => {
+    setShape(board.shape);
+    setHeld((mine) => {
+      const next = merge(mine.cards, board.cards);
+      return { cards: next, entries: enter(mine.entries, next.values()) };
+    });
+    const arrived = new Set(board.cards.map((card) => card.run_id));
+    setPending((mine) => mine.filter((card) => !arrived.has(card.run_id)));
+    if (board.more) setMore(board.more);
+    setSince(board.since);
+    setError(null);
+  }, []);
+
+  const [sseLive, setSseLive] = useState(false);
+
+  useEffect(() => {
+    if (api !== httpApi || typeof EventSource === 'undefined') return;
+    const source = new EventSource(BOARD_EVENTS_URL);
+    const onBoard = (event: MessageEvent<string>) => {
+      try {
+        const parsed = JSON.parse(event.data) as Board;
+        applyBoard(parsed);
+        setSseLive(true);
+      } catch {
+        // Ignore malformed frames; fallback polling stays active.
+      }
+    };
+    source.addEventListener('board', onBoard as EventListener);
+    source.onerror = () => {
+      setSseLive(false);
+    };
+    return () => {
+      source.removeEventListener('board', onBoard as EventListener);
+      source.close();
+      setSseLive(false);
+    };
+  }, [api, applyBoard]);
+
   useRepeat(
     async () => {
+      if (sseLive) return true;
       try {
         const board = await api.board(since);
-        setShape(board.shape);
-        setHeld((mine) => {
-          const next = merge(mine.cards, board.cards);
-          return { cards: next, entries: enter(mine.entries, next.values()) };
-        });
-        const arrived = new Set(board.cards.map((card) => card.run_id));
-        setPending((mine) => mine.filter((card) => !arrived.has(card.run_id)));
-        if (board.more) setMore(board.more);
-        setSince(board.since);
-        setError(null);
+        applyBoard(board);
       } catch (caught) {
         setError(reason(caught));
       }

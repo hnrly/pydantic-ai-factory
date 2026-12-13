@@ -17,7 +17,18 @@ from typing import TYPE_CHECKING
 from pydantic_ai.models import Model
 
 from ..contracts import FactoryError
-from ..factory import Dispatcher, Factory, Store
+from ..factory import (
+    Actor,
+    AuthAction,
+    Authorizer,
+    CheckpointAuthorizer,
+    Dispatcher,
+    Factory,
+    RuntimeDispatcher,
+    Store,
+    UnauthorizedAnswerError,
+    runtime_dispatcher,
+)
 from ._sqlite import MINIMUM_SQLITE, STARTED_AGAIN, SQLiteDispatcher, SQLiteTooOld, utc_now
 from ._worker import work
 
@@ -41,6 +52,9 @@ def board_app(
     dispatcher: Dispatcher,
     *,
     who: Callable[[Request], str | None] | None = None,
+    actor_of: Callable[[Request], Actor | None] | None = None,
+    authorizer: Authorizer | None = None,
+    sse_interval: float = 1.0,
 ) -> FastAPI:
     """Serve a factory as a board: a FastAPI app with the API under ``/api`` and the page at ``/``.
 
@@ -49,10 +63,11 @@ def board_app(
     call its renderers. It reads runs from ``store``, and queues starts and answers on
     ``dispatcher`` for a worker, such as :func:`work`, to do.
 
-    ``who`` reads the name of the person making a request, or ``None`` when there is
-    none, which refuses the request with ``400``. By default it is ``typed_name``, which
-    reads the name typed on the board from the ``X-Factory-Name`` header. Replace it to
-    use a real sign-in.
+    ``actor_of`` reads the :class:`Actor` (id and roles) making a request. When omitted,
+    ``who`` (or ``X-Factory-Name`` + optional ``X-Factory-Roles``) is used instead.
+    ``authorizer`` enforces RBAC and ``Checkpoint(approvers=...)`` (defaulting to
+    :class:`CheckpointAuthorizer`), returning HTTP 403 on unauthorized actions.
+    ``GET /api/board/events`` streams live board updates over Server-Sent Events.
 
     Raises :class:`BoardUnsupported` when the factory's first station takes neither a
     ``Mission`` nor a ``str``, and ``ImportError`` without the ``[web]`` extra.
@@ -67,17 +82,32 @@ def board_app(
         raise ImportError(
             f"board_app needs FastAPI, which comes with the [web] extra: {WEB_EXTRA}"
         ) from error
-    return board.board_app(build_factory, store, dispatcher, who=who)
+    return board.board_app(
+        build_factory,
+        store,
+        dispatcher,
+        who=who,
+        actor_of=actor_of,
+        authorizer=authorizer,
+        sse_interval=sse_interval,
+    )
 
 
 __all__ = [
     "MINIMUM_SQLITE",
     "STARTED_AGAIN",
     "WEB_EXTRA",
+    "Actor",
+    "AuthAction",
+    "Authorizer",
     "BoardUnsupported",
+    "CheckpointAuthorizer",
+    "RuntimeDispatcher",
     "SQLiteDispatcher",
     "SQLiteTooOld",
+    "UnauthorizedAnswerError",
     "board_app",
+    "runtime_dispatcher",
     "utc_now",
     "work",
 ]

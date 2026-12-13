@@ -15,6 +15,15 @@ export type Action = 'approve' | 'changes' | 'reject' | 'reply' | 'start_again';
 
 export type WaitingKind = 'approval' | 'escalation' | 'tool-calls';
 
+export interface CostView {
+  cost_usd: number;
+  budget_usd: number | null;
+  input_tokens: number;
+  output_tokens: number;
+  requests: number;
+  over_budget: boolean;
+}
+
 /** One run, or one mission queued but not yet started, as the board shows it. */
 export interface Card {
   run_id: string;
@@ -30,8 +39,9 @@ export interface Card {
   queued: boolean;
   /** The card waits for a person, and no answer is queued. */
   needs_you: boolean;
-  waiting: { kind: WaitingKind; station: string; since: string } | null;
+  waiting: { kind: WaitingKind; station: string; since: string; approvers?: string[] } | null;
   rework: { count: number; limit: number } | null;
+  cost?: CostView | null;
   revision: number | null;
   updated_at: string;
   restarted_as: string | null;
@@ -102,6 +112,7 @@ export interface Waiting {
   agent: string | null;
   reasons: string[];
   offers_work: boolean;
+  approvers?: string[];
   questions: ToolCall[];
   sign_offs: ToolCall[];
 }
@@ -214,6 +225,9 @@ export interface Api {
   restart(runId: string, by: string): Promise<Queued>;
   getJob(jobId: string): Promise<Job>;
 }
+
+/** Live SSE endpoint streaming `board` events on the real HTTP API. */
+export const BOARD_EVENTS_URL = '/api/board/events';
 
 /** The API refused a request. `message` says why, in words a person can read. */
 export class ApiError extends Error {

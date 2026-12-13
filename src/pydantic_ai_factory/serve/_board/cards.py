@@ -23,7 +23,40 @@ from datetime import datetime
 from typing import Any
 
 from ...factory import Factory, Job, Run
-from .views import Action, Card, ReworkCount, WaitingSummary
+from ...stations import Checkpoint
+from .views import Action, Card, CostView, ReworkCount, WaitingSummary
+
+
+def station_approvers(factory: Factory, station_name: str) -> list[str]:
+    """Return the configured ``Checkpoint.approvers`` for ``station_name``, if any."""
+    station = next((s for s in factory.stations if s.name == station_name), None)
+    if station is None or not isinstance(station.approval, Checkpoint):
+        return []
+    return list(station.approval.approvers)
+
+
+def cost_view(factory: Factory, run: Run) -> CostView | None:
+    """Summarise ``run.usage`` and ``factory.budget`` for a board card."""
+    usage = run.usage
+    budget = factory.budget
+    budget_usd = budget.max_cost_usd if budget is not None else None
+    has_usage = (
+        usage.cost_usd > 0.0
+        or usage.input_tokens > 0
+        or usage.output_tokens > 0
+        or usage.requests > 0
+    )
+    if not has_usage and budget_usd is None:
+        return None
+    over = budget_usd is not None and usage.cost_usd >= budget_usd
+    return CostView(
+        cost_usd=usage.cost_usd,
+        budget_usd=budget_usd,
+        input_tokens=usage.input_tokens,
+        output_tokens=usage.output_tokens,
+        requests=usage.requests,
+        over_budget=over,
+    )
 
 
 def first_line(text: str) -> str:
@@ -70,6 +103,7 @@ def run_card(factory: Factory, run: Run, mission: str, jobs: list[Job], now: dat
         "mission": mission,
         "revision": run.revision,
         "updated_at": run.updated_at,
+        "cost": cost_view(factory, run),
     }
     # 1. The run passed.
     if run.outcome == "passed":
@@ -93,7 +127,10 @@ def run_card(factory: Factory, run: Run, mission: str, jobs: list[Job], now: dat
             queued=open_answer,
             needs_you=not open_answer,
             waiting=WaitingSummary(
-                kind=run.waiting.kind, station=run.waiting.station, since=run.updated_at
+                kind=run.waiting.kind,
+                station=run.waiting.station,
+                since=run.updated_at,
+                approvers=station_approvers(factory, run.waiting.station),
             ),
             rework=rework_count(factory, run, run.waiting.station),
             actions=answer_actions(run),

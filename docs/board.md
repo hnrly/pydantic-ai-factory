@@ -187,11 +187,70 @@ Three things to know:
 
 A run that waits for a person is not started again. To end it, reject it.
 
-## Polling
+## Live updates (SSE) and polling
 
-The page asks `GET /api/board?since=` for changes every 3 seconds while its tab is visible. The server returns the cards that changed since `since`, and the `since` to send next. That is the time the poll started, less 10 seconds, so a save made during a poll, or a little clock skew, is never missed. Running cards and open jobs come back on every poll, because a claim can lapse with no new save.
+The board page connects to `GET /api/board/events` (Server-Sent Events) for live `board` updates as soon as jobs are queued or runs change, and falls back automatically to polling `GET /api/board?since=` every 3 seconds when SSE is unavailable. Pass `sse_interval=` to `board_app` to tune the heartbeat / change-check interval.
 
 An open run's panel follows its latest job every 2 seconds, so the person sees their answer applied.
+
+## Cost and budget badges
+
+Each saved card reports its accumulated `cost` (`cost_usd`, optional `budget_usd` from `Factory.budget`, token counts, request count, and `over_budget`). When a run has recorded usage or a USD budget, the board renders a compact cost/budget badge on the card, highlighted when `over_budget` is true.
+
+## Role-based access control
+
+When a station declares `Checkpoint(approvers=("security", "alice"))`, `board_app` enforces those approvers automatically via `CheckpointAuthorizer` and returns HTTP `403` (`UnauthorizedAnswerError`) to any caller who does not match.
+
+Callers are represented as `Actor(id, roles)`. By default `board_app` reads `X-Factory-Name` (or `who=`) for `id` and comma-separated `X-Factory-Roles` for `roles`. Pass `actor_of=` to derive a typed `Actor` from your own auth middleware, and pass a custom `Authorizer` via `authorizer=` to control who may start, answer, or restart runs:
+
+```python
+from fastapi.testclient import TestClient
+from pydantic_ai import Agent
+from pydantic_ai.models import Model
+from pydantic_ai.models.test import TestModel
+
+from pydantic_ai_factory import (
+    Checkpoint,
+    Factory,
+    InProcessRuntime,
+    MemoryStore,
+    station,
+)
+from pydantic_ai_factory.serve import board_app
+
+
+def build_factory(model: Model | str) -> Factory:
+    drafter = Agent(model, name="drafter", instructions="Draft a short note.")
+    return Factory("reports", [station(drafter, name="draft", approval=Checkpoint(approvers=("security",)))])
+
+
+store = MemoryStore()
+dispatcher = InProcessRuntime().as_dispatcher(build_factory(TestModel()), store=store, background=False)
+app = board_app(build_factory, store, dispatcher)
+
+with TestClient(app) as browser:
+    started = browser.post("/api/runs", json={"mission": "Weekly brief"}, headers={"X-Factory-Name": "bob"}).json()
+    run_id = started["run_id"]
+    rev = browser.get(f"/api/runs/{run_id}").json()["revision"]
+    denied = browser.post(
+        f"/api/runs/{run_id}/answer",
+        json={"kind": "approve", "revision": rev},
+        headers={"X-Factory-Name": "bob", "X-Factory-Roles": "dev"},
+    )
+    print(denied.status_code)
+    #> 403
+    allowed = browser.post(
+        f"/api/runs/{run_id}/answer",
+        json={"kind": "approve", "revision": rev},
+        headers={"X-Factory-Name": "carol", "X-Factory-Roles": "security"},
+    )
+    print(allowed.status_code)
+    #> 202
+```
+
+## Runtime-backed dispatcher
+
+For single-process deployments or durable runtimes (`InProcessRuntime`, `DBOSRuntime`, `TemporalRuntime`), call `runtime.as_dispatcher(factory, store=store)` (or `runtime_dispatcher(runtime, factory, store=store)`) to obtain a `Dispatcher` backed directly by that `FactoryRuntime`, with no separate `SQLiteDispatcher` worker process required.
 
 ## Who is answering
 
