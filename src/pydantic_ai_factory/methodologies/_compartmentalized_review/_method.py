@@ -406,6 +406,7 @@ class CompartmentalizedReview(Methodology):
         self.team_rules = tuple(self.team_rules)
         self.blocking_severities = tuple(self.blocking_severities)
         self.capabilities = tuple(self.capabilities)
+        setattr(self, "output_retries", self.max_revisions)  # noqa: B010
         self._skills = _bundled_review_skill(self.skills_dir)
 
     async def for_run(self, ctx: RunContext[Any]) -> Self:

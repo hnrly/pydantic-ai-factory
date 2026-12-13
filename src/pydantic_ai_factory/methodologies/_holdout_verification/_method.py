@@ -193,6 +193,7 @@ class HoldoutVerification(Methodology):
         if problems:
             raise MethodologyDefinitionError(f"methodology {self.name!r}", problems)
         self.scenarios = scenario_tuple
+        setattr(self, "output_retries", self.max_model_retries)  # noqa: B010
         self._skills = _bundled_holdout_skill(self.skills_dir)
 
     async def for_run(self, ctx: RunContext[Any]) -> Self:
