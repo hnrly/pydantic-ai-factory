@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, ClassVar, Literal
 
@@ -510,35 +510,41 @@ class CompartmentalizedReview(Methodology):
             )
 
             effective_limits = usage_limits
+            if usage_limits is not None and usage is not None:
+                remaining_caller_reqs = (
+                    max(0, usage_limits.request_limit - usage.requests)
+                    if usage_limits.request_limit is not None
+                    else None
+                )
+                remaining_caller_tools = (
+                    max(0, usage_limits.tool_calls_limit - usage.tool_calls)
+                    if usage_limits.tool_calls_limit is not None
+                    else None
+                )
+                effective_limits = replace(
+                    usage_limits,
+                    request_limit=remaining_caller_reqs,
+                    tool_calls_limit=remaining_caller_tools,
+                )
             if self.budget.max_requests is not None:
                 remaining_reqs = max(0, self.budget.max_requests - accumulated_usage.requests)
-                base_reqs = usage.requests if usage is not None else 0
-                review_req_limit = base_reqs + remaining_reqs
                 if effective_limits is None:
-                    effective_limits = UsageLimits(request_limit=review_req_limit)
+                    effective_limits = UsageLimits(request_limit=remaining_reqs)
                 else:
                     existing_limit = effective_limits.request_limit
                     merged_limit = (
-                        review_req_limit
+                        remaining_reqs
                         if existing_limit is None
-                        else min(existing_limit, review_req_limit)
+                        else min(existing_limit, remaining_reqs)
                     )
-                    effective_limits = UsageLimits(
-                        request_limit=merged_limit,
-                        tool_calls_limit=effective_limits.tool_calls_limit,
-                        input_tokens_limit=effective_limits.input_tokens_limit,
-                        output_tokens_limit=effective_limits.output_tokens_limit,
-                        total_tokens_limit=effective_limits.total_tokens_limit,
-                    )
+                    effective_limits = replace(effective_limits, request_limit=merged_limit)
 
-            before_requests = usage.requests if usage is not None else 0
-            before_in = usage.input_tokens if usage is not None else 0
-            before_out = usage.output_tokens if usage is not None else 0
+            stage_run_usage = RunUsage()
             try:
                 coro = reviewer.run(
                     prompt,
                     deps=deps,
-                    usage=usage,
+                    usage=stage_run_usage,
                     usage_limits=effective_limits,
                 )
                 if self.budget.max_wall_seconds is not None:
@@ -547,17 +553,9 @@ class CompartmentalizedReview(Methodology):
                 else:
                     result = await coro
                 stage_elapsed = time.monotonic() - stage_start
-                if usage is not None:
-                    stage_usage = UsageSummary(
-                        requests=max(0, usage.requests - before_requests),
-                        input_tokens=max(0, usage.input_tokens - before_in),
-                        output_tokens=max(0, usage.output_tokens - before_out),
-                        wall_seconds=stage_elapsed,
-                    )
-                else:
-                    stage_usage = UsageSummary.from_run_usage(
-                        result.usage, wall_seconds=stage_elapsed
-                    )
+                stage_usage = UsageSummary.from_run_usage(
+                    stage_run_usage, wall_seconds=stage_elapsed
+                )
                 accumulated_usage = accumulated_usage + stage_usage
                 total_elapsed = time.monotonic() - review_started
                 stage_phase = self.budget.phase(accumulated_usage, elapsed_seconds=total_elapsed)
@@ -585,6 +583,10 @@ class CompartmentalizedReview(Methodology):
                 )
             except Exception as exc:
                 stage_elapsed = time.monotonic() - stage_start
+                stage_usage = UsageSummary.from_run_usage(
+                    stage_run_usage, wall_seconds=stage_elapsed
+                )
+                accumulated_usage = accumulated_usage + stage_usage
                 total_elapsed = time.monotonic() - review_started
                 overall_phase = self.budget.phase(accumulated_usage, elapsed_seconds=total_elapsed)
                 stage_results.append(
@@ -596,6 +598,9 @@ class CompartmentalizedReview(Methodology):
                         reason=f"{type(exc).__name__}: {exc}",
                     )
                 )
+            finally:
+                if usage is not None:
+                    usage.incr(stage_run_usage)
 
         filtered, dedup_count, scope_excluded = post_filter_findings(
             raw_findings, scope_filter=self.scope_filter
