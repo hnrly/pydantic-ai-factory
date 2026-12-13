@@ -31,6 +31,30 @@ If the process dies mid-station, call `await runtime.recover(factory, run_id, st
 2. Settled agent turns persisted in `step_store` are restored via `continue_run()` before the interrupted agent call continues.
 3. If an interrupted tool call left an unresolved tool effect, recovery raises `UnresolvedToolEffectsError` unless you explicitly opt in with `allow_interrupted=True` (for idempotent tools).
 
+## `DBOSRuntime` (`[dbos]` extra)
+
+Install the `[dbos]` extra for durable execution backed by DBOS (Postgres or SQLite system database, zero separate broker) composing natively with Pydantic AI's `DBOSDurability`:
+
+```bash
+pip install "pydantic-ai-factory[dbos]"
+```
+
+```python test="skip"
+from dbos import DBOS, DBOSConfig
+from pydantic_ai_factory import SQLiteStore
+from pydantic_ai_factory.runtime import DBOSRuntime
+
+DBOS(config=DBOSConfig(name="my-factory", system_database_url="sqlite:///dbos.sqlite"))
+DBOS.launch()
+
+runtime = DBOSRuntime()
+run = await factory.run("Build feature X", store=SQLiteStore("factory.db"), runtime=runtime)
+```
+
+- Each factory run executes inside a DBOS workflow (`factory:<name>:<run_id>`).
+- Every `ctx.run_agent(...)` call automatically receives Pydantic AI's `DBOSDurability` unless the agent already carries a durability capability.
+- `await runtime.start_durable(...)` launches a workflow that suspends on `DBOS.recv_async()` when a station waits for a human and wakes immediately when `await runtime.resume(...)` delivers the `Answer` via `DBOS.send_async()`.
+
 ## Durable capability checks
 
 Durable runtimes call `check_durable_capabilities(factory)` before starting work so any agent capability declaring `durable_unsupported_reason` fails fast with `DurableCapabilityError` rather than mid-workflow.

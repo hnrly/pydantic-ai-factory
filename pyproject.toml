@@ -36,6 +36,8 @@ dependencies = [
 coder = ["pydantic-ai-harness[coder]>=0.68,<0.69"]
 # The board's web process: `board_app` in `pydantic_ai_factory.serve`.
 web = ["fastapi>=0.115,<1", "uvicorn>=0.32,<1"]
+# Durable execution on DBOS (Postgres or SQLite system DB, zero broker).
+dbos = ["pydantic-ai-slim[dbos]>=2.68,<3"]
 # Thin meta-extras so users can install companion packages in one command:
 # `pip install "pydantic-ai-factory[software]"` / `pip install "pydantic-ai-factory[evals]"`.
 software = ["pydantic-ai-factory-software==0.2.0"]
@@ -55,7 +57,7 @@ pydantic-ai-factory-evals = { workspace = true }
 
 [dependency-groups]
 dev = [
-  "pydantic-ai-factory[web]",
+  "pydantic-ai-factory[web,dbos]",
   "pydantic-ai-factory-software",
   "pydantic-ai-factory-evals",
   "anyio>=4,<5",
