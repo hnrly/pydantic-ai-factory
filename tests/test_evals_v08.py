@@ -319,3 +319,45 @@ def test_detect_trend_alerts_ignores_short_or_stable_series() -> None:
     stable = [ScoreRecord(scorer="s", run_id=f"r-{i}", factory="f", score=0.9) for i in range(6)]
     assert detect_trend_alerts(stable, drop_threshold=0.10, min_window=3) == ()
     assert detect_trend_alerts(stable[:4], drop_threshold=0.10, min_window=3) == ()
+
+
+@pytest.mark.anyio
+async def test_replay_matrix_records_failed_tasks_instead_of_dropping_them(
+    tmp_path: Path,
+) -> None:
+    repo_dir = tmp_path / "repo"
+    sha_v1, _ = _init_sample_repo(repo_dir)
+    ref = RepoRef(name="app", repo=str(repo_dir), commit_sha=sha_v1)
+
+    task_ok = ReplayTask(
+        name="ok-task",
+        prompt="Succeed.",
+        starting_repo_refs=(ref,),
+        verify=lambda _ws, _delivery: ReplayVerification(passed=True, score=1.0),
+    )
+    task_boom = ReplayTask(
+        name="boom-task",
+        prompt="Raise inside arm.",
+        starting_repo_refs=(ref,),
+        verify=lambda _ws, _delivery: ReplayVerification(passed=True, score=1.0),
+    )
+
+    def flaky_arm(task: ReplayTask, _ws: Path) -> ReplayArmOutput:
+        if task.name == "boom-task":
+            raise RuntimeError("arm crashed")
+        return ReplayArmOutput(delivery="ok", cost_usd=0.05)
+
+    report = await run_replay_matrix(
+        tasks=(task_ok, task_boom),
+        arms=(ReplayArm(name="flaky", model="test:flaky", run=flaky_arm),),
+    )
+    assert len(report.results) == 2
+    by_task = {r.task: r for r in report.results}
+    assert by_task["ok-task"].passed is True
+    assert by_task["boom-task"].passed is False
+    assert by_task["boom-task"].score == 0.0
+    assert "arm crashed" in by_task["boom-task"].reason
+    point = report.model_points()[0]
+    assert point.samples == 2
+    assert point.quality == pytest.approx(0.5)
+    assert point.pass_rate == pytest.approx(0.5)

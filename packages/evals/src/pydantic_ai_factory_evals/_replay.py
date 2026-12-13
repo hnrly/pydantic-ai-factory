@@ -397,6 +397,23 @@ async def run_replay_matrix(
                         metadata=outcome.metadata,
                     )
                 )
+            for failure in report.failures:
+                failed_task = failure.inputs
+                collected.append(
+                    ReplayRunResult(
+                        arm=arm.name,
+                        model=arm.model_label,
+                        methodology=arm.methodology,
+                        task=failed_task.name,
+                        passed=False,
+                        score=0.0,
+                        reason=f"task failed: {failure.error_message}",
+                        cost_usd=0.0,
+                        latency_seconds=0.0,
+                        starting_repo_refs=failed_task.starting_repo_refs,
+                        metadata={"error": failure.error_message},
+                    )
+                )
     finally:
         if temp_ctx is not None:
             temp_ctx.cleanup()
