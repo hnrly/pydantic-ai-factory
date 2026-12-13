@@ -239,3 +239,38 @@ async def test_adversarial_refinement_gate_rejects_output_mutated_after_trial() 
     assert run.outcome == "failed"
     assert run.steps[0].decision is not None
     assert any("does not match" in reason for reason in run.steps[0].decision.reasons)
+
+
+@pytest.mark.anyio
+async def test_adversarial_refinement_gate_accepts_unchanged_repr_false_dataclass() -> None:
+    from dataclasses import dataclass
+
+    @dataclass(repr=False)
+    class RuleDraft:
+        rule: str
+
+    def _check(cand: str, case: str) -> bool:
+        return "REQUIRE_CHECK" in cand and "BUG" in case
+
+    method = adversarial_refinement(
+        positive_cases=(AdversarialCase(name="target", content="BUG"),),
+        adversary=_check,
+        replays=2,
+        min_target_hits=2,
+    )
+    agent: Agent[None, RuleDraft] = Agent(
+        TestModel(custom_output_args={"rule": "REQUIRE_CHECK"}, call_tools=[]),
+        name="dataclass-rule-writer",
+        output_type=RuleDraft,
+        capabilities=[method],
+    )
+
+    @station
+    async def draft_rule(ctx: StationContext, prompt: str) -> RuleDraft:
+        result = await ctx.run_agent(agent, prompt)
+        return result.output
+
+    factory = Factory(name="adv-dataclass", stations=(draft_rule,))
+    run = await factory.run("write rule", store=MemoryStore())
+    assert run.outcome == "passed"
+

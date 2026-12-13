@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, ClassVar, Literal, cast
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter
 from pydantic_ai import Agent, DeferredToolRequests, ModelRetry, RunContext
 from pydantic_ai.capabilities import AbstractCapability, CombinedCapability
 from pydantic_ai.output import OutputContext
@@ -136,7 +136,10 @@ def _render_candidate(output: Any) -> str:
         return output
     if isinstance(output, BaseModel):
         return output.model_dump_json()
-    return str(output)
+    try:
+        return TypeAdapter(type(output)).dump_json(output).decode("utf-8")
+    except Exception:
+        return str(output)
 
 
 async def _invoke_blind_adversary(
