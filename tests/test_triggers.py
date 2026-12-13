@@ -345,6 +345,16 @@ def test_trigger_router_mounts_http_triggers_and_returns_expected_status_codes(
         # Unknown trigger -> 404
         assert client.post("/triggers/nope", content=b"{}").status_code == 404
 
+    # Oversized body -> 413 before signature verification
+    tiny_app = FastAPI()
+    tiny_app.include_router(
+        trigger_router([gh], factory=factory, store=store, dispatcher=dispatcher, max_body_bytes=16)
+    )
+    with TestClient(tiny_app) as tiny_client:
+        assert tiny_client.post("/triggers/gh", content=b"x" * 32).status_code == 413
+
+    with TestClient(app) as client:
+
         # Bad signature -> 401
         bad = client.post(
             "/triggers/gh",

@@ -29,12 +29,14 @@ def trigger_router(
     to_mission: EventToMission | None = None,
     start_run: bool = False,
     prefix: str = "/triggers",
+    max_body_bytes: int = 1_048_576,
 ) -> "APIRouter":
     """Build a FastAPI ``APIRouter`` exposing ``POST {prefix}/{trigger.name}`` for each trigger.
 
     Returns ``200`` with ``{"challenge": ...}`` for Slack ``url_verification`` handshakes,
-    ``202`` for accepted/declined/ignored events, ``401`` on signature failure, and ``400``
-    on malformed payloads. Requires the ``[web]`` extra.
+    ``202`` for accepted/declined/ignored events, ``401`` on signature failure, ``413``
+    when the request body exceeds ``max_body_bytes``, and ``400`` on malformed payloads.
+    Requires the ``[web]`` extra.
     """
     try:
         from fastapi import APIRouter, HTTPException, Request
@@ -61,7 +63,16 @@ def trigger_router(
         trigger = by_name.get(trigger_name)
         if trigger is None:
             raise HTTPException(404, f"Unknown trigger {trigger_name!r}.")
-        body = await request.body()
+        chunks: list[bytes] = []
+        total = 0
+        async for chunk in request.stream():
+            total += len(chunk)
+            if total > max_body_bytes:
+                raise HTTPException(
+                    413, f"Webhook body exceeds max_body_bytes ({max_body_bytes})."
+                )
+            chunks.append(chunk)
+        body = b"".join(chunks)
         headers = dict(request.headers)
         try:
             result = await trigger.handle(
