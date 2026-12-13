@@ -137,7 +137,8 @@ def _render_candidate(output: Any) -> str:
     if isinstance(output, BaseModel):
         return output.model_dump_json()
     try:
-        return TypeAdapter(type(output)).dump_json(output).decode("utf-8")
+        adapter: TypeAdapter[Any] = TypeAdapter(cast(Any, type(output)))
+        return adapter.dump_json(output).decode("utf-8")
     except Exception:
         return str(output)
 

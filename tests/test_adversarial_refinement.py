@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import pytest
 from pydantic_ai import Agent, ModelMessage, ModelResponse, TextPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
@@ -241,14 +243,13 @@ async def test_adversarial_refinement_gate_rejects_output_mutated_after_trial() 
     assert any("does not match" in reason for reason in run.steps[0].decision.reasons)
 
 
+@dataclass(repr=False)
+class _RuleDraft:
+    rule: str
+
+
 @pytest.mark.anyio
 async def test_adversarial_refinement_gate_accepts_unchanged_repr_false_dataclass() -> None:
-    from dataclasses import dataclass
-
-    @dataclass(repr=False)
-    class RuleDraft:
-        rule: str
-
     def _check(cand: str, case: str) -> bool:
         return "REQUIRE_CHECK" in cand and "BUG" in case
 
@@ -258,19 +259,18 @@ async def test_adversarial_refinement_gate_accepts_unchanged_repr_false_dataclas
         replays=2,
         min_target_hits=2,
     )
-    agent: Agent[None, RuleDraft] = Agent(
+    agent: Agent[None, _RuleDraft] = Agent(
         TestModel(custom_output_args={"rule": "REQUIRE_CHECK"}, call_tools=[]),
         name="dataclass-rule-writer",
-        output_type=RuleDraft,
+        output_type=_RuleDraft,
         capabilities=[method],
     )
 
     @station
-    async def draft_rule(ctx: StationContext, prompt: str) -> RuleDraft:
+    async def draft_rule(ctx: StationContext, prompt: str) -> _RuleDraft:
         result = await ctx.run_agent(agent, prompt)
         return result.output
 
     factory = Factory(name="adv-dataclass", stations=(draft_rule,))
     run = await factory.run("write rule", store=MemoryStore())
     assert run.outcome == "passed"
-

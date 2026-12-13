@@ -199,14 +199,15 @@ def extract_paper_cuts(run: PaperCutRun) -> tuple[PaperCutEvent, ...]:
         ):
             reasons = step.waiting.reasons or ("escalated to human",)
             for reason in reasons:
+                category = _classify_reason(reason, "escalation")
                 norm = _normalise_message(reason)
                 events.append(
                     PaperCutEvent(
                         run_id=run.run_id,
                         factory=run.factory,
                         station=step.station,
-                        category="escalation",
-                        fingerprint=_fingerprint(run.factory, "escalation", step.station, norm),
+                        category=category,
+                        fingerprint=_fingerprint(run.factory, category, step.station, norm),
                         message=reason,
                     )
                 )

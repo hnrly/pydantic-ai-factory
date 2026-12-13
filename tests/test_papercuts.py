@@ -131,3 +131,24 @@ async def test_paper_cut_collector_does_not_merge_same_station_across_different_
     assert {p.factory for p in patterns} == {"factory-a", "factory-b"}
     assert all(p.count == 3 for p in patterns)
     assert await collector.propose(runs) == ()
+
+
+@pytest.mark.anyio
+async def test_paper_cut_collector_classifies_budget_escalations_under_timeout_or_budget() -> None:
+    from pydantic_ai_factory import escalate
+
+    def _budget_escalate(_out: object, _ev: object) -> Verdict:
+        return escalate("budget exceeded: spending cap reached")
+
+    @station(gate=Gate(name="budget_esc", version="1", check=_budget_escalate))
+    async def work(ctx: StationContext, mission: str) -> str:
+        return mission
+
+    factory = Factory(name="budget-flow", stations=(work,))
+    store = MemoryStore()
+    waiting = await factory.run("job-1", store=store)
+    assert waiting.outcome == "waiting"
+    resumed = await factory.resume(waiting.approve(by="reviewer"), store=store)
+    events = extract_paper_cuts(resumed)
+    assert len(events) == 1
+    assert events[0].category == "timeout_or_budget"
