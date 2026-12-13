@@ -320,6 +320,14 @@ async def test_object_artifact_store_applies_artifact_upcaster(tmp_path: Path) -
     assert loaded.payload == _Note(title="RFC", body="Stored in S3")
     loaded.verify()
 
+    # Newly written v2 artifacts stamp schema_version=2 and bypass the v1->v2 upcaster.
+    modern = Artifact.create(_Note(title="RFC2", body="Already v2"), schema_version=2)
+    await store.put(modern)
+    loaded_modern = await store.get(modern.ref, _Note)
+    assert loaded_modern.payload == _Note(title="RFC2", body="Already v2")
+    assert loaded_modern.schema_version == 2
+    loaded_modern.verify()
+
 
 @pytest.mark.anyio
 async def test_local_store_upcasts_legacy_v0_run(tmp_path: Path) -> None:

@@ -107,6 +107,7 @@ class Artifact(Record, Generic[PayloadT]):
         mission_id: str | None = None,
         methodologies: Sequence[MethodologyRef] = (),
         created_at: datetime | None = None,
+        schema_version: int = SCHEMA_VERSION,
     ) -> Artifact[NewPayloadT]:
         """Record ``payload`` as an artifact and compute its digest.
 
@@ -129,6 +130,7 @@ class Artifact(Record, Generic[PayloadT]):
                         "type": payload.__class__.__name__ if type is None else type,
                         "digest": _PLACEHOLDER,
                     },
+                    "schema_version": schema_version,
                     "payload": copy,
                     "produced_by": produced_by,
                     "inputs": tuple(inputs),
