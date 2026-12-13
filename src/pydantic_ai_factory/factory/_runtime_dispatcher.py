@@ -56,6 +56,7 @@ class RuntimeDispatcher:
         self._jobs: dict[str, Job] = {}
         self._restarts: dict[str, str] = {}
         self._tasks: set[asyncio.Task[None]] = set()
+        self._active_jobs: set[str] = set()
 
     @property
     def runtime(self) -> FactoryRuntime:
@@ -133,12 +134,19 @@ class RuntimeDispatcher:
         await self._run_answer(job_id, answer)
         return self._jobs[job_id]
 
+    def _fresh(self, item: Job) -> Job:
+        if item.state == "claimed" and item.job_id in self._active_jobs:
+            return item.model_copy(
+                update={"claimed_until": _utc_now() + timedelta(seconds=self._claim_seconds)}
+            )
+        return item
+
     async def job(self, job_id: str) -> Job:
         """Return the :class:`Job` with ``job_id``, or raise :class:`JobNotFound`."""
         found = self._jobs.get(job_id)
         if found is None:
             raise JobNotFound(f"no job with id {job_id!r}")
-        return found
+        return self._fresh(found)
 
     async def list_jobs(
         self,
@@ -153,7 +161,7 @@ class RuntimeDispatcher:
         limit: int = 100,
     ) -> list[Job]:
         """List jobs newest change first, matching the :class:`Dispatcher` contract."""
-        items = list(self._jobs.values())
+        items = [self._fresh(item) for item in self._jobs.values()]
         if latest_per_run:
             by_run: dict[str, Job] = {}
             for candidate in items:
@@ -210,6 +218,7 @@ class RuntimeDispatcher:
 
     def _mark_claimed(self, job_id: str) -> None:
         now = _utc_now()
+        self._active_jobs.add(job_id)
         self._jobs[job_id] = self._jobs[job_id].model_copy(
             update={
                 "state": "claimed",
@@ -219,12 +228,14 @@ class RuntimeDispatcher:
         )
 
     def _mark_done(self, job_id: str) -> None:
+        self._active_jobs.discard(job_id)
         now = _utc_now()
         self._jobs[job_id] = self._jobs[job_id].model_copy(
             update={"state": "done", "updated_at": now, "claimed_until": None}
         )
 
     def _mark_failed(self, job_id: str, error: Exception, *, refused: bool = False) -> None:
+        self._active_jobs.discard(job_id)
         now = _utc_now()
         self._jobs[job_id] = self._jobs[job_id].model_copy(
             update={
