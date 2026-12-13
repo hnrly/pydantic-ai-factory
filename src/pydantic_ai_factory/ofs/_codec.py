@@ -322,7 +322,14 @@ def _agent_instructions(agent: AbstractAgent[Any, Any]) -> str | None:
     if isinstance(raw, str):
         return raw
     if isinstance(raw, Sequence):
-        parts: list[str] = [item for item in cast(Sequence[Any], raw) if isinstance(item, str)]
+        parts: list[str] = []
+        for item in cast(Sequence[Any], raw):
+            if isinstance(item, str):
+                parts.append(item)
+            else:
+                text = getattr(item, "instruction", None)
+                if isinstance(text, str):
+                    parts.append(text)
         if parts:
             return "\n\n".join(parts)
     return None
