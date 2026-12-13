@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -71,8 +72,62 @@ class TestDrivenReport(Record):
     )
 
 
+_SHELL_SPLIT_RE = re.compile(r"\s*(?:&&|\|\||[;|\n])\s*")
+_ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=.*$")
+
+
+def _command_invocation(segment: str) -> str:
+    """Return the invoked runner prefix of a single shell command segment."""
+    try:
+        tokens = shlex.split(segment)
+    except ValueError:
+        tokens = segment.split()
+    index = 0
+    while index < len(tokens) and _ENV_ASSIGN_RE.match(tokens[index]):
+        index += 1
+    while index < len(tokens):
+        head = Path(tokens[index]).name
+        if head == "env":
+            index += 1
+            while index < len(tokens) and _ENV_ASSIGN_RE.match(tokens[index]):
+                index += 1
+            continue
+        if (
+            head in {"uv", "poetry", "pdm", "hatch", "pipenv"}
+            and index + 1 < len(tokens)
+            and tokens[index + 1] == "run"
+        ):
+            index += 2
+            continue
+        if head in {"npx", "bunx"}:
+            index += 1
+            continue
+        if head.startswith("python"):
+            # Look for `-m <module>` after optional flags like `-B`, `-u`.
+            cursor = index + 1
+            while (
+                cursor < len(tokens) and tokens[cursor].startswith("-") and tokens[cursor] != "-m"
+            ):
+                cursor += 1
+            if cursor + 1 < len(tokens) and tokens[cursor] == "-m":
+                index = cursor + 1
+                continue
+        break
+    remaining = tokens[index:]
+    if not remaining:
+        return ""
+    executable = Path(remaining[0]).name
+    if len(remaining) >= 2:
+        return f"{executable} {remaining[1]}"
+    return executable
+
+
 def _is_test_command(command: str, patterns: Sequence[str]) -> bool:
-    return any(re.search(pattern, command) for pattern in patterns)
+    for segment in _SHELL_SPLIT_RE.split(command):
+        invocation = _command_invocation(segment)
+        if invocation and any(re.search(pattern, invocation) for pattern in patterns):
+            return True
+    return False
 
 
 def _extract_exit_code(result: Any) -> int | None:
