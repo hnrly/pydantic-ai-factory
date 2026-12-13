@@ -277,7 +277,11 @@ class InProcessRuntime:
         budget: Budget | None = None,
     ) -> Run:
         """Resume a waiting run in the current process."""
-        cap_hook = step_persistence_hook(self.step_store) if self.step_store is not None else None
+        cap_hook = (
+            step_persistence_hook(self.step_store, recovery=True)
+            if self.step_store is not None
+            else None
+        )
         return await resume_factory(
             factory,
             answer,
