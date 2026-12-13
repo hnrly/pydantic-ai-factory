@@ -382,7 +382,15 @@ def _run_clean_room_sync(
                         os.killpg(proc.pid, signal.SIGKILL)
                 else:
                     proc.kill()
-                proc.communicate()
+                try:
+                    proc.communicate(timeout=5.0)
+                except subprocess.TimeoutExpired:
+                    if proc.stdout is not None:
+                        proc.stdout.close()
+                    if proc.stderr is not None:
+                        proc.stderr.close()
+                    with contextlib.suppress(subprocess.TimeoutExpired):
+                        proc.wait(timeout=5.0)
                 elapsed_ms = max(0, int((time.monotonic() - started) * 1000))
                 check_results.append(
                     CheckResult(
