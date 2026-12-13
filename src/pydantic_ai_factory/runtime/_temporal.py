@@ -21,10 +21,11 @@ from ..factory._runner import (
     OnStep,
     Run,
     abandon_run,
+    recover_factory,
     resume_factory,
     run_factory,
 )
-from ..factory._store import RunConflict, Store
+from ..factory._store import RunConflict, RunNotFound, Store
 from ..stations import AgentCallContext, AgentCapabilityHook, Budget
 from ._capabilities import check_durable_capabilities, has_durability_capability
 
@@ -38,6 +39,8 @@ try:
     )
     from temporalio import activity, workflow
     from temporalio.client import Client, WorkflowHandle
+    from temporalio.common import RetryPolicy
+    from temporalio.exceptions import ApplicationError
     from temporalio.worker import UnsandboxedWorkflowRunner, Worker
 except ImportError as error:  # pragma: no cover - covered when [temporal] is absent
     raise ImportError(
@@ -65,16 +68,36 @@ _BINDINGS: dict[str, _TemporalBinding] = {}
 @activity.defn(name="pydantic_ai_factory.temporal.run_start")
 async def _run_start_activity(binding_id: str, run_id: str) -> dict[str, str | None]:
     binding = _BINDINGS[binding_id]
-    run = await run_factory(
-        binding.factory,
-        binding.input_value,
-        store=binding.store,
-        deps=binding.deps,
-        run_id=run_id,
-        on_step=binding.on_step,
-        budget=binding.budget,
-        capability_hook=binding.capability_hook,
-    )
+    existing: Run | None = None
+    with contextlib.suppress(RunNotFound):
+        existing = await binding.store.get_run(run_id)
+    if existing is not None:
+        if existing.outcome != "running":
+            return {
+                "run_id": existing.run_id,
+                "outcome": existing.outcome,
+                "station": existing.station,
+            }
+        run = await recover_factory(
+            binding.factory,
+            run_id,
+            store=binding.store,
+            deps=binding.deps,
+            on_step=binding.on_step,
+            budget=binding.budget,
+            capability_hook=binding.capability_hook,
+        )
+    else:
+        run = await run_factory(
+            binding.factory,
+            binding.input_value,
+            store=binding.store,
+            deps=binding.deps,
+            run_id=run_id,
+            on_step=binding.on_step,
+            budget=binding.budget,
+            capability_hook=binding.capability_hook,
+        )
     return {
         "run_id": run.run_id,
         "outcome": run.outcome,
@@ -86,15 +109,42 @@ async def _run_start_activity(binding_id: str, run_id: str) -> dict[str, str | N
 async def _run_resume_activity(binding_id: str, answer_json: str) -> dict[str, str | None]:
     binding = _BINDINGS[binding_id]
     answer = _ANSWER_ADAPTER.validate_json(answer_json)
-    run = await resume_factory(
-        binding.factory,
-        answer,
-        store=binding.store,
-        deps=binding.deps,
-        on_step=binding.on_step,
-        budget=binding.budget,
-        capability_hook=binding.capability_hook,
-    )
+    existing: Run | None = None
+    with contextlib.suppress(RunNotFound):
+        existing = await binding.store.get_run(answer.run_id)
+    if existing is not None and answer in existing.answers:
+        if existing.outcome != "running":
+            return {
+                "run_id": existing.run_id,
+                "outcome": existing.outcome,
+                "station": existing.station,
+            }
+        run = await recover_factory(
+            binding.factory,
+            answer.run_id,
+            store=binding.store,
+            deps=binding.deps,
+            on_step=binding.on_step,
+            budget=binding.budget,
+            capability_hook=binding.capability_hook,
+        )
+        return {
+            "run_id": run.run_id,
+            "outcome": run.outcome,
+            "station": run.station,
+        }
+    try:
+        run = await resume_factory(
+            binding.factory,
+            answer,
+            store=binding.store,
+            deps=binding.deps,
+            on_step=binding.on_step,
+            budget=binding.budget,
+            capability_hook=binding.capability_hook,
+        )
+    except (ApprovalRefused, RunConflict) as error:
+        raise ApplicationError(str(error), type=type(error).__name__, non_retryable=True) from error
     return {
         "run_id": run.run_id,
         "outcome": run.outcome,
@@ -158,11 +208,13 @@ class FactoryWorkflow:
     ) -> dict[str, str | None]:
         self._run_id = run_id
         act_timeout = timedelta(seconds=activity_timeout_seconds)
+        resume_retry = RetryPolicy(non_retryable_error_types=["ApprovalRefused", "RunConflict"])
         if initial_answer_json is not None:
             summary: dict[str, str | None] = await workflow.execute_activity(
                 _run_resume_activity,
                 args=[binding_id, initial_answer_json],
                 start_to_close_timeout=act_timeout,
+                retry_policy=resume_retry,
             )
         else:
             summary = await workflow.execute_activity(
@@ -187,6 +239,7 @@ class FactoryWorkflow:
                     _run_resume_activity,
                     args=[binding_id, answer_json],
                     start_to_close_timeout=act_timeout,
+                    retry_policy=resume_retry,
                 )
             except Exception as error:
                 self._completed_errors[seq] = str(error)
