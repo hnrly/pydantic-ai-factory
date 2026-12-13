@@ -147,6 +147,18 @@ The words used below each have a page under Concepts, starting with [factories](
 
 **Why.** It is what Python developers will type and search for, and code and prose should match.
 
+## Workspace isolation uses git worktrees locally and harness sandboxes in CI
+
+**Decided.** `pydantic-ai-factory-software` ships three workspace isolation tiers in `pydantic_ai_factory_software.workspaces`, all composing with Pydantic AI's `Workspace` and Pydantic AI Harness's `Permissions` and `DockerSandbox`:
+
+- `GitWorktreeWorkspace` + `worktree_permissions()` (`Permissions('auto')`) is the local default: it creates an ephemeral `git worktree` served via `LocalWorkspaceBackend` so builds never mutate a developer's active checkout, while `Permissions` holds destructive or network commands for human approval.
+- `DockerWorkspace` wraps `pydantic_ai_harness.docker_sandbox.DockerSandbox` with hermetic CI defaults (`allow_internet_access=False`, typed `memory`/`cpus`/`user`/`network`/`repo_path` options) without reimplementing Docker CLI execution.
+- `CloudSandboxWorkspace` is a structural protocol (`get_workspace` + `destroy`) satisfied directly by Pydantic AI Harness cloud sandbox capabilities (`ModalSandbox`, `E2BSandbox`, `DaytonaSandbox`, `RenderSandbox`, `SpritesSandbox`, `BoxdSandbox`, `OpenSandbox`).
+
+**Why.** `LocalWorkspace` runs directly in the developer's checkout with unconfined shell access, whereas requiring Docker for every local run adds friction. Git worktrees isolate local edits with zero container overhead, and delegating container/cloud execution to Pydantic AI Harness avoids maintaining a second sandbox layer.
+
+**Rejected.** Running builds directly in `LocalWorkspace` on the active checkout, or writing a custom Docker subprocess wrapper instead of composing with `DockerSandbox`.
+
 ## A store lists its runs, and the queue belongs to the deployment
 
 **Decided.** Every store must list its runs. `list_runs` is part of the `RunStore` protocol, filtered by outcome or factory and sorted by when each run last changed. A queue of work, and the worker that takes from it, belong to the deployment, not the library.
