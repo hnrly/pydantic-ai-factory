@@ -309,8 +309,14 @@ def _git_bytes(cwd: Path, *args: str) -> bytes:
     return proc.stdout
 
 
-def _capture_local_git_snapshot(root_dir: Path) -> WorkspaceSnapshot:
-    base_sha = _git_bytes(root_dir, "rev-parse", "HEAD").decode("utf-8", errors="replace").strip()
+def _capture_local_git_snapshot(
+    root_dir: Path, *, base_sha: str | None = None
+) -> WorkspaceSnapshot:
+    resolved_base = (
+        base_sha
+        if base_sha
+        else _git_bytes(root_dir, "rev-parse", "HEAD").decode("utf-8", errors="replace").strip()
+    )
     raw_untracked = _git_bytes(
         root_dir,
         "-c",
@@ -327,7 +333,7 @@ def _capture_local_git_snapshot(root_dir: Path) -> WorkspaceSnapshot:
     ]
     if untracked:
         _git_bytes(root_dir, "add", "-N", "--", *untracked)
-    patch = _git_bytes(root_dir, "diff", "--no-color", "--binary", "HEAD").decode(
+    patch = _git_bytes(root_dir, "diff", "--no-color", "--binary", resolved_base).decode(
         "utf-8", errors="replace"
     )
     raw_tracked = _git_bytes(
@@ -338,7 +344,7 @@ def _capture_local_git_snapshot(root_dir: Path) -> WorkspaceSnapshot:
         "-z",
         "--no-renames",
         "--name-only",
-        "HEAD",
+        resolved_base,
     )
     tracked = [
         entry.decode("utf-8", errors="surrogateescape")
@@ -347,7 +353,7 @@ def _capture_local_git_snapshot(root_dir: Path) -> WorkspaceSnapshot:
     ]
     changed = tuple(sorted(set(tracked) | set(untracked)))
     return WorkspaceSnapshot(
-        base_sha=base_sha,
+        base_sha=resolved_base,
         git_patch=patch,
         changed_files=changed,
         workspace_snapshot_ref=str(root_dir),
@@ -355,7 +361,10 @@ def _capture_local_git_snapshot(root_dir: Path) -> WorkspaceSnapshot:
 
 
 def _capture_default_snapshot(
-    workspace: AbstractCapability[Any], *, active_path: Path | None = None
+    workspace: AbstractCapability[Any],
+    *,
+    active_path: Path | None = None,
+    base_sha: str | None = None,
 ) -> WorkspaceSnapshot:
     if isinstance(workspace, GitWorktreeWorkspace):
         worktree_path = workspace.worktree_path
@@ -367,7 +376,7 @@ def _capture_default_snapshot(
                 workspace_snapshot_ref=str(worktree_path),
             )
         if active_path is not None:
-            return _capture_local_git_snapshot(active_path)
+            return _capture_local_git_snapshot(active_path, base_sha=base_sha)
         raise WorkspaceIsolationError(
             "GitWorktreeWorkspace has no active worktree to capture a BuildBundle from"
         )
@@ -486,6 +495,21 @@ def build_station(
 
     @station(name=name, version="1", gate=build_gate, approval=approval, agents=[builder])
     async def _build(ctx: StationContext[Any], work: Design) -> BuildBundle:
+        ephemeral_base_sha: str | None = None
+        if (
+            isinstance(validated_workspace, GitWorktreeWorkspace)
+            and validated_workspace.worktree_path is None
+        ):
+            ephemeral_base_sha = (
+                _git_bytes(
+                    Path(validated_workspace.repo_path),
+                    "rev-parse",
+                    validated_workspace.base_ref,
+                )
+                .decode("utf-8", errors="replace")
+                .strip()
+            )
+
         prompt = _format_build_prompt(work)
         result = await ctx.run_agent(builder, prompt)
         summary = result.output
@@ -503,7 +527,9 @@ def build_station(
                 snapshot = await raw if isinstance(raw, Awaitable) else raw
             else:
                 snapshot = _capture_default_snapshot(
-                    validated_workspace, active_path=ephemeral_path
+                    validated_workspace,
+                    active_path=ephemeral_path,
+                    base_sha=ephemeral_base_sha,
                 )
         finally:
             if (
