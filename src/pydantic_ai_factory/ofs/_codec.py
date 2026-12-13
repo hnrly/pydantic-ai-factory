@@ -338,11 +338,24 @@ def _agent_instructions(agent: AbstractAgent[Any, Any]) -> str | None:
 def _export_gate_ref(gate: Gate[Any] | None) -> str | None:
     if gate is None:
         return None
+    if gate.requires:
+        return gate.name
     fn = gate.check
     mod = getattr(fn, "__module__", None)
     qual = getattr(fn, "__qualname__", None)
-    if isinstance(mod, str) and isinstance(qual, str) and "<locals>" not in qual:
-        return f"{mod}:{qual}"
+    if (
+        isinstance(mod, str)
+        and isinstance(qual, str)
+        and mod not in ("", "__main__", "builtins")
+        and "<locals>" not in qual
+        and "<lambda>" not in qual
+    ):
+        try:
+            resolved = _resolve_dotted(f"{mod}:{qual}", kind="gate")
+        except OFSResolutionError:
+            resolved = None
+        if resolved is fn or resolved is gate:
+            return f"{mod}:{qual}"
     return gate.name
 
 

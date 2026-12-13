@@ -221,6 +221,40 @@ def test_export_and_round_trip_factory_via_factory_yaml(tmp_path: Path) -> None:
     assert reloaded.budget is not None and reloaded.budget.max_cost_usd == pytest.approx(1.25)
 
 
+def test_export_ofs_preserves_instructions_provider_and_gate_identity() -> None:
+    class _FakeProviderModel:
+        model_id = "anthropic:claude-opus-5-5"
+        model_name = "claude-opus-5-5"
+
+    class _FakeEvidence:
+        pass
+
+    inline_gate: Gate[Any] = Gate(
+        "non_empty",
+        "1.0",
+        lambda _a, _e: Verdict(judgement="passed", reasons=()),
+    )
+    evidence_gate: Gate[Any] = Gate(
+        "needs_evidence",
+        "1.0",
+        sample_non_empty_gate,
+        requires=(_FakeEvidence,),
+    )
+    agent: Any = Agent("test", name="writer", instructions="Write concisely.")
+    agent._model = _FakeProviderModel()
+    draft_st = station(agent, name="draft", gate=inline_gate)
+    review_st = station(Agent("test", name="rev"), name="review", gate=evidence_gate)
+    factory = Factory("export-check", [draft_st, review_st])
+
+    spec = export_ofs(factory)
+    assert spec.stations[0].worker.model == "anthropic:claude-opus-5-5"
+    assert spec.stations[0].worker.instructions == "Write concisely."
+    assert spec.stations[0].x_pydantic_factory is not None
+    assert spec.stations[0].x_pydantic_factory.gate == "non_empty"
+    assert spec.stations[1].x_pydantic_factory is not None
+    assert spec.stations[1].x_pydantic_factory.gate == "needs_evidence"
+
+
 def test_parse_ofs_rejects_invalid_version_or_missing_stations() -> None:
     with pytest.raises(OFSValidationError):
         parse_ofs_yaml("ofs_version: '9.9'\nname: bad\nstations: []\n")
