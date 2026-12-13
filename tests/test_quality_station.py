@@ -72,6 +72,11 @@ def _init_git_repo(repo: Path) -> str:
         check=True,
         capture_output=True,
     )
+    subprocess.run(
+        ["git", "-C", str(repo), "config", "core.autocrlf", "false"],
+        check=True,
+        capture_output=True,
+    )
     (repo / "app.py").write_text("VALUE = 1\n", encoding="utf-8")
     subprocess.run(["git", "-C", str(repo), "add", "app.py"], check=True, capture_output=True)
     subprocess.run(
@@ -187,7 +192,7 @@ def test_quality_station_applies_patch_in_clean_room_git_worktree(tmp_path: Path
     )
     store = MemoryStore()
     result = quality.run_sync(bundle, store=store)
-    assert result.outcome == "passed"
+    assert result.outcome == "passed", repr(result)
     assert result.output_ref is not None
     report = store.get_sync(result.output_ref, QualityReport).payload
     assert report.clean_room.all_passed

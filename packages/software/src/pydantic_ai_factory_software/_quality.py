@@ -329,14 +329,14 @@ def _run_clean_room_sync(
         if bundle.git_patch.strip():
             apply_proc = subprocess.run(
                 ["git", "-C", str(worktree_dir), "apply", "--index", "--whitespace=nowarn", "-"],
-                input=bundle.git_patch,
+                input=bundle.git_patch.encode("utf-8"),
                 capture_output=True,
-                text=True,
                 timeout=timeout_seconds,
                 check=False,
             )
             if apply_proc.returncode != 0:
-                err = (apply_proc.stderr or apply_proc.stdout).strip()[:_MAX_CHECK_OUTPUT_CHARS]
+                err_bytes = apply_proc.stderr or apply_proc.stdout
+                err = err_bytes.decode("utf-8", errors="replace").strip()[:_MAX_CHECK_OUTPUT_CHARS]
                 return ValidationReport(
                     checks=(
                         CheckResult(
