@@ -286,11 +286,15 @@ class HoldoutVerification(Methodology):
 
         reasons: list[str] = []
         if latest.failed_scenarios:
-            names = ", ".join(item.name for item in latest.failed_scenarios)
-            reasons.append(f"holdout scenario(s) failed: {names}")
+            reasons.append(
+                f"{len(latest.failed_scenarios)} of {len(latest.results)} "
+                f"hidden holdout scenario(s) failed"
+            )
         if self.fail_on_flaky and latest.flaky_scenarios:
-            names = ", ".join(item.name for item in latest.flaky_scenarios)
-            reasons.append(f"flaky holdout scenario(s) passed only on retry: {names}")
+            reasons.append(
+                f"{len(latest.flaky_scenarios)} hidden holdout scenario(s) "
+                f"passed only on retry (flaky)"
+            )
 
         if reasons:
             return failed("; ".join(reasons))
