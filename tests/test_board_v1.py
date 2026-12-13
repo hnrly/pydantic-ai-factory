@@ -171,6 +171,37 @@ async def test_board_app_enforces_checkpoint_approvers_with_http_403() -> None:
 
 
 @pytest.mark.anyio
+async def test_board_app_who_ignores_unverified_roles_header() -> None:
+    factory = _build_approval_factory(approvers=("security",))
+    store = MemoryStore()
+    dispatcher = InProcessRuntime().as_dispatcher(factory, store=store, background=False)
+    app = board_app(
+        lambda m: _build_approval_factory(m, approvers=("security",)),
+        store,
+        dispatcher,
+        who=lambda req: req.headers.get("X-Forwarded-User"),
+    )
+
+    with TestClient(app) as client:
+        started = client.post(
+            "/api/runs",
+            json={"mission": "Authenticated mission"},
+            headers={"X-Forwarded-User": "bob"},
+        )
+        assert started.status_code == 202
+        run_id = started.json()["run_id"]
+        rev = client.get(f"/api/runs/{run_id}").json()["revision"]
+
+        # Caller spoofs X-Factory-Roles: security, but `who=` must ignore it -> 403
+        spoofed = client.post(
+            f"/api/runs/{run_id}/answer",
+            json={"kind": "approve", "revision": rev},
+            headers={"X-Forwarded-User": "bob", "X-Factory-Roles": "security"},
+        )
+        assert spoofed.status_code == 403
+
+
+@pytest.mark.anyio
 async def test_board_app_custom_authorizer_blocks_start_with_http_403() -> None:
     factory = _build_approval_factory(approvers=())
     store = MemoryStore()

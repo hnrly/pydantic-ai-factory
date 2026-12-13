@@ -173,7 +173,7 @@ def board_app(
             name = who(request)
             if name is None or not name.strip():
                 return None
-            return Actor(id=name.strip(), roles=_typed_roles(request))
+            return Actor(id=name.strip(), roles=())
 
         resolve_actor = _from_who
     else:
