@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import datetime
 from typing import Any, Literal, Protocol, TypeVar, runtime_checkable
 
@@ -98,6 +98,25 @@ def _decode_row_data(raw: Any) -> bytes:
     if isinstance(raw, str):
         return raw.encode("utf-8")
     return json.dumps(raw).encode("utf-8")
+
+
+async def _expand_postgres_digests(conn: Any, seeds: Iterable[str]) -> set[str]:
+    visited: set[str] = set()
+    queue = list(seeds)
+    while queue:
+        digest = queue.pop()
+        if digest in visited:
+            continue
+        visited.add(digest)
+        row = await conn.fetchrow("SELECT data FROM factory_artifacts WHERE digest = $1", digest)
+        if row is None:
+            continue
+        raw = _decode_row_data(row["data"])
+        nested = expand_referenced_digests((digest,), lambda _d, b=raw: b)
+        for child in nested:
+            if child not in visited:
+                queue.append(child)
+    return visited
 
 
 class PostgresStore(SyncReads):
@@ -340,19 +359,23 @@ class PostgresStore(SyncReads):
                 else:
                     remaining.append(run)
 
+            if not to_delete:
+                return PruneResult(runs_deleted=0, artifacts_deleted=0, dry_run=dry_run)
+
             artifacts_deleted = 0
             if self._artifacts is None:
-                art_rows = await conn.fetch("SELECT digest, data FROM factory_artifacts")
-                art_map = {str(r["digest"]): _decode_row_data(r["data"]) for r in art_rows}
-                pruned_digests = expand_referenced_digests(
-                    referenced_digests(pruned_runs), art_map.get
+                pruned_digests = await _expand_postgres_digests(
+                    conn, referenced_digests(pruned_runs)
                 )
-                keep_digests = expand_referenced_digests(referenced_digests(remaining), art_map.get)
-                stale_digests = [
-                    digest
-                    for digest in art_map
-                    if digest in pruned_digests and digest not in keep_digests
-                ]
+                keep_digests = await _expand_postgres_digests(conn, referenced_digests(remaining))
+                candidates = pruned_digests - keep_digests
+                stale_digests: list[str] = []
+                for digest in candidates:
+                    row = await conn.fetchrow(
+                        "SELECT 1 FROM factory_artifacts WHERE digest = $1", digest
+                    )
+                    if row is not None:
+                        stale_digests.append(digest)
                 artifacts_deleted = len(stale_digests)
                 if not dry_run and stale_digests:
                     await conn.execute(

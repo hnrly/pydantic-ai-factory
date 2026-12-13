@@ -735,16 +735,29 @@ class SQLiteStore(SyncReads):
                         pruned_runs.append(run)
                     else:
                         remaining.append(run)
-                art_rows = connection.execute("SELECT digest, data FROM artifacts").fetchall()
-                art_map = {str(row[0]): bytes(row[1]) for row in art_rows}
+                if not to_delete:
+                    connection.execute("COMMIT")
+                    return PruneResult(runs_deleted=0, artifacts_deleted=0, dry_run=dry_run)
+
+                def _load_sqlite(digest: str) -> bytes | None:
+                    row = connection.execute(
+                        "SELECT data FROM artifacts WHERE digest = ?", (digest,)
+                    ).fetchone()
+                    return None if row is None else bytes(row[0])
+
                 pruned_digests = expand_referenced_digests(
-                    referenced_digests(pruned_runs), art_map.get
+                    referenced_digests(pruned_runs), _load_sqlite
                 )
-                keep_digests = expand_referenced_digests(referenced_digests(remaining), art_map.get)
+                keep_digests = expand_referenced_digests(
+                    referenced_digests(remaining), _load_sqlite
+                )
                 stale_digests = [
                     digest
-                    for digest in art_map
-                    if digest in pruned_digests and digest not in keep_digests
+                    for digest in pruned_digests - keep_digests
+                    if connection.execute(
+                        "SELECT 1 FROM artifacts WHERE digest = ?", (digest,)
+                    ).fetchone()
+                    is not None
                 ]
                 if not dry_run:
                     for run_id in to_delete:

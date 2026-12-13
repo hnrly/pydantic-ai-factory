@@ -87,7 +87,8 @@ class ObjectArtifactStore:
     async def put(self, artifact: Artifact[Any]) -> ArtifactRef:
         data = encode_artifact(artifact)
         uri = await self._media.put(data, context=_ref_context(artifact.ref))
-        self._uris[artifact.ref.digest] = uri
+        if uri != _ref_uri(artifact.ref):
+            self._uris[artifact.ref.digest] = uri
         return artifact.ref
 
     async def get(self, ref: ArtifactRef, payload_type: type[PayloadT]) -> Artifact[PayloadT]:
