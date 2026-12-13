@@ -568,8 +568,6 @@ class StationContext(Generic[DepsT]):
             kwargs["output_type"] = output_type
         recorded_events: list[Any] = []
         extra_capabilities: list[Any] = list(kwargs.get("capabilities") or ())
-        usage_capture = _UsageCapture()
-        extra_capabilities.append(usage_capture)
         if methodologies:
             collector = EvidenceCollector(_sink=recorded_events.append)
             extra_capabilities.append(collector)
@@ -581,6 +579,10 @@ class StationContext(Generic[DepsT]):
         active_budgets = session.budgets or (
             ((session.budget, session.prior_usage),) if session.budget is not None else ()
         )
+        usage_capture: _UsageCapture | None = None
+        if active_budgets:
+            usage_capture = _UsageCapture()
+            extra_capabilities.append(usage_capture)
         for idx, (active_budget, active_prior) in enumerate(active_budgets):
             spent = active_prior + session.usage
             guard_id = BUDGET_GUARD_ID if idx == 0 else f"{BUDGET_GUARD_ID}_{idx}"
@@ -600,10 +602,12 @@ class StationContext(Generic[DepsT]):
             )
             if limits is not None:
                 kwargs["usage_limits"] = limits
-        kwargs["capabilities"] = extra_capabilities
+        if extra_capabilities:
+            kwargs["capabilities"] = extra_capabilities
         extra = sum(methodology.output_retries for methodology in methodologies)
         if extra:
             kwargs["retries"] = _widen_output_retries(agent, kwargs.get("retries"), extra)
+        completed_result: AgentRunResult[Any] | None = None
         try:
             result: AgentRunResult[Any] = await agent.run(
                 prompt,
@@ -611,9 +615,13 @@ class StationContext(Generic[DepsT]):
                 deferred_tool_results=deferred_results,
                 **kwargs,
             )
+            completed_result = result
         finally:
-            if usage_capture.captured:
+            if usage_capture is not None and usage_capture.captured:
                 call_delta = UsageSummary.from_run_usage(usage_capture.captured[-1]) - conv_baseline
+                session.usage = session.usage + call_delta
+            elif completed_result is not None:
+                call_delta = UsageSummary.from_run_usage(completed_result.usage) - conv_baseline
                 session.usage = session.usage + call_delta
         evidence: list[ArtifactRef] = []
         for event in recorded_events:
