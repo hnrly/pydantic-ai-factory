@@ -186,7 +186,10 @@ class CronSchedule:
                 target = datetime(next_year, next_month, 1, 0, 0, tzinfo=tz).astimezone(UTC)
                 # Back off 2 hours to avoid overshooting a DST transition at month start.
                 candidate = target - timedelta(hours=2)
-                cursor = candidate if candidate > cursor else cursor + timedelta(hours=1)
+                if candidate > cursor:
+                    cursor = candidate
+                else:
+                    cursor += timedelta(minutes=60 - local.minute)
                 continue
             if not self._day_matches(local):
                 step_hours = 22 - local.hour if local.hour < 22 else 1

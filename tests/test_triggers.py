@@ -421,3 +421,10 @@ def test_cron_schedule_stepped_wildcard_uses_and_semantics_with_weekday() -> Non
     assert not sched.matches(datetime(2026, 6, 3, 9, 0, tzinfo=UTC))
     # 2026-06-08 is Monday (day 8, even) -> does NOT match
     assert not sched.matches(datetime(2026, 6, 8, 9, 0, tzinfo=UTC))
+
+
+def test_cron_schedule_next_run_does_not_skip_midnight_at_month_boundary() -> None:
+    sched = CronSchedule.parse("0 0 1 1 *")
+    dec31 = datetime(2026, 12, 31, 23, 30, tzinfo=UTC)
+    nxt = sched.next_run(dec31)
+    assert nxt == datetime(2027, 1, 1, 0, 0, tzinfo=UTC)
