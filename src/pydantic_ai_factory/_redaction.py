@@ -64,7 +64,7 @@ DEFAULT_SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 _SCHEME_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-")
 
 
-_AUTHORITY_STOPS = frozenset("/?#,;\"'()[]{}<>")
+_AUTHORITY_STOPS = frozenset("/?#")
 
 
 def _redact_url_credentials(text: str, replacement: str) -> str:
@@ -87,9 +87,14 @@ def _redact_url_credentials(text: str, replacement: str) -> str:
             scheme_start += 1
         valid_scheme = scheme_start < sep
         authority_start = sep + 3
-        # Scan authority up to any whitespace, URL/list delimiter, or a subsequent "://".
+        # Scan authority up to whitespace, RFC 3986 terminators (/?#), or the next URL's scheme.
         next_sep = text.find("://", authority_start)
-        limit = next_sep if next_sep != -1 else length
+        if next_sep != -1:
+            limit = next_sep
+            while limit > authority_start and text[limit - 1] in _SCHEME_CHARS:
+                limit -= 1
+        else:
+            limit = length
         authority_end = authority_start
         while (
             authority_end < limit
