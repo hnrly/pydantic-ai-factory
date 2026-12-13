@@ -1202,6 +1202,9 @@ dbos = [
 evals = [
     { name = "pydantic-ai-factory-evals" },
 ]
+ofs = [
+    { name = "pyyaml" },
+]
 postgres = [
     { name = "asyncpg" },
 ]
@@ -1225,7 +1228,7 @@ dev = [
     { name = "httpx" },
     { name = "import-linter" },
     { name = "opentelemetry-sdk" },
-    { name = "pydantic-ai-factory", extra = ["dbos", "postgres", "s3", "temporal", "web"] },
+    { name = "pydantic-ai-factory", extra = ["dbos", "ofs", "postgres", "s3", "temporal", "web"] },
     { name = "pydantic-ai-factory-evals" },
     { name = "pydantic-ai-factory-software" },
     { name = "pydantic-ai-harness", extra = ["anthropic", "coder"] },
@@ -1249,10 +1252,11 @@ requires-dist = [
     { name = "pydantic-ai-slim", specifier = ">=2.68,<3" },
     { name = "pydantic-ai-slim", extras = ["dbos"], marker = "extra == 'dbos'", specifier = ">=2.68,<3" },
     { name = "pydantic-ai-slim", extras = ["temporal"], marker = "extra == 'temporal'", specifier = ">=2.68,<3" },
+    { name = "pyyaml", marker = "extra == 'ofs'", specifier = ">=6.0,<7" },
     { name = "typing-extensions", specifier = ">=4.12" },
     { name = "uvicorn", marker = "extra == 'web'", specifier = ">=0.32,<1" },
 ]
-provides-extras = ["coder", "web", "dbos", "temporal", "postgres", "s3", "software", "evals"]
+provides-extras = ["coder", "web", "dbos", "temporal", "postgres", "s3", "ofs", "software", "evals"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1260,7 +1264,7 @@ dev = [
     { name = "httpx", specifier = ">=0.28,<1" },
     { name = "import-linter", specifier = ">=2.16,<3" },
     { name = "opentelemetry-sdk", specifier = ">=1.30,<2" },
-    { name = "pydantic-ai-factory", extras = ["web", "dbos", "temporal", "postgres", "s3"] },
+    { name = "pydantic-ai-factory", extras = ["web", "dbos", "temporal", "postgres", "s3", "ofs"] },
     { name = "pydantic-ai-factory-evals", editable = "packages/evals" },
     { name = "pydantic-ai-factory-software", editable = "packages/software" },
     { name = "pydantic-ai-harness", extras = ["coder", "anthropic"], specifier = ">=0.68,<0.69" },
