@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from pydantic_ai_factory.evals import FactSheet, canary_in, load_fact_sheet, values_in
+from pydantic_ai_factory_evals import FactSheet, canary_in, load_fact_sheet, values_in
 
 CHECKLIST = [
     {"id": "holds", "item": "Reuses the existing holds table."},

@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from pydantic_ai_factory.evals import (
+from pydantic_ai_factory_evals import (
     Delivery,
     Event,
     EventKind,

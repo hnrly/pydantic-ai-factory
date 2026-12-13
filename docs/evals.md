@@ -5,12 +5,12 @@ description: An evaluation framework on Pydantic Evals that runs any factory, an
 
 # Measuring factories and stations
 
-A factory, a station or a methodology inside one is a claim: work done this way comes out better. `pydantic_ai_factory.evals` tests such a claim. It runs systems on cases whose requests leave facts out on purpose, lets each question a simulated stakeholder who holds those facts, and grades what each delivers with plain code. It knows nothing about what is delivered: a design, a plan or a build. A suite says that.
+A factory, a station or a methodology inside one is a claim: work done this way comes out better. `pydantic_ai_factory_evals` tests such a claim. It runs systems on cases whose requests leave facts out on purpose, lets each question a simulated stakeholder who holds those facts, and grades what each delivers with plain code. It knows nothing about what is delivered: a design, a plan or a build. A suite says that.
 
 It is built on `pydantic-evals`, the evaluation library that comes with [Pydantic AI](https://pydantic.dev/docs/ai/). Install it with the `evals` extra:
 
 ```bash
-pip install "pydantic-ai-factory[evals]"
+pip install "pydantic-ai-factory-evals"
 ```
 
 [Software Factory Evals](measuring.md) is the first suite. It measures the software factory's Design station against Claude Code.
@@ -42,7 +42,7 @@ from pathlib import Path
 
 import anyio
 
-from pydantic_ai_factory.evals import (
+from pydantic_ai_factory_evals import (
     Case,
     FactSheet,
     grade,
@@ -118,7 +118,7 @@ Each case belongs to a class: `critical-ambiguity`, where the system must ask; `
 
 **The checklist.** Stating every critical fact decides the outcome; it does not say whether the work took the right direction. A scored case's checklist holds three to six items. Pydantic Evals' own judge reads one item and the delivered text in each call, with the suite's instructions, and passes or fails it. Its reason must quote the passage that shows the item, and plain code keeps a pass only when that quote is an exact run of the text. Each verdict is stored beside the run with the hash of the text it read, so grading a run again calls no judge. Coverage sits beside the outcome and never changes it.
 
-**The report.** Each arm's runs are one Pydantic Evals `Dataset`, graded by the `Graded` evaluator. Its report evaluators give the success rate across cases, `SuccessRate`, and reliability, `PassK`. The case is the unit of analysis, because repeats of one case are not independent: a rate is each case's own rate, averaged across cases, with a 95 per cent interval from the spread between cases. `pydantic_ai_factory.evals.stats` holds the statistics, with no statistics library.
+**The report.** Each arm's runs are one Pydantic Evals `Dataset`, graded by the `Graded` evaluator. Its report evaluators give the success rate across cases, `SuccessRate`, and reliability, `PassK`. The case is the unit of analysis, because repeats of one case are not independent: a rate is each case's own rate, averaged across cases, with a 95 per cent interval from the spread between cases. `pydantic_ai_factory_evals.stats` holds the statistics, with no statistics library.
 
 ## Factories, stations and Claude Code
 
@@ -138,7 +138,7 @@ A `Suite` says what an experiment measures: its splits and cases, how to load a 
 import json
 from pathlib import Path
 
-from pydantic_ai_factory.evals import (
+from pydantic_ai_factory_evals import (
     Arm,
     Case,
     ChecklistJudge,

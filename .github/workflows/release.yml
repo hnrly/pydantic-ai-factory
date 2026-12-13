@@ -57,11 +57,12 @@ jobs:
           uv venv "$RUNNER_TEMP/wheels" --python 3.13
           uv pip install --python "$RUNNER_TEMP/wheels/bin/python" dist/*.whl
           "$RUNNER_TEMP/wheels/bin/python" -I -c \
-            "import pydantic_ai_factory, pydantic_ai_factory_software; print(pydantic_ai_factory.__version__)"
-      - name: Keep the core and the software package apart, so the core is published first
+            "import pydantic_ai_factory, pydantic_ai_factory_software, pydantic_ai_factory_evals; print(pydantic_ai_factory.__version__)"
+      - name: Keep the core, software and evals packages apart, so the core is published first
         run: |
-          mkdir -p out/core out/software
+          mkdir -p out/core out/software out/evals
           mv dist/pydantic_ai_factory_software-* out/software/
+          mv dist/pydantic_ai_factory_evals-* out/evals/
           mv dist/pydantic_ai_factory-* out/core/
           cp notes.md out/
           ls -R out

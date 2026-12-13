@@ -10,7 +10,7 @@ An arm can be a whole factory, one station, or a program run outside this proces
 framework knows nothing of what is delivered: a suite says that, with its cases, its fact
 sheets and its words.
 
-Install it with ``pip install "pydantic-ai-factory[evals]"``.
+Install it with ``pip install pydantic-ai-factory-evals``.
 """
 
 from ._checklist import ChecklistJudge, Coverage, ItemVerdict, coverage, scripted_judge

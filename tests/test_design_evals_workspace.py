@@ -18,7 +18,7 @@ from evals.design.__main__ import main
 from evals.design.cases import CASES, PublicCase, all_sheets, load_sheet
 from evals.design.version import SANDBOX_IMAGE
 from evals.design.workspace import RungBaseMissing, snapshot_for, workspace_builder
-from pydantic_ai_factory.evals import (
+from pydantic_ai_factory_evals import (
     Brief,
     FactSheet,
     Ports,
@@ -30,7 +30,7 @@ from pydantic_ai_factory.evals import (
     scan,
     scripted_picker,
 )
-from pydantic_ai_factory.evals._sandbox import CANARY, Leak
+from pydantic_ai_factory_evals._sandbox import CANARY, Leak
 
 
 def allowed_for(case: PublicCase, sheet: FactSheet, *, root: Path = CASES) -> Any:
@@ -346,7 +346,7 @@ def test_build_image_without_docker_prints_that_docker_is_needed_and_returns_2(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(
-        "pydantic_ai_factory.evals._sandbox.docker_available", lambda executable="docker": False
+        "pydantic_ai_factory_evals._sandbox.docker_available", lambda executable="docker": False
     )
 
     assert main(["--build-image"]) == 2

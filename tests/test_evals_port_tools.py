@@ -13,8 +13,8 @@ from typing import Any
 import pytest
 from mcp import Client
 
-from pydantic_ai_factory.evals import EventLog, FactSheet, RunPorts, Stakeholder, scripted_picker
-from pydantic_ai_factory.evals._port_tools import (
+from pydantic_ai_factory_evals import EventLog, FactSheet, RunPorts, Stakeholder, scripted_picker
+from pydantic_ai_factory_evals._port_tools import (
     ASK_DESCRIPTION,
     DELIVER_DESCRIPTION,
     DELIVERED,

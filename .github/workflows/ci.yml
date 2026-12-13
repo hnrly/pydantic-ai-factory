@@ -184,4 +184,4 @@ jobs:
           uv venv "$RUNNER_TEMP/wheels" --python 3.13
           uv pip install --python "$RUNNER_TEMP/wheels/bin/python" dist/*.whl
           "$RUNNER_TEMP/wheels/bin/python" -I -c \
-            "import pydantic_ai_factory, pydantic_ai_factory_software; print(pydantic_ai_factory.__version__)"
+            "import pydantic_ai_factory, pydantic_ai_factory_software, pydantic_ai_factory_evals; print(pydantic_ai_factory.__version__)"

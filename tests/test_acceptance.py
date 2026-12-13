@@ -452,7 +452,7 @@ def test_you_can_score_a_methodology_against_doing_without_it(
     # The factory arms run each case in a Docker container. This test proves the command,
     # not the container, so it runs them over a local, read-only workspace instead;
     # tests/test_design_evals_arms.py runs them in a container when Docker is here.
-    monkeypatch.setattr("pydantic_ai_factory.evals._experiment.docker_available", lambda: True)
+    monkeypatch.setattr("pydantic_ai_factory_evals._experiment.docker_available", lambda: True)
 
     def sandbox(image: str) -> Any:
         return _local_workspace

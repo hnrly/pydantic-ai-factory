@@ -20,7 +20,7 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
-from pydantic_ai_factory.evals import (
+from pydantic_ai_factory_evals import (
     PICKER_PROMPT,
     Event,
     EventLog,
@@ -30,7 +30,7 @@ from pydantic_ai_factory.evals import (
     picker_agent,
     scripted_picker,
 )
-from pydantic_ai_factory.evals._simulator import PICKER_NAME, picker_input
+from pydantic_ai_factory_evals._simulator import PICKER_NAME, picker_input
 
 PICKER_MODEL = "anthropic:claude-haiku-5-5"
 

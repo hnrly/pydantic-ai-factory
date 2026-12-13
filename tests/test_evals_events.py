@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from pydantic_ai_factory.evals import EventLog
+from pydantic_ai_factory_evals import EventLog
 
 
 def log(tmp_path: Path) -> EventLog:

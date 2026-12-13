@@ -19,7 +19,7 @@ import re
 from pathlib import Path
 from typing import Literal
 
-from pydantic_ai_factory.evals import Case, FactSheet, load_fact_sheet
+from pydantic_ai_factory_evals import Case, FactSheet, load_fact_sheet
 
 CASES = Path(__file__).parent
 """The folder that holds one folder for each split."""

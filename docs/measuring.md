@@ -237,10 +237,10 @@ Below the tables come the paired difference in verified design rate between `fac
 
 A metric is left as `-` when no case gives it a denominator, such as the repository measure on a split with no in-the-environment case. Reliability needs three repeats, and cost per verified design needs every run's cost.
 
-**The statistics.** The case is the unit of analysis, because repeats of one case are not independent. A rate is each case's own rate, averaged across cases, with a 95 per cent interval of the mean plus and minus t times the standard error between cases. A comparison is the difference case by case, with an interval from the spread of those differences. A rate with an interval prints as its mean and then its bounds in brackets, such as `0.50 [0.09, 0.91]`. With one repeat, or one case, there is no interval and the scorecard says so. The t values for 1 to 30 degrees of freedom are kept in a small table in `pydantic_ai_factory.evals.stats`, with no statistics library; it also holds a Wilson interval, for a plain count of independent runs only, and `pass_k`, for reliability.
+**The statistics.** The case is the unit of analysis, because repeats of one case are not independent. A rate is each case's own rate, averaged across cases, with a 95 per cent interval of the mean plus and minus t times the standard error between cases. A comparison is the difference case by case, with an interval from the spread of those differences. A rate with an interval prints as its mean and then its bounds in brackets, such as `0.50 [0.09, 0.91]`. With one repeat, or one case, there is no interval and the scorecard says so. The t values for 1 to 30 degrees of freedom are kept in a small table in `pydantic_ai_factory_evals.stats`, with no statistics library; it also holds a Wilson interval, for a plain count of independent runs only, and `pass_k`, for reliability.
 
 ```python
-from pydantic_ai_factory.evals.stats import clustered_rate, pass_k, wilson
+from pydantic_ai_factory_evals.stats import clustered_rate, pass_k, wilson
 
 low, high = wilson(18, 30)
 print(round(low, 2), round(high, 2))

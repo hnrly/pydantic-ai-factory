@@ -18,7 +18,7 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
-from pydantic_ai_factory.evals import (
+from pydantic_ai_factory_evals import (
     ChecklistItem,
     ChecklistJudge,
     Delivery,
@@ -26,7 +26,7 @@ from pydantic_ai_factory.evals import (
     coverage,
     scripted_judge,
 )
-from pydantic_ai_factory.evals._checklist import QUOTE_RULE, quote_in
+from pydantic_ai_factory_evals._checklist import QUOTE_RULE, quote_in
 
 pytestmark = pytest.mark.anyio
 

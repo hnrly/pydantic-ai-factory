@@ -1,7 +1,7 @@
 """The arms of Software Factory Evals: the systems it compares on each case.
 
 * ``factory``: the shipped ``SoftwareFactory``, whose Design station is reviewed by
-  Elephant Goldfish, as a :class:`~pydantic_ai_factory.evals.FactorySystem`.
+  Elephant Goldfish, as a :class:`~pydantic_ai_factory_evals.FactorySystem`.
 * ``factory-simple``: the same factory, whose Design station's method is Elephant Goldfish
   with no goldfish: the same designer, offered the same skills, with no review. Against
   ``factory`` it is the ablation.
@@ -24,7 +24,8 @@ from pydantic_ai.models import Model
 from pydantic_ai_harness.ask_user import MAX_QUESTIONS
 
 from pydantic_ai_factory import AskPerson
-from pydantic_ai_factory.evals import (
+from pydantic_ai_factory.methodologies import ElephantGoldfish
+from pydantic_ai_factory_evals import (
     SCRIPTED_KINDS,
     Arm,
     ArmContext,
@@ -37,7 +38,6 @@ from pydantic_ai_factory.evals import (
     docker_sandbox,
     scripted_system,
 )
-from pydantic_ai_factory.methodologies import ElephantGoldfish
 from pydantic_ai_factory_software import Design, SoftwareFactory, design_station, render_markdown
 
 from .scripted import scripted_designer

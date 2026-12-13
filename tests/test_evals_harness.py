@@ -13,7 +13,7 @@ from typing import Any
 import anyio
 import pytest
 
-from pydantic_ai_factory.evals import (
+from pydantic_ai_factory_evals import (
     Brief,
     Case,
     ChecklistJudge,
@@ -30,7 +30,7 @@ from pydantic_ai_factory.evals import (
     scripted_picker,
     scripted_system,
 )
-from pydantic_ai_factory.evals._harness import RERUN_FOLDER
+from pydantic_ai_factory_evals._harness import RERUN_FOLDER
 
 pytestmark = pytest.mark.anyio
 
@@ -306,7 +306,7 @@ async def test_a_regrade_reuses_stored_checklist_verdicts_and_refuses_without_th
     def refuse(*args: object, **kwargs: object) -> None:
         raise AssertionError("the judge was called")
 
-    monkeypatch.setattr("pydantic_ai_factory.evals._checklist.ChecklistJudge.judge", refuse)
+    monkeypatch.setattr("pydantic_ai_factory_evals._checklist.ChecklistJudge.judge", refuse)
     regraded = await grade_run(record, folder, None, sheet_for=sheets(sheet))
     assert regraded.coverage == 1.0
 
@@ -318,7 +318,7 @@ async def test_a_stakeholder_that_cannot_answer_makes_the_run_an_infrastructure_
     from pydantic_ai.messages import ModelMessage
     from pydantic_ai.models.function import AgentInfo, FunctionModel
 
-    from pydantic_ai_factory.evals import Pick
+    from pydantic_ai_factory_evals import Pick
 
     def unreachable(messages: list[ModelMessage], info: AgentInfo) -> Any:
         raise RuntimeError("the picking model's provider is unreachable")

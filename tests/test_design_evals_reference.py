@@ -6,10 +6,10 @@ every snapshot on that rung. Their Node checks (``npm ci``, the type check, ``np
 start that answers on its port) run in CI, in the ``reference-apps`` job. The tests here
 need no Node.
 
-The hidden-value scan is the framework's own: :func:`pydantic_ai_factory.evals.scan`
+The hidden-value scan is the framework's own: :func:`pydantic_ai_factory_evals.scan`
 over the same files a snapshot copies, against every fact sheet the suite loads, matched
-by :func:`~pydantic_ai_factory.evals.values_in` and
-:func:`~pydantic_ai_factory.evals.canary_in`. So there is one matching rule. The suite
+by :func:`~pydantic_ai_factory_evals.values_in` and
+:func:`~pydantic_ai_factory_evals.canary_in`. So there is one matching rule. The suite
 refuses a snapshot that holds any of those values, so a reference app holding one, even
 the smoke case's, would break every run on its rung. The test that plants a value proves
 the scan can fail either way.
@@ -24,8 +24,8 @@ import pytest
 
 from evals.design import workspace
 from evals.design.cases import all_sheets
-from pydantic_ai_factory.evals import FactSheet, appears, scan
-from pydantic_ai_factory.evals._sandbox import CANARY, Leak
+from pydantic_ai_factory_evals import FactSheet, appears, scan
+from pydantic_ai_factory_evals._sandbox import CANARY, Leak
 
 ROOT = Path(__file__).resolve().parents[1]
 REFERENCE = ROOT / "evals" / "design" / "reference"

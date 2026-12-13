@@ -36,9 +36,6 @@ dependencies = [
 coder = ["pydantic-ai-harness[coder]>=0.68,<0.69"]
 # The board's web process: `board_app` in `pydantic_ai_factory.serve`.
 web = ["fastapi>=0.115,<1", "uvicorn>=0.32,<1"]
-# Measuring factories and stations: `pydantic_ai_factory.evals`, built on Pydantic Evals.
-# `mcp` and `uvicorn` serve the port tools to a system that runs as its own program.
-evals = ["pydantic-evals>=2.68,<3", "mcp>=2.3,<3", "uvicorn>=0.54,<1"]
 
 [project.urls]
 Homepage = "https://github.com/hnrly/pydantic-ai-factory"
@@ -46,15 +43,17 @@ Repository = "https://github.com/hnrly/pydantic-ai-factory"
 Changelog = "https://github.com/hnrly/pydantic-ai-factory/blob/main/CHANGELOG.md"
 
 [tool.uv.workspace]
-members = ["packages/software"]
+members = ["packages/software", "packages/evals"]
 
 [tool.uv.sources]
 pydantic-ai-factory-software = { workspace = true }
+pydantic-ai-factory-evals = { workspace = true }
 
 [dependency-groups]
 dev = [
-  "pydantic-ai-factory[web,evals]",
+  "pydantic-ai-factory[web]",
   "pydantic-ai-factory-software",
+  "pydantic-ai-factory-evals",
   "anyio>=4,<5",
   # FastAPI's TestClient, for the board's tests.
   "httpx>=0.28,<1",
@@ -90,14 +89,18 @@ extend-exclude = ["*.md", "*.mdx"]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "S101"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["pydantic_ai_factory", "pydantic_ai_factory_software"]
+known-first-party = [
+  "pydantic_ai_factory",
+  "pydantic_ai_factory_software",
+  "pydantic_ai_factory_evals",
+]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]
 "packages/*/tests/**" = ["S101"]
 
 [tool.pyright]
-include = ["src", "packages/software/src", "tests", "scripts", "evals"]
+include = ["src", "packages/software/src", "packages/evals/src", "tests", "scripts", "evals"]
 pythonVersion = "3.11"
 typeCheckingMode = "strict"
 venvPath = "."
@@ -116,13 +119,17 @@ filterwarnings = ["error"]
 
 # The package boundaries are part of the design, so they are checked on every change.
 [tool.importlinter]
-root_packages = ["pydantic_ai_factory", "pydantic_ai_factory_software"]
+root_packages = [
+  "pydantic_ai_factory",
+  "pydantic_ai_factory_software",
+  "pydantic_ai_factory_evals",
+]
 
 [[tool.importlinter.contracts]]
-name = "The generic core never imports a domain package"
+name = "The generic core never imports a domain or sibling package"
 type = "forbidden"
 source_modules = ["pydantic_ai_factory"]
-forbidden_modules = ["pydantic_ai_factory_software"]
+forbidden_modules = ["pydantic_ai_factory_software", "pydantic_ai_factory_evals"]
 
 [[tool.importlinter.contracts]]
 name = "Core layers import downwards only"
@@ -130,7 +137,6 @@ type = "layers"
 containers = ["pydantic_ai_factory"]
 # Highest layer first. A layer in brackets may not exist yet; it is added by a later change.
 layers = [
-  "(evals)",
   "(serve)",
   "(cli)",
   "(methodologies)",

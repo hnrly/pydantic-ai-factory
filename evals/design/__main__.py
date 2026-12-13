@@ -14,7 +14,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from pydantic_ai_factory.evals import SandboxError
+from pydantic_ai_factory_evals import SandboxError
 
 from .suite import regrade, run_experiment
 from .version import PINNED_MODEL, SANDBOX_IMAGE

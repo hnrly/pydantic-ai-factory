@@ -7,8 +7,8 @@ so a reader can tell which rules a published result was measured under.
 from __future__ import annotations
 
 # The framework's own values, quoted on the run card beside the suite's.
-from pydantic_ai_factory.evals import MAX_QUESTIONS_PER_CALL as MAX_QUESTIONS_PER_CALL
-from pydantic_ai_factory.evals import PICKER_PROMPT as PICKER_PROMPT
+from pydantic_ai_factory_evals import MAX_QUESTIONS_PER_CALL as MAX_QUESTIONS_PER_CALL
+from pydantic_ai_factory_evals import PICKER_PROMPT as PICKER_PROMPT
 
 BENCHMARK_NAME = "Software Factory Evals"
 """The benchmark's name, as the scorecard prints it."""

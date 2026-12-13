@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pydantic_ai_factory.evals import (
+from pydantic_ai_factory_evals import (
     Allowed,
     Case,
     FactSheet,

@@ -43,7 +43,7 @@ import pytest
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
-from pydantic_ai_factory.evals import (
+from pydantic_ai_factory_evals import (
     WORKSPACE,
     Brief,
     Case,
@@ -59,7 +59,7 @@ from pydantic_ai_factory.evals import (
     run_case,
     scripted_picker,
 )
-from pydantic_ai_factory.evals._claude_code import (
+from pydantic_ai_factory_evals._claude_code import (
     CLAUDE_CODE_ARM,
     CONFIG_FOLDER,
     PORT_TOOLS,
@@ -67,7 +67,7 @@ from pydantic_ai_factory.evals._claude_code import (
     claude_options,
     program_environment,
 )
-from pydantic_ai_factory.evals._port_tools import (
+from pydantic_ai_factory_evals._port_tools import (
     DELIVERED,
     Address,
     back_to,

@@ -6,7 +6,7 @@ import math
 
 import pytest
 
-from pydantic_ai_factory.evals.stats import (
+from pydantic_ai_factory_evals.stats import (
     T_VALUES,
     NoData,
     clustered_rate,

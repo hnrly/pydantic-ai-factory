@@ -27,8 +27,8 @@ from evals.design.version import (
     TIME_LIMIT_SECONDS,
 )
 from evals.design.workspace import workspace_for
-from pydantic_ai_factory.evals import docker_available, grade, picker_agent, run_case
-from pydantic_ai_factory.evals._claude_code import claude_options
+from pydantic_ai_factory_evals import docker_available, grade, picker_agent, run_case
+from pydantic_ai_factory_evals._claude_code import claude_options
 
 pytestmark = pytest.mark.anyio
 
@@ -69,7 +69,7 @@ def test_the_claude_code_arm_reads_files_and_is_refused_offline(
 def test_naming_the_claude_code_arm_without_docker_returns_2(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr("pydantic_ai_factory.evals._experiment.docker_available", lambda: False)
+    monkeypatch.setattr("pydantic_ai_factory_evals._experiment.docker_available", lambda: False)
 
     code = main(["--arm", "claude-code", "--out", str(tmp_path)])
 

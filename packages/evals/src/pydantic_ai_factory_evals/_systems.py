@@ -40,9 +40,10 @@ from pydantic_ai_harness.ask_user import TOOL_NAME as ASK_TOOL
 from pydantic_ai_harness.docker_sandbox import DockerSandbox, DockerSandboxBackend
 from pydantic_core import to_jsonable_python
 
-from ..factory import Factory, Reply, Rework, Run
-from ..stations import Question, Station
-from ..stores import MemoryStore
+from pydantic_ai_factory.factory import Factory, Reply, Rework, Run
+from pydantic_ai_factory.stations import Question, Station
+from pydantic_ai_factory.stores import MemoryStore
+
 from ._contract import (
     MAX_QUESTIONS_PER_CALL,
     ApprovalLog,

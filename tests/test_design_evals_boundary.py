@@ -27,7 +27,7 @@ def factory_imports(source: str) -> list[str]:
         name
         for name in found
         if name.split(".")[0] in {"pydantic_ai_factory", "pydantic_ai_factory_software"}
-        and not name.startswith("pydantic_ai_factory.evals")
+        and not name.startswith("pydantic_ai_factory_evals")
     ]
 
 
@@ -53,7 +53,7 @@ def test_no_module_of_the_suite_but_its_arms_imports_the_factory() -> None:
 def test_the_boundary_check_finds_an_import_of_the_factory_but_not_of_the_framework() -> None:
     source = (
         "import pydantic_ai_factory\nfrom pydantic_ai_factory_software import Design\n"
-        "from pydantic_ai_factory.evals import Suite\n"
+        "from pydantic_ai_factory_evals import Suite\n"
     )
 
     assert factory_imports(source) == ["pydantic_ai_factory", "pydantic_ai_factory_software"]

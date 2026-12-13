@@ -27,15 +27,15 @@ import pytest
 
 from evals.design import cases, workspace
 from evals.design.cases import SPLITS, PublicCase, load_sheet
-from pydantic_ai_factory.evals import (
+from pydantic_ai_factory_evals import (
     ChallengeClass,
     FactSheet,
     canary_in,
     scan,
     values_in,
 )
-from pydantic_ai_factory.evals._facts import MAX_CHECKLIST_ITEMS, MIN_CHECKLIST_ITEMS
-from pydantic_ai_factory.evals._sandbox import CANARY
+from pydantic_ai_factory_evals._facts import MAX_CHECKLIST_ITEMS, MIN_CHECKLIST_ITEMS
+from pydantic_ai_factory_evals._sandbox import CANARY
 
 ALL_CASES: list[tuple[str, PublicCase]] = [
     (split, case) for split in SPLITS for case in cases.cases(split)
