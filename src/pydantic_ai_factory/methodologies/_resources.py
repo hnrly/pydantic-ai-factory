@@ -87,6 +87,8 @@ class PackageResources:
         entries: list[FileEntry] = []
         for child in sorted(node.iterdir(), key=lambda c: c.name):
             is_dir = child.is_dir()
+            if not is_dir and not child.is_file():
+                continue
             size = None if is_dir else len(child.read_bytes())
             entries.append(
                 FileEntry(
@@ -152,7 +154,7 @@ def load_directory_skills(
 
     Works on both POSIX and Windows and returns ``None`` when ``directory`` does not exist.
     """
-    root = Path(directory)
+    root = Path(directory).expanduser()
     if not root.is_dir():
         return None
     workspace = ReadOnlyWorkspace(Workspace(PackageResources.from_path(root)))
