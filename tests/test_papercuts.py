@@ -152,3 +152,17 @@ async def test_paper_cut_collector_classifies_budget_escalations_under_timeout_o
     events = extract_paper_cuts(resumed)
     assert len(events) == 1
     assert events[0].category == "timeout_or_budget"
+
+    def _design_escalate(_out: object, _ev: object) -> Verdict:
+        return escalate("design is missing an HTTP timeout policy")
+
+    @station(gate=Gate(name="design_esc", version="1", check=_design_escalate))
+    async def design(ctx: StationContext, mission: str) -> str:
+        return mission
+
+    design_factory = Factory(name="design-flow", stations=(design,))
+    waiting_design = await design_factory.run("spec-1", store=store)
+    resumed_design = await design_factory.resume(waiting_design.approve(by="reviewer"), store=store)
+    design_events = extract_paper_cuts(resumed_design)
+    assert len(design_events) == 1
+    assert design_events[0].category == "escalation"

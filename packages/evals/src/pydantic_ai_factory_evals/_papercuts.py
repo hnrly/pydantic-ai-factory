@@ -199,7 +199,12 @@ def extract_paper_cuts(run: PaperCutRun) -> tuple[PaperCutEvent, ...]:
         ):
             reasons = step.waiting.reasons or ("escalated to human",)
             for reason in reasons:
-                category = _classify_reason(reason, "escalation")
+                lowered = reason.lower()
+                category: PaperCutCategory = (
+                    "timeout_or_budget"
+                    if ("budget exceeded" in lowered or "spending cap" in lowered)
+                    else "escalation"
+                )
                 norm = _normalise_message(reason)
                 events.append(
                     PaperCutEvent(
