@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from pydantic import BaseModel
 
 from ..factory._goal import Declined, Signal
+from ..factory._runner import recover_factory
 from ..factory._signal_sink import SignalReceipt
 from ..factory._store import RunNotFound, Store
 from ..stations import Budget
@@ -123,8 +124,8 @@ def _deterministic_intake_run_id() -> str | None:
         info = activity.info()
     except RuntimeError:
         return None
-    digest = hashlib.sha256(f"{info.workflow_id}:{info.activity_id}".encode()).hexdigest()
-    return digest[:32]
+    key = f"{info.workflow_id}:{info.workflow_run_id}:{info.activity_id}"
+    return hashlib.sha256(key.encode()).hexdigest()[:32]
 
 
 @activity.defn(name="pydantic_ai_factory.temporal.intake")
@@ -166,8 +167,19 @@ async def _intake_activity(
                 with contextlib.suppress(RunNotFound):
                     existing = await reg.store.get_run(run_id)
             if existing is not None:
-                run_id = existing.run_id
-                outcome = existing.outcome
+                if existing.outcome == "running":
+                    recovered = await recover_factory(
+                        reg.factory,
+                        existing.run_id,
+                        store=reg.store,
+                        deps=reg.deps,
+                        budget=reg.budget,
+                    )
+                    run_id = recovered.run_id
+                    outcome = recovered.outcome
+                else:
+                    run_id = existing.run_id
+                    outcome = existing.outcome
             else:
                 run = await reg.factory.run(
                     decision,
