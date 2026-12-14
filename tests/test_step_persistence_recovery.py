@@ -42,7 +42,9 @@ class _NonDurableCapability(AbstractCapability[Any]):
     """Synthetic capability declaring itself incompatible with durable replay."""
 
     id: str | None = field(default="non_durable_test", kw_only=True)
-    durable_unsupported_reason: str = "holds an unserialisable local file handle"
+
+    def durable_unsupported_reason(self, spec: Any) -> str | None:
+        return "holds an unserialisable local file handle"
 
 
 @pytest.mark.anyio

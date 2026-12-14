@@ -32,7 +32,8 @@ from pydantic_ai_factory.runtime import TemporalRuntime
 
 @dataclass
 class _UnsupportedCap(AbstractCapability[Any]):
-    durable_unsupported_reason: str = "uses live local handle"
+    def durable_unsupported_reason(self, spec: Any) -> str | None:
+        return "uses live local handle"
 
 
 @pytest.mark.anyio

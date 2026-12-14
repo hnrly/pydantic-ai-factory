@@ -21,7 +21,7 @@ pydantic-ai-factory-software = { path = "../../packages/software", editable = tr
 [tool.uv]
 package = false
 # Keep Pydantic AI at the version the library is tested with.
-constraint-dependencies = ["pydantic-ai-slim==2.68.0"]
+constraint-dependencies = ["pydantic-ai-slim==2.81.0"]
 
 [tool.ruff]
 target-version = "py311"

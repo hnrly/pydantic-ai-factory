@@ -6,11 +6,18 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic_ai.agent import AbstractAgent
 from pydantic_ai.capabilities import AbstractCapability, CombinedCapability
+from pydantic_ai.durable_exec import DurabilityEngineSpec
 
 from ..contracts import FactoryError
 
 if TYPE_CHECKING:
     from ..factory import Factory
+
+_DEFAULT_DURABLE_SPEC = DurabilityEngineSpec(
+    engine_name="durable",
+    durable_unit_noun="step",
+    durable_container_noun="workflow",
+)
 
 
 class DurableCapabilityError(FactoryError):
@@ -44,20 +51,25 @@ def has_durability_capability(agent: AbstractAgent[Any, Any]) -> bool:
     return False
 
 
-def check_durable_capabilities(factory: Factory) -> None:
+def check_durable_capabilities(
+    factory: Factory,
+    *,
+    spec: DurabilityEngineSpec | None = None,
+) -> None:
     """Fail fast if any agent in ``factory`` carries a capability marked non-durable.
 
-    Capabilities that cannot survive durable replay declare a non-empty
-    ``durable_unsupported_reason`` string attribute. Durable runtimes call this at
-    registration / start time so incompatibilities surface immediately rather than
-    mid-workflow.
+    Capabilities that cannot survive durable replay override
+    ``AbstractCapability.durable_unsupported_reason(spec)`` to return a non-empty
+    reason string. Durable runtimes call this at registration / start time so
+    incompatibilities surface immediately rather than mid-workflow.
     """
+    engine_spec = spec or _DEFAULT_DURABLE_SPEC
     problems: list[str] = []
     for station_name, agents in factory.agents().items():
         for agent in agents:
             agent_name = agent.name or "<unnamed>"
             for cap in agent_capabilities(agent):
-                reason = getattr(cap, "durable_unsupported_reason", None)
+                reason = cap.durable_unsupported_reason(engine_spec)
                 if isinstance(reason, str) and reason.strip():
                     cap_name = cap.id or type(cap).__name__
                     problems.append(

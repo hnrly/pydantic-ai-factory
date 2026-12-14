@@ -27,7 +27,7 @@ factory = "pydantic_ai_factory_software.cli:entry"
 
 [project.optional-dependencies]
 # The model provider the samples name. Install another provider's extra to use its models.
-anthropic = ["pydantic-ai-slim[anthropic]>=2.68,<3"]
+anthropic = ["pydantic-ai-slim[anthropic]>=2.81,<3"]
 
 [project.urls]
 Homepage = "https://github.com/hnrly/pydantic-ai-factory"

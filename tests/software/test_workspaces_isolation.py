@@ -12,7 +12,7 @@ from pydantic_ai import Agent, RunContext
 from pydantic_ai.capabilities import LocalWorkspace
 from pydantic_ai.models.test import TestModel
 from pydantic_ai.workspaces import Workspace, WorkspaceBackend, WorkspaceRef
-from pydantic_ai_harness.docker_sandbox import DockerSandbox
+from pydantic_ai_harness.docker_container import DockerContainer
 from pydantic_ai_harness.permissions import DEFAULT_ASK_COMMANDS, Permissions
 
 from pydantic_ai_factory import FactoryDefinitionError
@@ -187,7 +187,7 @@ def test_docker_workspace_custom_network_avoids_conflicting_network_none(
         def __init__(self, **kwargs: Any) -> None:
             captured.update(kwargs)
 
-    monkeypatch.setattr("pydantic_ai_factory_software.workspaces.DockerSandbox", FakeSandbox)
+    monkeypatch.setattr("pydantic_ai_factory_software.workspaces.DockerContainer", FakeSandbox)
 
     ws = DockerWorkspace(image="python:3.13-slim", network="factory-egress-allowlist")
     ws.to_sandbox()
@@ -208,7 +208,7 @@ def test_cloud_sandbox_workspace_protocol_matches_harness_and_software_sandboxes
 
     assert isinstance(wt, CloudSandboxWorkspace)
     assert isinstance(dw, CloudSandboxWorkspace)
-    assert issubclass(DockerSandbox, CloudSandboxWorkspace)
+    assert issubclass(DockerContainer, CloudSandboxWorkspace)
     assert is_workspace_capability(wt)
     assert is_workspace_capability(dw)
     if os.name == "posix":

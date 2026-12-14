@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 from pydantic import BaseModel
-from pydantic_ai_harness.media import DiskMediaStore
+from pydantic_ai_harness.media import FileMediaStore
 
 from pydantic_ai_factory import (
     ARTIFACT_SCHEMA_VERSION,
@@ -318,7 +318,7 @@ async def test_postgres_store_locks_schema_version_and_upcasts_runs() -> None:
 @pytest.mark.anyio
 async def test_object_artifact_store_applies_artifact_upcaster(tmp_path: Path) -> None:
     legacy = Artifact.create({"title": "RFC", "summary": "Stored in S3"}, type="_Note")
-    media = DiskMediaStore(tmp_path / "media")
+    media = FileMediaStore(tmp_path / "media")
 
     def upcast_note(body: dict[str, Any]) -> dict[str, Any]:
         payload = dict(body["payload"])

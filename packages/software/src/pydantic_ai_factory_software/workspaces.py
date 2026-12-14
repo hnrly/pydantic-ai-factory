@@ -30,7 +30,7 @@ from typing import Any, Protocol, Self, cast, runtime_checkable
 from pydantic_ai import RunContext
 from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.workspaces import LocalWorkspaceBackend, WorkspaceBackend, WorkspaceRef
-from pydantic_ai_harness.docker_sandbox import DockerSandbox
+from pydantic_ai_harness.docker_container import DockerContainer
 from pydantic_ai_harness.permissions import DEFAULT_ASK_COMMANDS, PermissionMode, Permissions
 
 from pydantic_ai_factory import FactoryDefinitionError
@@ -457,11 +457,11 @@ class DockerWorkspace(AbstractCapability[Any]):
         args.extend(self.docker_args)
         return tuple(args)
 
-    def to_sandbox(self) -> DockerSandbox[Any]:
-        """Construct the underlying Pydantic AI Harness ``DockerSandbox`` capability."""
+    def to_sandbox(self) -> DockerContainer[Any]:
+        """Construct the underlying Pydantic AI Harness ``DockerContainer`` capability."""
         # Docker refuses a second ``--network`` alongside ``--network none``.
         allow_internet = True if self.network is not None else self.allow_internet_access
-        return DockerSandbox(
+        return DockerContainer(
             image=self.image,
             working_dir=self.working_dir,
             env=self.env,

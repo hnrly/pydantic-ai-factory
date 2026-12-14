@@ -15,7 +15,7 @@ from pydantic_ai import ModelMessage, ModelResponse, RunContext, TextPart, ToolC
 from pydantic_ai.capabilities import AbstractCapability, LocalWorkspace
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls, FunctionModel
 from pydantic_ai.workspaces import WorkspaceReadOnlyError
-from pydantic_ai_harness.filesystem import READ_ONLY_TOOL_NAMES, FileSystem
+from pydantic_ai_harness.file_system import READ_ONLY_TOOL_NAMES, FileSystem
 from pydantic_ai_harness.repo_context import RepoContext
 from scripted import PLAN
 

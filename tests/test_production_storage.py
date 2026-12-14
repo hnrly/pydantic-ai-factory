@@ -11,7 +11,7 @@ from typing import Any
 
 import httpx2
 import pytest
-from pydantic_ai_harness.media import DiskMediaStore
+from pydantic_ai_harness.media import FileMediaStore
 
 from pydantic_ai_factory import (
     Artifact,
@@ -308,8 +308,8 @@ async def test_rich_list_runs_filters_and_prune_across_all_stores(
 
 @pytest.mark.anyio
 async def test_postgres_store_cas_and_object_artifact_store_composition(tmp_path: Path) -> None:
-    # ObjectArtifactStore over Harness DiskMediaStore
-    disk = DiskMediaStore(tmp_path / "media", key_strategy=artifact_key_strategy)
+    # ObjectArtifactStore over Harness FileMediaStore
+    disk = FileMediaStore(tmp_path / "media", key_strategy=artifact_key_strategy)
     obj_store: ArtifactStore = ObjectArtifactStore(disk)
 
     art = Artifact.create("hello object store")
@@ -331,7 +331,7 @@ async def test_postgres_store_cas_and_object_artifact_store_composition(tmp_path
 
     # Pair PostgresStore (runs) with ObjectArtifactStore (artifacts)
     clean_obj = ObjectArtifactStore(
-        DiskMediaStore(tmp_path / "media2", key_strategy=artifact_key_strategy)
+        FileMediaStore(tmp_path / "media2", key_strategy=artifact_key_strategy)
     )
     pool = _FakePGPool()
     pg = PostgresStore(pool, artifact_store=clean_obj)

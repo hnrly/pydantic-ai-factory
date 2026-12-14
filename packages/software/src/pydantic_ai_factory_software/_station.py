@@ -16,7 +16,7 @@ from pydantic_ai.capabilities import AbstractCapability, Caching, WrapperCapabil
 from pydantic_ai.models import Model
 from pydantic_ai.workspaces import ReadOnlyWorkspace, Workspace, WorkspaceBackend, WorkspaceRef
 from pydantic_ai_harness.artifact_scanning import ArtifactScanner
-from pydantic_ai_harness.filesystem import FileSystem
+from pydantic_ai_harness.file_system import FileSystem
 from pydantic_ai_harness.repo_context import RepoContext
 from pydantic_ai_harness.skills import Skills
 

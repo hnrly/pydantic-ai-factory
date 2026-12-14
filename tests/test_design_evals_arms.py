@@ -21,7 +21,7 @@ import pytest
 from pydantic_ai.capabilities import AbstractCapability, LocalWorkspace
 from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart, UserPromptPart
 from pydantic_ai.models.function import AgentInfo
-from pydantic_ai_harness.filesystem import READ_ONLY_TOOL_NAMES
+from pydantic_ai_harness.file_system import READ_ONLY_TOOL_NAMES
 
 from evals.design import arms as factory_module
 from evals.design.__main__ import main
