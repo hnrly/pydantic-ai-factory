@@ -55,6 +55,7 @@ class DiligenceTrack(BaseModel):
     track: str
     key_signals: list[str] = Field(min_length=1)
     red_flags: list[str] = Field(default_factory=list)
+    brief: str = ""
 
 
 class InvestmentMemo(BaseModel):
@@ -155,11 +156,13 @@ def build_investment_memo_factory(
 
     @station(name="market_diligence")
     async def market_diligence(ctx: StationContext[Any], brief: str) -> DiligenceTrack:
-        return (await ctx.run_agent(market_agent, brief)).output
+        track = (await ctx.run_agent(market_agent, brief)).output
+        return track.model_copy(update={"brief": brief})
 
     @station(name="financial_diligence")
     async def financial_diligence(ctx: StationContext[Any], brief: str) -> DiligenceTrack:
-        return (await ctx.run_agent(finance_agent, brief)).output
+        track = (await ctx.run_agent(finance_agent, brief)).output
+        return track.model_copy(update={"brief": brief})
 
     diligence = Parallel("diligence", [market_diligence, financial_diligence])
 
@@ -175,7 +178,16 @@ def build_investment_memo_factory(
         ),
     )
     async def write_memo(ctx: StationContext[Any], tracks: dict[str, Any]) -> InvestmentMemo:
-        return (await ctx.run_agent(memo_agent, f"Diligence tracks:\n{tracks}")).output
+        pitch_text = next(
+            (str(t.brief) for t in tracks.values() if isinstance(t, DiligenceTrack) and t.brief),
+            "",
+        )
+        return (
+            await ctx.run_agent(
+                memo_agent,
+                f"Deal brief:\n{pitch_text}\n\nDiligence tracks:\n{tracks}",
+            )
+        ).output
 
     return Factory(
         "investment-memo",

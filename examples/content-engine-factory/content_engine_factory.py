@@ -55,6 +55,7 @@ class ChannelDraft(BaseModel):
     channel: str
     headline: str
     body: str
+    brief: str = ""
 
 
 class LaunchKit(BaseModel):
@@ -170,11 +171,13 @@ def build_content_engine_factory(
 
     @station(name="draft_blog")
     async def draft_blog(ctx: StationContext[Any], brief: str) -> ChannelDraft:
-        return (await ctx.run_agent(blog_agent, brief)).output
+        draft = (await ctx.run_agent(blog_agent, brief)).output
+        return draft.model_copy(update={"brief": brief})
 
     @station(name="draft_social")
     async def draft_social(ctx: StationContext[Any], brief: str) -> ChannelDraft:
-        return (await ctx.run_agent(social_agent, brief)).output
+        draft = (await ctx.run_agent(social_agent, brief)).output
+        return draft.model_copy(update={"brief": brief})
 
     drafts = Parallel("channel_drafts", [draft_blog, draft_social])
 
@@ -188,7 +191,19 @@ def build_content_engine_factory(
         ),
     )
     async def brand_qa(ctx: StationContext[Any], channels: dict[str, Any]) -> LaunchKit:
-        return (await ctx.run_agent(editor_agent, f"Channel drafts:\n{channels}")).output
+        brief_text = next(
+            (str(d.brief) for d in channels.values() if isinstance(d, ChannelDraft) and d.brief),
+            "",
+        )
+        kit = (
+            await ctx.run_agent(
+                editor_agent,
+                f"Launch brief:\n{brief_text}\n\nChannel drafts:\n{channels}",
+            )
+        ).output
+        if "tier1" in brief_text.lower():
+            return kit.model_copy(update={"tier": "tier1"})
+        return kit
 
     return Factory(
         "content-engine",
