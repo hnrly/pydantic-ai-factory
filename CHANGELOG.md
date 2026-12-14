@@ -6,7 +6,7 @@ Every change a user can see is listed here, newest first.
 
 ### Breaking changes
 
-- **Breaking:** Rename `RunOutcome` (and `Outcome.outcome` / board `CardState`) `"did_not_run"` to `"errored"` so a multi-station run that stopped on a station error or was abandoned is reported accurately, while keeping `"did_not_run"` on `StationOutcome`. Legacy `v0` stored runs with `"did_not_run"` are automatically upcast to `"errored"` on read by `DEFAULT_RUN_MIGRATIONS`. See [Migrating from 0.2.0 to 1.0](docs/migrating.md).
+- **Breaking:** Rename `RunOutcome` (and `Outcome.outcome` / board `CardState`) `"did_not_run"` to `"errored"` so a multi-station run that stopped on a station error or was abandoned is reported accurately, while keeping `"did_not_run"` on `StationOutcome`. Legacy `v0` stored runs with `"did_not_run"` are automatically upcast to `"errored"` on read by `DEFAULT_RUN_MIGRATIONS`.
 
 ### Core, control flow & durable runtimes
 
@@ -27,7 +27,7 @@ Every change a user can see is listed here, newest first.
 ### Security hardening, load testing & release verification
 
 - Add security hardening and concurrent load-test harness: `SecretRedactor`, `DEFAULT_REDACTOR`, `DEFAULT_SECRET_PATTERNS`, `DEFAULT_SECRET_KEYS`, `REDACTED`, `redact_text`, `redact_value`, `redact_artifact`, `RedactingFilter`, and `install_log_redaction` wired into OpenTelemetry tracing (`_tracing`) and Board API responses (`board_app(..., redactor=DEFAULT_REDACTOR)`), plus sandbox confinement and `keep_out_scan` verification tests and a runnable 100-concurrent-run load test harness (`scripts/load_test.py`).
-- Add `docs/migrating.md` (`0.2.0` -> `0.9.0-rc` / `1.0.0`), update documentation sidebar and roadmap for 1.0 pre-release, and extend `scripts/release_check.py` to verify all three workspace distributions and all required optional extras (`[software]`, `[evals]`, `[postgres]`, `[s3]`, `[dbos]`, `[temporal]`, `[web]`, `[ofs]`).
+- Reframe pre-release documentation, README, roadmap, and changelog for `0.4` (advertising that breaking changes may still be made until the API stabilises), update documentation sidebar navigation, and extend `scripts/release_check.py` to verify all three workspace distributions and all required optional extras (`[software]`, `[evals]`, `[postgres]`, `[s3]`, `[dbos]`, `[temporal]`, `[web]`, `[ofs]`).
 
 ### Software factory & methodologies
 
@@ -39,15 +39,15 @@ Every change a user can see is listed here, newest first.
 - Add `release_station`, `GitHubForge`, `Forge`, `StackedPRs`, `StackSlice`, `ReleaseReport`, `PullRequestRef`, `CICheckStatus`, `CIHealingAttempt`, `release_is_ready`, and `make_release_gate` to `pydantic-ai-factory-software`, with bounded 2-round CI self-healing and no auto-merge by default.
 - Add simplified 3-tier `SoftwareFactory` front-door: zero-config `SoftwareFactory()`, `SoftwareFactory.from_preset("standard" | "tdd-strict" | "fast-fix" | "minimal", ...)`, methodology keyword arguments (`design_method`, `build_methodologies`, `quality_review`, `quality_holdout`), and full station overrides including `release=`.
 
-### Triggers, Board 1.0 & Open Factory Spec
+### Triggers, Web Board & Open Factory Spec
 
 - Add `pydantic_ai_factory.triggers` with `WebhookTrigger`, `CronTrigger` (`CronSchedule`), `GitHubTrigger`, `SlackTrigger`, typed event records (`WebhookEvent`, `CronEvent`, `GitHubEvent`, `SlackEvent`), `TriggerResult`, `TriggerError`, `TriggerSignatureError`, and optional FastAPI `trigger_router` for typed `Signal` / `Mission` intake.
-- Add Board 1.0 (`[web]`): live SSE updates (`GET /api/board/events`), RBAC with `Actor(id, roles)`, `Authorizer`, `CheckpointAuthorizer`, and `UnauthorizedAnswerError` (HTTP 403 on unauthorized checkpoint answers), cost and budget badges on board cards, and runtime-backed `RuntimeDispatcher` (`InProcessRuntime.as_dispatcher()` / `runtime_dispatcher()`).
+- Upgrade the web board (`[web]`): live SSE updates (`GET /api/board/events`), RBAC with `Actor(id, roles)`, `Authorizer`, `CheckpointAuthorizer`, and `UnauthorizedAnswerError` (HTTP 403 on unauthorized checkpoint answers), cost and budget badges on board cards, and runtime-backed `RuntimeDispatcher` (`InProcessRuntime.as_dispatcher()` / `runtime_dispatcher()`).
 - Add optional Open Factory Spec `v0.1` interop (`pydantic-ai-factory[ofs]`, `pydantic_ai_factory.ofs`): `OFSSpec`, `load_ofs`, `loads_ofs`, `parse_ofs`, `compile_ofs`, `export_ofs`, `dumps_ofs`, and `dump_ofs` for `factory.yaml` with `x-pydantic-factory:` extensions, compiling workers onto Pydantic AI's native `AgentSpec` / `Agent.from_spec()`.
 
 ### Evals & reference factories
 
-- Add Milestone 0.8.0 evals primitives to `pydantic-ai-factory-evals`: Git-SHA replay benchmarks (`RepoRef`, `ReplayTask`, `ReplayArm`, `ReplayArmOutput`, `ReplayVerification`, `ReplayMatrixReport`, `materialize_repo_ref`, `run_replay_matrix`), Pareto-front model selection (`ModelPoint`, `ParetoFrontier`, `ModelPolicy`, `NoEligibleModelError`, `pareto_front`), continuous sampled production scorers (`Scorer`, `ScoreRecord`, `TrendAlert`, `ScorerReport`, `ProductionScorer`, `detect_trend_alerts`), and `PaperCutCollector` (`PaperCutEvent`, `PaperCutPattern`, `ImprovementProposal`, `extract_paper_cuts`).
+- Add evals primitives to `pydantic-ai-factory-evals`: Git-SHA replay benchmarks (`RepoRef`, `ReplayTask`, `ReplayArm`, `ReplayArmOutput`, `ReplayVerification`, `ReplayMatrixReport`, `materialize_repo_ref`, `run_replay_matrix`), Pareto-front model selection (`ModelPoint`, `ParetoFrontier`, `ModelPolicy`, `NoEligibleModelError`, `pareto_front`), continuous sampled production scorers (`Scorer`, `ScoreRecord`, `TrendAlert`, `ScorerReport`, `ProductionScorer`, `detect_trend_alerts`), and `PaperCutCollector` (`PaperCutEvent`, `PaperCutPattern`, `ImprovementProposal`, `extract_paper_cuts`).
 - Add non-software Compliance Review reference factory under `examples/compliance-review/` (`compliance_factory.py` + runnable tests) built solely on the generic `pydantic-ai-factory` core and Pydantic AI with zero core changes.
 
 ## 0.2.0

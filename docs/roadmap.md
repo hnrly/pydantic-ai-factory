@@ -9,12 +9,11 @@ This page says what the library can do today and what comes next. The library is
 
 ## Today
 
-The 1.0 release candidate covers the generic core, durable runtimes, production storage, the full four-station Software Factory, event triggers, Board 1.0, Open Factory Spec interop, evaluation tooling, security hardening, and a non-software reference factory.
+The upcoming `0.4` release covers the generic core, durable runtimes, production storage, the full four-station Software Factory, event triggers, the web board, Open Factory Spec interop, evaluation tooling, security hardening, and a non-software reference factory. The library is still pre-1.0, and breaking changes may be made in `0.x` releases until the API stabilises.
 
 | You can | Read |
 |---|---|
 | Build a factory of your own, run a mission through it and approve the result | [Getting started](getting-started.md) |
-| Upgrade an existing `0.2.0` factory to the 1.0 release candidate | [Migrating from 0.2.0 to 1.0](migrating.md) |
 | Run the full Software Factory (Design, Build, Quality, Release) with presets and isolated workspaces | [The software factory](software-factory.md) |
 | Declare typed stations, plain-code gates, conditional checkpoints, budgets, routes, and parallel branches | [Stations](stations.md), [Gates](gates.md), [Factories and rework](factories.md) |
 | Run durably with local crash recovery, DBOS, or Temporal | [Runtime](runtime.md) |
@@ -23,7 +22,7 @@ The 1.0 release candidate covers the generic core, durable runtimes, production 
 | Commit to a mission, or turn webhooks, cron schedules, GitHub, and Slack events into typed signals | [Missions and signals](missions.md), [Triggers](triggers.md) |
 | Load and export Open Factory Spec (`factory.yaml`) definitions | [Open Factory Spec](ofs.md) |
 | Write a way of working as a capability (Elephant Goldfish, Compartmentalized Review, Holdout Verification, Adversarial Refinement) | [Methodologies](methodologies.md), [Elephant Goldfish](elephant-goldfish.md) |
-| Serve a multi-tenant Board 1.0 with live SSE, RBAC, cost badges, and default secret redaction | [Serving a factory as a board](board.md), [Operating a factory](operating.md) |
+| Serve a multi-tenant web board with live SSE, RBAC, cost badges, and default secret redaction | [Serving a factory as a board](board.md), [Operating a factory](operating.md) |
 | See a run as an OpenTelemetry trace and run a 100-run concurrent load test | [Observability](observability.md), [Operating a factory](operating.md) |
 | Measure factories with Git-SHA replay benchmarks, Pareto frontiers, and continuous production scorers | [Measuring factories and stations](evals.md), [Software Factory Evals](measuring.md) |
 
@@ -31,7 +30,7 @@ The 1.0 release candidate covers the generic core, durable runtimes, production 
 
 | Step | What it adds |
 |---|---|
-| **1.0.0 stable release** | Freeze the `v1` run/artifact schemas and public core API after release-candidate soak testing. |
+| **0.4 release & API stabilisation** | Ship `0.4` as the next `0.x` minor release while gathering feedback; breaking changes remain possible until the core API stabilises for a future `1.0`. |
 | **Additional domain factories** | More reference factories beyond Software and Compliance Review, built solely on the generic core. |
 | **Expanded forge and sandbox adapters** | Additional code hosts and cloud sandbox integrations as Pydantic AI Harness adds them. |
 
