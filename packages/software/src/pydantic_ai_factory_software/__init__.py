@@ -33,6 +33,16 @@ from ._design import (
 )
 from ._factory import SoftwareFactory
 from ._offline import offline_model
+from ._quality import (
+    DEFAULT_HIGH_RISK_PATTERNS,
+    CleanRoomRunner,
+    QualityReport,
+    RiskPolicy,
+    make_quality_gate,
+    quality_is_verified,
+    quality_station,
+    render_quality_markdown,
+)
 from ._station import (
     DESIGN_GOLDFISH,
     DESIGN_STANDARDS,
@@ -55,6 +65,7 @@ __version__ = "0.2.0"
 __all__ = [
     "BUILDER_INSTRUCTIONS",
     "DEFAULT_FORBIDDEN_PATHS",
+    "DEFAULT_HIGH_RISK_PATTERNS",
     "DESIGNER_INSTRUCTIONS",
     "DESIGN_GOLDFISH",
     "DESIGN_STANDARDS",
@@ -64,13 +75,16 @@ __all__ = [
     "Change",
     "Check",
     "CheckResult",
+    "CleanRoomRunner",
     "CloudSandboxWorkspace",
     "Decision",
     "Design",
     "DockerWorkspace",
     "GitWorktreeWorkspace",
     "Journey",
+    "QualityReport",
     "Risk",
+    "RiskPolicy",
     "SnapshotCapture",
     "SoftwareFactory",
     "Step",
@@ -86,8 +100,12 @@ __all__ = [
     "ensure_workspace_capability",
     "is_workspace_capability",
     "make_build_gate",
+    "make_quality_gate",
     "offline_model",
+    "quality_is_verified",
+    "quality_station",
     "render_build_markdown",
     "render_markdown",
+    "render_quality_markdown",
     "worktree_permissions",
 ]

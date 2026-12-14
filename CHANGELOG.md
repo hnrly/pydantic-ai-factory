@@ -4,6 +4,7 @@ Every change a user can see is listed here, newest first.
 
 ## Unreleased
 
+- Add `quality_station`, `QualityReport`, `RiskPolicy`, `quality_is_verified`, and `make_quality_gate` to `pydantic-ai-factory-software`: verifies an immutable `BuildBundle` across parallel clean-room deterministic checks, `CompartmentalizedReview` (scoped to changed files by default), and `HoldoutVerification`, with a deterministic `RiskPolicy` and risk-gated `Checkpoint` Green Lane, plus optional `quality=` wiring on `SoftwareFactory` with bounded rework back to Build.
 - Add generic zero-config review and verification methodologies in `pydantic_ai_factory.methodologies` (re-exported in `pydantic_ai_factory_software.methodologies`): `CompartmentalizedReview` (3-stage read-only review harness with fixed `Budget`/`BudgetGuard` and deterministic scope/deduplication/severity post-filtering) and `HoldoutVerification` (hidden verification scenarios outside the worker agent's context with flakiness detection), each bundling its default `SKILL.md` via `importlib.resources`.
 
 - Add zero-config software build methodologies in `pydantic_ai_factory_software.methodologies`: `InnerLoopValidation` (with `.factory/validation.yaml` discovery and bounded `ModelRetry` auto-fix), `TestDriven` (Red-Green-Refactor evidence and gate), and `SpecDriven` (criterion coverage evidence and gate), each with bundled `SKILL.md` resources via `importlib.resources` plus re-exports of core generic methodologies (`ElephantGoldfish`, etc.).
