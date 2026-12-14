@@ -22,11 +22,10 @@ from ..factory._runner import (
     OnStep,
     Run,
     abandon_run,
-    recover_factory,
     resume_factory,
     run_factory,
 )
-from ..factory._store import RunConflict, RunNotFound, Store
+from ..factory._store import RunConflict, Store
 from ..stations import AgentCallContext, AgentCapabilityHook, Budget
 from ._capabilities import check_durable_capabilities, has_durability_capability
 
@@ -96,35 +95,18 @@ def _ensure_workflows() -> tuple[Any, Any]:
         answer_timeout_seconds: float,
     ) -> str:
         binding = _RUN_BINDINGS[binding_id]
-        existing: Run | None = None
-        with contextlib.suppress(RunNotFound):
-            existing = await binding.store.get_run(run_id)
-        if existing is not None:
-            if existing.outcome == "running":
-                run = await recover_factory(
-                    binding.factory,
-                    run_id,
-                    store=binding.store,
-                    deps=binding.deps,
-                    on_step=binding.on_step,
-                    budget=binding.budget,
-                    capability_hook=binding.capability_hook,
-                )
-            else:
-                run = existing
-        else:
-            run = await run_factory(
-                binding.factory,
-                binding.input_value,
-                store=binding.store,
-                deps=binding.deps,
-                run_id=run_id,
-                on_step=binding.on_step,
-                budget=binding.budget,
-                capability_hook=binding.capability_hook,
-                tenant=binding.tenant,
-                tags=binding.tags,
-            )
+        run = await run_factory(
+            binding.factory,
+            binding.input_value,
+            store=binding.store,
+            deps=binding.deps,
+            run_id=run_id,
+            on_step=binding.on_step,
+            budget=binding.budget,
+            capability_hook=binding.capability_hook,
+            tenant=binding.tenant,
+            tags=binding.tags,
+        )
         while wait_for_answers and run.outcome == "waiting":
             raw: Any = await DBOS.recv_async(
                 topic=_ANSWER_TOPIC,
@@ -148,22 +130,6 @@ def _ensure_workflows() -> tuple[Any, Any]:
     async def _factory_resume_workflow(binding_id: str, answer_json: str) -> str:
         binding = _RESUME_BINDINGS[binding_id]
         answer = _ANSWER_ADAPTER.validate_json(answer_json)
-        existing: Run | None = None
-        with contextlib.suppress(RunNotFound):
-            existing = await binding.store.get_run(answer.run_id)
-        if existing is not None and answer in existing.answers:
-            if existing.outcome != "running":
-                return existing.run_id
-            run = await recover_factory(
-                binding.factory,
-                answer.run_id,
-                store=binding.store,
-                deps=binding.deps,
-                on_step=binding.on_step,
-                budget=binding.budget,
-                capability_hook=binding.capability_hook,
-            )
-            return run.run_id
         run = await resume_factory(
             binding.factory,
             answer,

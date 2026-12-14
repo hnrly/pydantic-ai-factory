@@ -17,6 +17,7 @@ from pydantic_ai_factory import (
     Evidence,
     Factory,
     Rework,
+    RunConflict,
     SQLiteStore,
     StationContext,
     failed,
@@ -188,7 +189,7 @@ async def test_dbos_rework_and_checkpoint_pause_resume_with_test_model(
     assert "review.reviewer__model.request" in step_names
 
 
-async def test_dbos_recovers_in_flight_run_on_workflow_replay_without_re_running_finished_station(
+async def test_dbos_workflow_idempotency_replays_without_re_running_test_model_stations(
     dbos_instance: Any,
     tmp_path: Path,
 ) -> None:
@@ -199,8 +200,6 @@ async def test_dbos_recovers_in_flight_run_on_workflow_replay_without_re_running
     drafter = Agent("test", name="drafter", output_type=DraftSummary)
     reviewer = Agent("test", name="reviewer")
 
-    should_crash = True
-
     @station
     async def draft(ctx: StationContext, prompt: str) -> DraftSummary:
         draft_calls.append(prompt)
@@ -209,35 +208,27 @@ async def test_dbos_recovers_in_flight_run_on_workflow_replay_without_re_running
     @station
     async def review(ctx: StationContext, summary: DraftSummary) -> str:
         review_calls.append(summary.headline)
-        if should_crash:
-            raise KeyboardInterrupt("simulated worker crash")
         return (await ctx.run_agent(reviewer, summary.headline)).output
 
-    factory = Factory("dbos-testmodel-recovery", [draft, review])
+    factory = Factory("dbos-testmodel-idempotent", [draft, review])
+    other_factory = Factory("dbos-testmodel-other", [draft, review])
     runtime = DBOSRuntime()
 
-    # Simulate a hard process interruption after station 1 persisted its artifact
-    # to the store, leaving the run in "running" state before station 2 finished.
     with (
         drafter.override(model=TestModel(custom_output_args={"headline": "Drafted", "score": 7})),
-        reviewer.override(model=TestModel(custom_output_text="recovered review")),
+        reviewer.override(model=TestModel(custom_output_text="reviewed once")),
     ):
-        with pytest.raises(KeyboardInterrupt):
-            await factory.run("seed", store=store, run_id="db-tm-recover")
+        first = await runtime.start(factory, "seed", store=store, run_id="db-tm-idem")
+        replayed = await runtime.start(factory, "seed", store=store, run_id="db-tm-idem")
 
-        in_flight = await store.get_run("db-tm-recover")
-        assert in_flight.outcome == "running"
-        assert len(draft_calls) == 1
+        # A distinct factory reusing the same run_id in the same store must conflict.
+        with pytest.raises(RunConflict):
+            await runtime.start(other_factory, "seed", store=store, run_id="db-tm-idem")
 
-        should_crash = False
-        draft_calls.clear()
-        review_calls.clear()
-
-        recovered = await runtime.start(factory, "seed", store=store, run_id="db-tm-recover")
-
-    assert recovered.outcome == "passed"
-    assert recovered.output == "recovered review"
-    assert draft_calls == []
+    assert first.outcome == "passed"
+    assert replayed.outcome == "passed"
+    assert replayed.output == "reviewed once"
+    assert draft_calls == ["seed"]
     assert review_calls == ["Drafted"]
 
 
