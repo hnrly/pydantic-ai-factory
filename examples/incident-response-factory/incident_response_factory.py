@@ -156,7 +156,8 @@ def build_incident_response_factory(
     async def security_containment(
         ctx: StationContext[Any], assessment: TriageAssessment
     ) -> IncidentPlan:
-        return (await ctx.run_agent(security_agent, assessment.model_dump_json())).output
+        plan = (await ctx.run_agent(security_agent, assessment.model_dump_json())).output
+        return plan.model_copy(update={"severity": assessment.severity})
 
     @station(
         name="standard_remediation",
@@ -170,7 +171,8 @@ def build_incident_response_factory(
     async def standard_remediation(
         ctx: StationContext[Any], assessment: TriageAssessment
     ) -> IncidentPlan:
-        return (await ctx.run_agent(remediation_agent, assessment.model_dump_json())).output
+        plan = (await ctx.run_agent(remediation_agent, assessment.model_dump_json())).output
+        return plan.model_copy(update={"severity": assessment.severity})
 
     def choose_track(output: Artifact[TriageAssessment], _ev: Evidence) -> Any:
         return (
