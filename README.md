@@ -65,12 +65,12 @@ run = factory.run_sync("Announce v0.2.0.", store=MemoryStore())
 
 See [Getting started](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/getting-started.md) for a full multi-station factory with approvals and `SQLiteStore`.
 
-## Try the experimental software factory
+## Try the software factory
 
-`pydantic-ai-factory-software` is an **experimental** ready-made software factory built on the core. It has one working station today: Design.
+`pydantic-ai-factory-software` is a ready-made four-station software factory (Design, Build, Quality, Release) built on the core, with presets (`standard`, `tdd-strict`, `fast-fix`, `minimal`) and isolated git-worktree or Docker workspaces.
 
 ```bash
-pip install pydantic-ai-factory-software
+pip install "pydantic-ai-factory[software]"
 factory run "A to-do list web page where I can add tasks and tick them off." --offline
 ```
 
@@ -86,7 +86,7 @@ run = software.run_sync("A to-do list web page where I can add tasks and tick th
 
 [The software factory](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/software-factory.md) explains what this command did.
 
-> **Status: alpha, v0.2.** `pydantic-ai-factory` is the generic core; `pydantic-ai-factory-software` is experimental. The public API may change before 1.0, and the [changelog](https://github.com/hnrly/pydantic-ai-factory/blob/main/CHANGELOG.md) lists every breaking change.
+> **Status: 1.0 release candidate (`0.9.0-rc`).** `pydantic-ai-factory` is the generic core; `pydantic-ai-factory-software` and `pydantic-ai-factory-evals` ship alongside it in the same workspace. See the [migration guide](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/migrating.md) and [changelog](https://github.com/hnrly/pydantic-ai-factory/blob/main/CHANGELOG.md) when upgrading from `0.2.0`.
 
 ## Why a factory
 
@@ -105,14 +105,14 @@ Did the station run? Did its output pass a gate that reads real evidence? A fact
 
 ## What is here today
 
-- [Getting started](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/getting-started.md): build a factory of your own and run a mission through it.
-- [The software factory](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/software-factory.md) and its first station, [Design](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/design-station.md).
-- Concepts: [factories](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/factories.md), [stations](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/stations.md), [agents in stations](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/agents.md), [gates](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/gates.md), [approvals](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/approvals.md), [stores](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/stores.md), [missions and signals](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/missions.md) and [methodologies](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/methodologies.md).
-- The methodology that ships: [Elephant Goldfish](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/elephant-goldfish.md).
-- [Observability](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/observability.md). To measure a factory or a station, see [Measuring factories and stations](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/evals.md); its first suite, [Software Factory Evals](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/measuring.md), compares the factory with a coding tool, and a methodology with doing without it.
-- Three distributions in one workspace: `pydantic-ai-factory` (the generic core), `pydantic-ai-factory-software` (experimental software stations), and `pydantic-ai-factory-evals` (evaluation framework). The core never imports a domain or sibling package.
-- Formatting, linting, strict typing, tests and an import-rule check, run in CI on Python 3.11 to 3.14. CI also runs the installed `factory` command and the benchmark's smoke case offline. A `live` test marker runs the getting-started path against a real model by hand before each release.
-- A keep-out scan that stops credentials, personal paths and private terms from being published.
+- [Getting started](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/getting-started.md) and [Migrating from 0.2.0 to 1.0](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/migrating.md).
+- [The software factory](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/software-factory.md) with [Design](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/design-station.md), [Build](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/build-station.md), [Quality](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/quality-station.md), and [Release](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/release-station.md) stations.
+- Concepts: [factories](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/factories.md), [stations](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/stations.md), [agents in stations](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/agents.md), [gates](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/gates.md), [approvals](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/approvals.md), [stores](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/stores.md), [runtime](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/runtime.md), [missions and signals](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/missions.md), and [methodologies](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/methodologies.md).
+- Operate: [operating & security hardening](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/operating.md), [deploying](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/deploying.md), [Board 1.0](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/board.md), [triggers](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/triggers.md), [Open Factory Spec](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/ofs.md), and [observability](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/observability.md).
+- Methodologies that ship: [Elephant Goldfish](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/elephant-goldfish.md), `CompartmentalizedReview`, `HoldoutVerification`, and `AdversarialRefinement`, plus a non-software [Compliance Review reference factory](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/compliance-review).
+- [Measuring factories and stations](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/evals.md) and [Software Factory Evals](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/measuring.md): Git-SHA replay benchmarks, Pareto frontiers, and continuous production scorers.
+- Three distributions in one workspace: `pydantic-ai-factory` (generic core with `[software]`, `[evals]`, `[postgres]`, `[s3]`, `[dbos]`, `[temporal]`, `[web]`, `[ofs]`, and `[coder]` extras), `pydantic-ai-factory-software`, and `pydantic-ai-factory-evals`. The core never imports a domain or sibling package.
+- Formatting, linting, strict typing, tests, import-rule checks, a 100-run concurrent load test (`scripts/load_test.py`), release checks (`scripts/release_check.py`), and a keep-out scan (`scripts/keep_out_scan.py`).
 
 The [roadmap](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/roadmap.md) says what comes next.
 

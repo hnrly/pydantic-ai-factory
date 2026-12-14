@@ -19,9 +19,20 @@ import re
 import sys
 import tomllib
 from pathlib import Path
+from typing import cast
 
 ROOT = Path(__file__).resolve().parents[1]
 _VERSION_ASSIGN = re.compile(r'^__version__\s*=\s*"([^"]+)"\s*$', re.MULTILINE)
+REQUIRED_EXTRAS: tuple[str, ...] = (
+    "software",
+    "evals",
+    "postgres",
+    "s3",
+    "dbos",
+    "temporal",
+    "web",
+    "ofs",
+)
 
 
 def _init_version(path: Path) -> str | None:
@@ -69,6 +80,20 @@ def problems(tag: str, root: Path = ROOT) -> list[str]:
     evals_deps = evals.get("dependencies")
     if not isinstance(evals_deps, list) or f"pydantic-ai-factory=={version}" not in evals_deps:
         found.append(f"the evals package does not pin pydantic-ai-factory=={version}")
+    optional_deps = core.get("optional-dependencies")
+    if not isinstance(optional_deps, dict):
+        found.append("pyproject.toml is missing [project.optional-dependencies]")
+    else:
+        extras = cast("dict[str, object]", optional_deps)
+        for extra in REQUIRED_EXTRAS:
+            if extra not in extras:
+                found.append(f"pyproject.toml is missing optional extra [{extra}]")
+        if extras.get("software") != [f"pydantic-ai-factory-software=={version}"]:
+            found.append(
+                f"the [software] extra does not pin pydantic-ai-factory-software=={version}"
+            )
+        if extras.get("evals") != [f"pydantic-ai-factory-evals=={version}"]:
+            found.append(f"the [evals] extra does not pin pydantic-ai-factory-evals=={version}")
     for label, rel in (
         ("the core", "src/pydantic_ai_factory/__init__.py"),
         ("the software package", "packages/software/src/pydantic_ai_factory_software/__init__.py"),

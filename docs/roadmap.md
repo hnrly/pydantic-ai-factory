@@ -9,41 +9,31 @@ This page says what the library can do today and what comes next. The library is
 
 ## Today
 
-The first delivery is complete. It is the core contract and one real station. Release 0.2 adds what it takes to run a factory for other people: a store any process can share, and a board that serves any factory that starts from a mission, from one short file.
+The 1.0 release candidate covers the generic core, durable runtimes, production storage, the full four-station Software Factory, event triggers, Board 1.0, Open Factory Spec interop, evaluation tooling, security hardening, and a non-software reference factory.
 
 | You can | Read |
 |---|---|
 | Build a factory of your own, run a mission through it and approve the result | [Getting started](getting-started.md) |
-| Run the software factory on a mission, from Python or a terminal | [The software factory](software-factory.md) |
-| Declare typed stations that run agents, or none | [Stations](stations.md) |
-| Judge their output with plain code over recorded evidence | [Gates](gates.md) |
-| Join stations into a factory with bounded rework | [Factories and rework](factories.md) |
+| Upgrade an existing `0.2.0` factory to the 1.0 release candidate | [Migrating from 0.2.0 to 1.0](migrating.md) |
+| Run the full Software Factory (Design, Build, Quality, Release) with presets and isolated workspaces | [The software factory](software-factory.md) |
+| Declare typed stations, plain-code gates, conditional checkpoints, budgets, routes, and parallel branches | [Stations](stations.md), [Gates](gates.md), [Factories and rework](factories.md) |
+| Run durably with local crash recovery, DBOS, or Temporal | [Runtime](runtime.md) |
+| Persist runs and artifacts in SQLite, Postgres, or S3-compatible object storage with v1 schema locks and `VersionedFactory` draining | [Stores](stores.md) |
 | Wait for a person to approve, settle an escalation or answer an agent's tool call, and resume from the store in another process | [Approvals and escalation](approvals.md) |
-| Commit to a mission, or turn signals such as a bug report into one | [Missions and signals](missions.md) |
-| Write a way of working as a capability that a station enforces | [Methodologies](methodologies.md) |
-| Have work reviewed by fresh goldfish, revised in the author's own conversation | [Elephant Goldfish](elephant-goldfish.md) |
-| See a run as a trace | [Observability](observability.md) |
-| Score a methodology against doing without it | [Measuring a methodology](measuring.md) |
-| Find the runs waiting for a person, from any process that shares the store | [Operating a factory](operating.md) |
-| Serve a factory as a board, with its work done by a separate worker | [Serving a factory as a board](board.md) |
-| Run a factory behind a web page, with its work done by a separate worker | [Deploying a factory](deploying.md) |
-
-What "complete" does not mean: the API may still change before 1.0. The getting-started path is run against a real model by hand before each release, with the `live` test marker.
+| Commit to a mission, or turn webhooks, cron schedules, GitHub, and Slack events into typed signals | [Missions and signals](missions.md), [Triggers](triggers.md) |
+| Load and export Open Factory Spec (`factory.yaml`) definitions | [Open Factory Spec](ofs.md) |
+| Write a way of working as a capability (Elephant Goldfish, Compartmentalized Review, Holdout Verification, Adversarial Refinement) | [Methodologies](methodologies.md), [Elephant Goldfish](elephant-goldfish.md) |
+| Serve a multi-tenant Board 1.0 with live SSE, RBAC, cost badges, and default secret redaction | [Serving a factory as a board](board.md), [Operating a factory](operating.md) |
+| See a run as an OpenTelemetry trace and run a 100-run concurrent load test | [Observability](observability.md), [Operating a factory](operating.md) |
+| Measure factories with Git-SHA replay benchmarks, Pareto frontiers, and continuous production scorers | [Measuring factories and stations](evals.md), [Software Factory Evals](measuring.md) |
 
 ## Next
 
-Each of these is one stack of small pull requests and one write-up. Build, Quality and Release each have a [coming-soon page](software-factory.md#the-stations).
-
-| Step | What it adds | What you will be able to run |
-|---|---|---|
-| **Build** | A second station: a coding agent that implements an approved design in an isolated workspace. | A design in, a working change and its tests out. |
-| **Quality** | Checks and review as gates on the build, with rework from Quality back to Build. | A factory that fails a build whose tests do not pass and sends it back. |
-| **Release** | A publisher that opens a stack of pull requests on a code host. | An approved change delivered for a person to merge. |
-| **Durable runs** | Adapters that run a factory on a durable engine: a local one first, a server-based one second. | A run that survives a crash and carries on where it stopped. |
-| **Learning** | Outcome signals fed back into intake, and methodologies compared on real work. | A factory whose results become its next work. |
-| **A second factory** | A factory in another domain, built from the same core. | Proof of which parts are truly generic. |
-
-A way to send missions, questions and approvals through a chat tool arrives alongside Build or Quality, as another source of signals.
+| Step | What it adds |
+|---|---|
+| **1.0.0 stable release** | Freeze the `v1` run/artifact schemas and public core API after release-candidate soak testing. |
+| **Additional domain factories** | More reference factories beyond Software and Compliance Review, built solely on the generic core. |
+| **Expanded forge and sandbox adapters** | Additional code hosts and cloud sandbox integrations as Pydantic AI Harness adds them. |
 
 ## Not planned
 
