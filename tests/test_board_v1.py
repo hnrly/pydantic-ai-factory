@@ -19,9 +19,9 @@ from pydantic_ai_factory import (
     CheckpointAuthorizer,
     Dispatcher,
     Factory,
+    Goal,
     InProcessRuntime,
     MemoryStore,
-    Mission,
     RuntimeDispatcher,
     StationContext,
     UnauthorizedAnswerError,
@@ -43,8 +43,8 @@ def _build_approval_factory(
     )
 
     @station(approval=Checkpoint(approvers=approvers))
-    async def draft(ctx: StationContext, mission: Mission) -> str:
-        result = await ctx.run_agent(writer, mission.objective)
+    async def draft(ctx: StationContext, goal: Goal) -> str:
+        result = await ctx.run_agent(writer, goal.objective)
         return str(result.output)
 
     @station
@@ -101,7 +101,7 @@ async def test_runtime_dispatcher_drives_start_answer_restart_and_list_jobs() ->
     assert isinstance(dispatcher, RuntimeDispatcher)
 
     # Start -> pauses at draft checkpoint
-    start_job = await dispatcher.start(Mission("Ship Board 1.0"), by="alice")
+    start_job = await dispatcher.start(Goal("Ship Board 1.0"), by="alice")
     assert start_job.state == "done"
     run = await store.get_run(start_job.run_id)
     assert run.outcome == "waiting"
@@ -114,10 +114,10 @@ async def test_runtime_dispatcher_drives_start_answer_restart_and_list_jobs() ->
     assert done.outcome == "passed"
 
     # Restart uniqueness enforced
-    r1 = await dispatcher.start(Mission("Again"), by="alice", restart_of=start_job.run_id)
+    r1 = await dispatcher.start(Goal("Again"), by="alice", restart_of=start_job.run_id)
     assert r1.restart_of == start_job.run_id
     with pytest.raises(AlreadyRestarted):
-        await dispatcher.start(Mission("Again 2"), by="alice", restart_of=start_job.run_id)
+        await dispatcher.start(Goal("Again 2"), by="alice", restart_of=start_job.run_id)
 
     # Filtering works per Dispatcher contract
     fetched = await dispatcher.job(start_job.job_id)
@@ -141,7 +141,7 @@ async def test_board_app_enforces_checkpoint_approvers_with_http_403() -> None:
     with TestClient(app) as client:
         started = client.post(
             "/api/runs",
-            json={"mission": "Review release"},
+            json={"goal": "Review release"},
             headers={"X-Factory-Name": "bob"},
         )
         assert started.status_code == 202
@@ -188,7 +188,7 @@ async def test_board_app_who_ignores_unverified_roles_header() -> None:
     with TestClient(app) as client:
         started = client.post(
             "/api/runs",
-            json={"mission": "Authenticated mission"},
+            json={"goal": "Authenticated goal"},
             headers={"X-Forwarded-User": "bob"},
         )
         assert started.status_code == 202
@@ -220,14 +220,14 @@ async def test_board_app_custom_authorizer_blocks_start_with_http_403() -> None:
     with TestClient(app) as client:
         denied = client.post(
             "/api/runs",
-            json={"mission": "Unauthorized start"},
+            json={"goal": "Unauthorized start"},
             headers={"X-Factory-Name": "guest"},
         )
         assert denied.status_code == 403
 
         allowed = client.post(
             "/api/runs",
-            json={"mission": "Authorized start"},
+            json={"goal": "Authorized start"},
             headers={"X-Factory-Name": "ops", "X-Factory-Roles": "operator"},
         )
         assert allowed.status_code == 202
@@ -241,7 +241,7 @@ async def test_board_app_streams_sse_events_and_exposes_cost_budget_badges() -> 
     dispatcher = InProcessRuntime().as_dispatcher(factory, store=store, background=False)
 
     # Run once and record non-zero cost so cost/budget badge is populated
-    job = await dispatcher.start(Mission("Measure cost"), by="alice")
+    job = await dispatcher.start(Goal("Measure cost"), by="alice")
     run = await store.get_run(job.run_id)
     updated = run.model_copy(
         update={

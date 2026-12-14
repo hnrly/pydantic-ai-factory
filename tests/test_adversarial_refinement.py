@@ -101,8 +101,8 @@ async def test_adversarial_refinement_retries_on_false_positive_and_passes_when_
     )
 
     @station
-    async def propose_rule(ctx: StationContext, mission: str) -> str:
-        res = await ctx.run_agent(agent, mission)
+    async def propose_rule(ctx: StationContext, goal: str) -> str:
+        res = await ctx.run_agent(agent, goal)
         return res.output
 
     store = MemoryStore()
@@ -150,8 +150,8 @@ async def test_adversarial_refinement_fails_gate_when_replay_consistency_or_fp_f
     )
 
     @station
-    async def propose_rule(ctx: StationContext, mission: str) -> str:
-        res = await ctx.run_agent(agent, mission)
+    async def propose_rule(ctx: StationContext, goal: str) -> str:
+        res = await ctx.run_agent(agent, goal)
         return res.output
 
     factory = Factory(name="rule-evolution", stations=(propose_rule,))

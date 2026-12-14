@@ -17,8 +17,8 @@ from pydantic_ai_factory import (
     REDACTED,
     Artifact,
     Factory,
+    Goal,
     MemoryStore,
-    Mission,
     RedactingFilter,
     SecretRedactor,
     StationContext,
@@ -152,7 +152,7 @@ def test_redact_artifact_preserves_clean_digest_and_rehashes_redacted_payload() 
 @pytest.mark.anyio
 async def test_board_api_redacts_secrets_in_run_detail_and_board_views(tmp_path: Path) -> None:
     @station
-    async def produce(ctx: StationContext, mission: Mission) -> str:
+    async def produce(ctx: StationContext, goal: Goal) -> str:
         return f"Connected to {_FAKE_URL} using {_FAKE_OPENAI}"
 
     def build_factory(model: Any) -> Factory:
@@ -162,7 +162,7 @@ async def test_board_api_redacts_secrets_in_run_detail_and_board_views(tmp_path:
     store = MemoryStore()
     dispatcher = SQLiteDispatcher(tmp_path / "jobs.db")
     factory = build_factory(None)
-    run = await factory.run(Mission(f"Deploy with {_FAKE_GH}"), store=store)
+    run = await factory.run(Goal(f"Deploy with {_FAKE_GH}"), store=store)
 
     app = board_app(build_factory, store, dispatcher)
     client = TestClient(app)

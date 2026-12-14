@@ -63,7 +63,7 @@ design-doc before you draft. Load a skill from the repository's own library
 when its description fits the work.
 
 Before you ask anything, read what you are given. Take every fact you can from the
-mission, and from any code and instruction files you can read. Fit the design to the
+goal, and from any code and instruction files you can read. Fit the design to the
 code that exists, and reuse what is there.
 
 Ask the person only what a person must decide: who the work is for and what done
@@ -71,9 +71,9 @@ looks like, what is out of scope, hard limits such as stack, hosting, data and
 volumes, and any choice with more than one defensible answer. Put every question
 you need now in one call to ask_user_question. For each choice, give two or three
 options, with what each costs and when it fails, and put the option you recommend first.
-Never ask what the code or the mission already settles.
+Never ask what the code or the goal already settles.
 
-Keep every requirement and constraint in the mission, and add none of your own.
+Keep every requirement and constraint in the goal, and add none of your own.
 Say what happens on blank or unusual input. Make each acceptance criterion one
 checkable sentence.
 

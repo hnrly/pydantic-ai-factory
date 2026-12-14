@@ -183,7 +183,7 @@ async def test_recorded_evidence_is_stored_with_lineage_and_reaches_the_gate() -
     store = MemoryStore()
     given = Artifact.create(Text(body="a b"))
 
-    result = await careful.run(given, store=store, run_id="r9", mission_id="m-1")
+    result = await careful.run(given, store=store, run_id="r9", goal_id="m-1")
 
     assert result.outcome == "passed"
     assert result.decision is not None and result.output_ref is not None
@@ -197,7 +197,7 @@ async def test_recorded_evidence_is_stored_with_lineage_and_reaches_the_gate() -
         artifact = await store.get(ref, payload_type)
         assert artifact.produced_by == producer
         assert artifact.inputs == (given.ref,)
-        assert (artifact.mission_id, artifact.methodologies) == ("m-1", ())
+        assert (artifact.goal_id, artifact.methodologies) == ("m-1", ())
     assert await store.exists(given.ref)
 
 
@@ -255,7 +255,7 @@ async def test_the_wrong_input_type_is_refused_before_anything_runs() -> None:
         ("hello", {}, "station 'watched' expected Text, not str"),
         (Text(body="x"), {"attempt": 0}, "attempt"),
         (Text(body="x"), {"run_id": " padded"}, "run_id"),
-        (Text(body="x"), {"mission_id": " "}, "mission_id must be non-empty"),
+        (Text(body="x"), {"goal_id": " "}, "goal_id must be non-empty"),
     ]
     for given, arguments, message in bad_calls:
         with pytest.raises(StationInputInvalid, match=message):

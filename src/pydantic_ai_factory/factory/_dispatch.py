@@ -1,6 +1,6 @@
 """The Dispatcher seam: how a process that never runs a factory queues work for one that does.
 
-A web process queues a mission to start, or a person's answer to apply, as a ``Job``.
+A web process queues a goal to start, or a person's answer to apply, as a ``Job``.
 Something else takes the job and does it. The protocol only queues work and reports on
 it. It has no claim: how work is taken from the queue is each dispatcher's own business,
 and a durable engine has its own way.
@@ -16,7 +16,7 @@ from pydantic import AwareDatetime, model_validator
 
 from ..contracts import FactoryError, Name, Record
 from ._answer import Answer
-from ._mission import Mission
+from ._goal import Goal
 
 JobState = Literal["queued", "claimed", "done", "failed"]
 """Where a job is: waiting to be taken, taken by a worker, or finished one way or the other."""
@@ -37,10 +37,10 @@ class AlreadyRestarted(FactoryError):
 
 
 class Job(Record):
-    """One piece of queued work: start a run of a mission, or apply an answer to a run.
+    """One piece of queued work: start a run of a goal, or apply an answer to a run.
 
     ``run_id`` is the run the job makes or answers. For a start job it is chosen when the
-    job is queued, so the run can be shown before a worker has saved it. ``mission`` is
+    job is queued, so the run can be shown before a worker has saved it. ``goal`` is
     set on a start job and only then; ``answer`` is set on an answer job and only then.
 
     ``restart_of`` names the old run, when a person started a run again. ``refused`` is
@@ -56,7 +56,7 @@ class Job(Record):
     kind: JobKind
     state: JobState
     by: Name
-    mission: Mission | None = None
+    goal: Goal | None = None
     answer: Answer | None = None
     restart_of: Name | None = None
     refused: bool = False
@@ -67,8 +67,8 @@ class Job(Record):
 
     @model_validator(mode="after")
     def _is_consistent(self) -> Self:
-        if (self.kind == "start") != (self.mission is not None):
-            raise ValueError("a start job holds a mission, and only a start job does")
+        if (self.kind == "start") != (self.goal is not None):
+            raise ValueError("a start job holds a goal, and only a start job does")
         if (self.kind == "answer") != (self.answer is not None):
             raise ValueError("an answer job holds an answer, and only an answer job does")
         if self.answer is not None and self.answer.run_id != self.run_id:
@@ -108,8 +108,8 @@ class Dispatcher(Protocol):
     touched the run, so it never hides the job that did.
     """
 
-    async def start(self, mission: Mission, *, by: str, restart_of: str | None = None) -> Job:
-        """Queue a new run of ``mission``, and choose its run id now.
+    async def start(self, goal: Goal, *, by: str, restart_of: str | None = None) -> Job:
+        """Queue a new run of ``goal``, and choose its run id now.
 
         With ``restart_of``, the job starts that old run again: in the same step, any
         open job of the old run fails with "Started again". Raises

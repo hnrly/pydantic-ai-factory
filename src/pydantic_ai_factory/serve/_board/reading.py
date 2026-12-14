@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, NamedTuple
 
-from ...factory import Dispatcher, Factory, Job, JobState, Mission, Run, RunNotFound, Store
+from ...factory import Dispatcher, Factory, Goal, Job, JobState, Run, RunNotFound, Store
 from .cards import first_line, link_restarts, run_card, start_card
 from .views import Card
 
@@ -29,7 +29,7 @@ class Found(NamedTuple):
     """One run's card, and what was read to make it, so a request reads each thing once.
 
     ``jobs`` are the run's jobs that could drive it or answer it, ``start`` the job that
-    queued its mission, and ``restart`` the job that started it again, where there is one.
+    queued its goal, and ``restart`` the job that started it again, where there is one.
     """
 
     card: Card
@@ -71,11 +71,11 @@ class BoardReader:
             return None
         return run if run.factory == self.factory.name else None
 
-    async def mission_of(self, run: Run) -> Mission | None:
-        if run.mission_ref is None:
+    async def goal_of(self, run: Run) -> Goal | None:
+        if run.goal_ref is None:
             return None
-        payload: Any = (await self.store.get(run.mission_ref, Mission)).payload
-        return payload if isinstance(payload, Mission) else Mission.model_validate(payload)
+        payload: Any = (await self.store.get(run.goal_ref, Goal)).payload
+        return payload if isinstance(payload, Goal) else Goal.model_validate(payload)
 
     # Jobs.
 
@@ -217,13 +217,13 @@ class BoardReader:
             live = [run for run in unique.values() if run.outcome in ("running", "waiting")]
             jobs = await self.jobs_for(live)
         made: list[Card] = []
-        missions: dict[str, str] = {}
+        goals: dict[str, str] = {}
         for run in unique.values():
-            key = run.mission_id or ""
-            if key not in missions:
-                mission = await self.mission_of(run)
-                missions[key] = first_line(mission.objective) if mission else ""
-            made.append(run_card(self.factory, run, missions[key], jobs.get(run.run_id, []), now))
+            key = run.goal_id or ""
+            if key not in goals:
+                goal = await self.goal_of(run)
+                goals[key] = first_line(goal.objective) if goal else ""
+            made.append(run_card(self.factory, run, goals[key], jobs.get(run.run_id, []), now))
         made += [start_card(job, now) for job in unsaved.values()]
         if links is None:
             links = await self.restarts(card.run_id for card in made)

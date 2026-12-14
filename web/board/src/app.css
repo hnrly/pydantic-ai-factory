@@ -14,7 +14,7 @@
 
   /* Column colours, kept to greys so the board stays quiet: pink is the one colour,
      and it means a card needs a person. Amber marks a stalled run. */
-  --strip-missions: #8a8a93;
+  --strip-goals: #8a8a93;
   --strip-station: #d4d4d8;
   --strip-done: #ffffff;
   --strip-stopped: #6e6e78;
@@ -494,7 +494,7 @@ button.needs:hover:not(:disabled) {
   padding-inline: 0.5rem;
 }
 
-/* The box at the top of Missions. */
+/* The box at the top of Goals. */
 .add {
   display: grid;
   gap: 0.5rem;
@@ -852,7 +852,7 @@ button.needs:hover:not(:disabled) {
   border-color: var(--hn-gray-4);
   color: var(--hn-gray-1);
 }
-.mission {
+.goal {
   margin: 0;
   max-width: 34ch;
   font-size: clamp(1.5rem, 3vw, 1.875rem);

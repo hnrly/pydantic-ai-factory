@@ -25,23 +25,23 @@ CardState = Literal[
     "starting",
     "running",
 ]
-Column = Literal["missions", "station", "done", "stopped"]
+Column = Literal["goals", "station", "done", "stopped"]
 Action = Literal["approve", "changes", "reject", "reply", "start_again"]
 
 
 class NewRun(BaseModel):
-    """A mission to start. Who starts it comes from the request, not the body."""
+    """A goal to start. Who starts it comes from the request, not the body."""
 
     model_config = ConfigDict(extra="forbid")
 
-    mission: str
+    goal: str
 
-    @field_validator("mission")
+    @field_validator("goal")
     @classmethod
     def _not_blank(cls, value: str) -> str:
         value = value.strip()
         if not value:
-            raise ValueError("the mission must not be blank")
+            raise ValueError("the goal must not be blank")
         return value
 
 
@@ -116,16 +116,16 @@ class ReworkCount(BaseModel):
 
 
 class Card(BaseModel):
-    """One run, or one mission queued but not yet started, as the board shows it.
+    """One run, or one goal queued but not yet started, as the board shows it.
 
-    ``column`` is ``"missions"`` for a mission whose run is not saved yet, ``"station"``,
+    ``column`` is ``"goals"`` for a goal whose run is not saved yet, ``"station"``,
     with the station in ``station``, or ``"done"`` or ``"stopped"``. ``queued`` is true
     while a job for the card is queued, or claimed with a claim that has not lapsed.
     ``needs_you`` is true when the card waits for a person and no answer is queued.
     """
 
     run_id: str
-    mission: str
+    goal: str
     column: Column
     station: str | None = None
     state: CardState
@@ -236,7 +236,7 @@ class TrackStop(BaseModel):
 
 
 HistoryKind = Literal[
-    "mission",
+    "goal",
     "attempt",
     "review",
     "evidence",
@@ -274,7 +274,7 @@ class RunDetail(Card):
     ``output`` is the work a waiting run offers, or a finished run's output, rendered by
     in its station's ``output_format``: text, Markdown or formatted JSON.
 
-    ``started_by`` is who added the mission, and ``created_at`` when. ``waiting_since``
+    ``started_by`` is who added the goal, and ``created_at`` when. ``waiting_since``
     is when a waiting run began to wait. ``track`` holds every station of the factory's
     shape, in order, with where the work is. ``history`` lists what happened to the run,
     newest first.

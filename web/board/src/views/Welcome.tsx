@@ -3,7 +3,7 @@ import { BANNER } from '../words';
 
 /**
  * The first screen: it asks for the person's name before anything else shows. The name
- * goes on every mission they add and every answer they give. It is not a sign-in.
+ * goes on every goal they add and every answer they give. It is not a sign-in.
  */
 export function Welcome({
   initial,
@@ -32,7 +32,7 @@ export function Welcome({
         </p>
         <h1 id="welcome-title">What’s your name?</h1>
         <p className="welcome-why">
-          The board puts it on every mission you add and every answer you give, so the team can see who did what.
+          The board puts it on every goal you add and every answer you give, so the team can see who did what.
         </p>
         <label htmlFor="name">Your name</label>
         <input

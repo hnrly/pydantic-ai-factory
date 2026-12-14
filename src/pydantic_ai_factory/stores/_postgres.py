@@ -75,7 +75,7 @@ _SCHEMA_STATEMENTS: tuple[str, ...] = (
         outcome TEXT NOT NULL,
         revision INTEGER NOT NULL,
         tenant TEXT,
-        mission_id TEXT,
+        goal_id TEXT,
         tags JSONB NOT NULL DEFAULT '[]'::jsonb,
         created_at TIMESTAMPTZ NOT NULL,
         updated_at TIMESTAMPTZ NOT NULL,
@@ -99,8 +99,8 @@ _SCHEMA_STATEMENTS: tuple[str, ...] = (
         "ON factory_runs (tenant, updated_at DESC, run_id DESC)"
     ),
     (
-        "CREATE INDEX IF NOT EXISTS idx_factory_runs_mission "
-        "ON factory_runs (mission_id, updated_at DESC, run_id DESC)"
+        "CREATE INDEX IF NOT EXISTS idx_factory_runs_goal "
+        "ON factory_runs (goal_id, updated_at DESC, run_id DESC)"
     ),
     "CREATE INDEX IF NOT EXISTS idx_factory_runs_tags ON factory_runs USING GIN (tags)",
 )
@@ -139,7 +139,7 @@ class PostgresStore(SyncReads):
     """Production :class:`Store` backed by PostgreSQL (``asyncpg``).
 
     Runs are stored in ``factory_runs`` as JSONB alongside indexed ``factory``, ``outcome``,
-    ``tenant``, ``mission_id``, ``tags`` (JSONB GIN), and ``updated_at`` columns.
+    ``tenant``, ``goal_id``, ``tags`` (JSONB GIN), and ``updated_at`` columns.
     Compare-and-swap on ``(run_id, revision)`` guarantees race-free concurrent answers.
 
     Pass ``artifact_store=ObjectArtifactStore.s3(...)`` to offload artifact payloads to S3/R2/GCS
@@ -290,7 +290,7 @@ class PostgresStore(SyncReads):
             if replaces is None:
                 row = await conn.fetchrow(
                     "INSERT INTO factory_runs "
-                    "(run_id, factory, outcome, revision, tenant, mission_id, tags, "
+                    "(run_id, factory, outcome, revision, tenant, goal_id, tags, "
                     "created_at, updated_at, data) "
                     "VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10::jsonb) "
                     "ON CONFLICT (run_id) DO NOTHING RETURNING run_id",
@@ -299,7 +299,7 @@ class PostgresStore(SyncReads):
                     run.outcome,
                     run.revision,
                     run.tenant,
-                    run.mission_id,
+                    run.goal_id,
                     tags_json,
                     run.created_at,
                     run.updated_at,
@@ -313,14 +313,14 @@ class PostgresStore(SyncReads):
                 row = await conn.fetchrow(
                     "UPDATE factory_runs SET "
                     "factory = $2, outcome = $3, revision = $4, tenant = $5, "
-                    "mission_id = $6, tags = $7::jsonb, updated_at = $8, data = $9::jsonb "
+                    "goal_id = $6, tags = $7::jsonb, updated_at = $8, data = $9::jsonb "
                     "WHERE run_id = $1 AND revision = $10 RETURNING run_id",
                     run.run_id,
                     run.factory,
                     run.outcome,
                     run.revision,
                     run.tenant,
-                    run.mission_id,
+                    run.goal_id,
                     tags_json,
                     run.updated_at,
                     data_text,
@@ -339,7 +339,7 @@ class PostgresStore(SyncReads):
         factory: str | None = None,
         tenant: str | None = None,
         tags: Sequence[str] | None = None,
-        mission_id: str | None = None,
+        goal_id: str | None = None,
         order: Literal["newest", "oldest"] = "newest",
         limit: int = 50,
         updated_after: datetime | None = None,
@@ -351,7 +351,7 @@ class PostgresStore(SyncReads):
             factory=factory,
             tenant=tenant,
             tags=tags,
-            mission_id=mission_id,
+            goal_id=goal_id,
             order=order,
             limit=limit,
             updated_after=updated_after,
@@ -375,8 +375,8 @@ class PostgresStore(SyncReads):
             conditions.append(f"factory = {_arg(listing.factory)}")
         if listing.tenant is not None:
             conditions.append(f"tenant = {_arg(listing.tenant)}")
-        if listing.mission_id is not None:
-            conditions.append(f"mission_id = {_arg(listing.mission_id)}")
+        if listing.goal_id is not None:
+            conditions.append(f"goal_id = {_arg(listing.goal_id)}")
         if listing.tags is not None:
             conditions.append(f"tags @> {_arg(json.dumps(sorted(listing.tags)))}::jsonb")
         if listing.updated_after is not None:

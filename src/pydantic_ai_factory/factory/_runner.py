@@ -32,7 +32,7 @@ from ..stations import (
 from ..stations._ask import ask_request, ask_result
 from ..stations._station import coerce, recorded_as
 from ._answer import Answer, Approve, Changes, Reject, Reply, reply_problem
-from ._mission import Mission, Outcome, Signal, signal_artifact
+from ._goal import FeedbackUnit, Goal, Outcome, Signal, signal_artifact
 from ._store import RunConflict, Store
 
 if TYPE_CHECKING:
@@ -115,8 +115,8 @@ class Run(Record):
     ``abandoned`` is set when ``Factory.abandon`` ended the run, which is then
     ``"errored"``.
 
-    ``mission_id`` is the id of the run's mission, and ``mission_ref`` names the artifact
-    that records it. When a run of a mission made by intake ends, ``outcome_signal``
+    ``goal_id`` is the id of the run's goal, and ``goal_ref`` names the artifact
+    that records it. When a run of a goal made by intake ends, ``outcome_signal``
     names the outcome signal it emitted.
 
     ``created_at`` is when the run was first saved, in UTC. It never changes.
@@ -141,10 +141,11 @@ class Run(Record):
     waiting: Waiting | None = None
     steps: tuple[StationResult, ...] = ()
     answers: tuple[Answer, ...] = ()
+    feedback_units: tuple[FeedbackUnit, ...] = ()
     reworked: dict[Name, int] = Field(default_factory=lambda: {})
     usage: UsageSummary = Field(default_factory=UsageSummary)
-    mission_id: Name | None = None
-    mission_ref: ArtifactRef | None = None
+    goal_id: Name | None = None
+    goal_ref: ArtifactRef | None = None
     tenant: Name | None = None
     tags: tuple[Name, ...] = ()
     outcome_signal: ArtifactRef | None = None
@@ -164,12 +165,12 @@ class Run(Record):
             raise ValueError("a waiting run is at the station where it stopped and waits")
         if self.abandoned is not None and self.outcome != "errored":
             raise ValueError("an abandoned run must have outcome 'errored'")
-        if (self.mission_id is None) != (self.mission_ref is None):
-            raise ValueError("a run names its mission's id and the mission's artifact together")
+        if (self.goal_id is None) != (self.goal_ref is None):
+            raise ValueError("a run names its goal's id and the goal's artifact together")
         if self.outcome_signal is not None and (
-            self.mission_id is None or self.outcome in ("running", "waiting")
+            self.goal_id is None or self.outcome in ("running", "waiting")
         ):
-            raise ValueError("only a run of a mission that has ended emits an outcome signal")
+            raise ValueError("only a run of a goal that has ended emits an outcome signal")
         if self.finished:
             if self.outcome not in ("passed", "failed"):
                 raise ValueError("a finished run either passed or failed")
@@ -415,13 +416,14 @@ class _Progress:
     deps: Any
     run_id: str
     incoming: Artifact[Any]
-    mission: Mission | None
-    mission_ref: ArtifactRef | None
+    goal: Goal | None
+    goal_ref: ArtifactRef | None
     on_step: OnStep | None
     budget: Budget | None = None
     saved: Run | None = None
     steps: list[StationResult] = field(default_factory=lambda: [])
     answers: list[Answer] = field(default_factory=lambda: [])
+    feedback_units: list[FeedbackUnit] = field(default_factory=lambda: [])
     reworked: Counter[str] = field(default_factory=lambda: Counter[str]())
     capability_hook: AgentCapabilityHook | None = None
     history_hook: AgentHistoryHook | None = None
@@ -446,8 +448,8 @@ class _Progress:
         return kept
 
     @property
-    def mission_id(self) -> str | None:
-        return None if self.mission is None else self.mission.id
+    def goal_id(self) -> str | None:
+        return None if self.goal is None else self.goal.id
 
     def record(
         self,
@@ -478,10 +480,11 @@ class _Progress:
             waiting=waiting,
             steps=tuple(self.steps),
             answers=tuple(self.answers),
+            feedback_units=tuple(self.feedback_units),
             reworked=dict(self.reworked),
             usage=self.usage,
-            mission_id=self.mission_id,
-            mission_ref=self.mission_ref,
+            goal_id=self.goal_id,
+            goal_ref=self.goal_ref,
             tenant=self.tenant,
             tags=self.tags,
             created_at=now if self.saved is None else self.saved.created_at,
@@ -489,7 +492,7 @@ class _Progress:
         )
 
     async def save(self, run: Run) -> Run:
-        run = await _emit_outcome(self.store, self.factory.name, self.mission, run)
+        run = await _emit_outcome(self.store, self.factory.name, self.goal, run)
         await self.store.put_run(run, replaces=self.saved)
         self.saved = run
         if self.on_step is not None:
@@ -497,22 +500,22 @@ class _Progress:
         return run
 
 
-async def _emit_outcome(store: Store, factory: str, mission: Mission | None, run: Run) -> Run:
-    """Store the outcome signal of a run that has ended, if intake made its mission."""
-    mission_ref = run.mission_ref
+async def _emit_outcome(store: Store, factory: str, goal: Goal | None, run: Run) -> Run:
+    """Store the outcome signal of a run that has ended, if intake made its goal."""
+    goal_ref = run.goal_ref
     if (
-        mission is None
-        or mission_ref is None
-        or not mission.signals
+        goal is None
+        or goal_ref is None
+        or not goal.signals
         or run.outcome in ("running", "waiting")
     ):
         return run
     outcome = Outcome(
         factory=factory,
         run_id=run.run_id,
-        mission_id=mission.id,
-        objective=mission.objective,
-        mission_ref=mission_ref,
+        goal_id=goal.id,
+        objective=goal.objective,
+        goal_ref=goal_ref,
         outcome=run.outcome,
         finished=run.finished,
         output_ref=run.output_ref,
@@ -533,14 +536,14 @@ def _trace_factory(factory: Factory, resumed: bool = False) -> AbstractContextMa
     )
 
 
-def _trace_mission(span: tracing.Span, run_id: str, mission: Mission | None) -> None:
-    """Put the run's id and its mission on the factory's span, as soon as they are known."""
+def _trace_goal(span: tracing.Span, run_id: str, goal: Goal | None) -> None:
+    """Put the run's id and its goal on the factory's span, as soon as they are known."""
     tracing.annotate(
         span,
         {
             "factory.run.id": run_id,
-            "factory.mission.id": mission.id if mission else None,
-            "factory.mission.objective": mission.objective if mission else None,
+            "factory.goal.id": goal.id if goal else None,
+            "factory.goal.objective": goal.objective if goal else None,
         },
     )
 
@@ -658,39 +661,39 @@ async def _run_factory(
     history_hook: AgentHistoryHook | None,
     span: tracing.Span,
 ) -> Run:
-    """Start a run: record its input and mission, then drive it."""
+    """Start a run: record its input and goal, then drive it."""
     first = factory.stations[0]
     given: object = input
     payload: object = cast("Artifact[Any]", given).payload if isinstance(given, Artifact) else given
     takes_text = first.input_type is str
-    mission: Mission | None = None
+    goal: Goal | None = None
     try:
-        if isinstance(payload, Mission):
-            mission = payload
+        if isinstance(payload, Goal):
+            goal = payload
         elif (
             isinstance(payload, str)
             and not isinstance(given, Artifact)
-            and (first.input_type is Mission or takes_text)
+            and (first.input_type is Goal or takes_text)
         ):
-            mission = Mission(payload)
-        if mission is not None and not isinstance(given, Artifact):
-            # A station that takes text is given the mission as its prompt.
-            payload = mission.as_prompt() if takes_text else mission
+            goal = Goal(payload)
+        if goal is not None and not isinstance(given, Artifact):
+            # A station that takes text is given the goal as its prompt.
+            payload = goal.as_prompt() if takes_text else goal
         payload = coerce(first.input_type, payload)
     except ValueError as error:
         raise StationInputInvalid(f"factory {factory.name!r} {error}") from error
     identifier = uuid.uuid4().hex if run_id is None else run_id
     if problem := check_name(identifier):
         raise StationInputInvalid(f"factory {factory.name!r}: run_id {problem}")
-    _trace_mission(span, identifier, mission)
+    _trace_goal(span, identifier, goal)
 
     incoming: Artifact[Any]
-    recorded: Artifact[Mission] | None = None
-    if mission is not None:
+    recorded: Artifact[Goal] | None = None
+    if goal is not None:
         recorded = (
-            cast("Artifact[Mission]", given)
+            cast("Artifact[Goal]", given)
             if isinstance(given, Artifact)
-            else Artifact.create(mission, inputs=mission.signals, mission_id=mission.id)
+            else Artifact.create(goal, inputs=goal.signals, goal_id=goal.id)
         )
         await store.put(recorded)
     if isinstance(given, Artifact):
@@ -700,7 +703,7 @@ async def _run_factory(
             payload,
             payload_type=str,
             inputs=[recorded.ref],
-            mission_id=recorded.payload.id,
+            goal_id=recorded.payload.id,
         )
     elif recorded is not None:
         incoming = recorded
@@ -714,8 +717,8 @@ async def _run_factory(
         deps=deps,
         run_id=identifier,
         incoming=incoming,
-        mission=mission,
-        mission_ref=None if recorded is None else recorded.ref,
+        goal=goal,
+        goal_ref=None if recorded is None else recorded.ref,
         on_step=on_step,
         budget=budget or factory.budget,
         capability_hook=capability_hook,
@@ -740,7 +743,7 @@ async def resume_factory(
 ) -> Run:
     """Do the work of :meth:`Factory.resume`, traced as one span of its own."""
     with _trace_factory(factory, resumed=True) as span:
-        # The mission's objective is added once the mission is read from the store.
+        # The goal's objective is added once the goal is read from the store.
         tracing.annotate(span, {"factory.run.id": answer.run_id})
         return _trace_run(
             span,
@@ -772,7 +775,7 @@ async def _resume_factory(
 ) -> Run:
     """Load the answer's run, check the answer fits it, then carry the run on."""
     run = await store.get_run(answer.run_id)
-    tracing.annotate(span, {"factory.mission.id": run.mission_id})
+    tracing.annotate(span, {"factory.goal.id": run.goal_id})
     if problem := factory.check(run, answer):
         if problem.stale:
             raise RunConflict(problem.reason)
@@ -789,27 +792,46 @@ async def _resume_factory(
         deps=deps,
         run_id=run.run_id,
         incoming=incoming,
-        mission=(
-            None if run.mission_ref is None else (await store.get(run.mission_ref, Mission)).payload
-        ),
-        mission_ref=run.mission_ref,
+        goal=(None if run.goal_ref is None else (await store.get(run.goal_ref, Goal)).payload),
+        goal_ref=run.goal_ref,
         on_step=on_step,
         budget=budget or factory.budget,
         saved=run,
         steps=list(run.steps),
         answers=list(run.answers),
+        feedback_units=list(run.feedback_units),
         reworked=Counter(run.reworked),
         capability_hook=capability_hook,
         history_hook=history_hook,
         tenant=run.tenant,
         tags=run.tags,
     )
-    _trace_mission(span, run.run_id, progress.mission)
+    _trace_goal(span, run.run_id, progress.goal)
     station_input = await store.get(step.input_ref, station.input_type)
 
     if isinstance(answer, Approve) and waiting.kind == "escalation":
         answer = answer.model_copy(update={"overrode": True})
     progress.answers.append(answer)
+    if isinstance(answer, Approve | Changes | Reject):
+        verdict: Literal["accepted", "changes_requested", "rejected"] = (
+            "accepted"
+            if isinstance(answer, Approve)
+            else "changes_requested"
+            if isinstance(answer, Changes)
+            else "rejected"
+        )
+        evidence_refs = (answer.work,) if answer.work is not None else ()
+        progress.feedback_units.append(
+            FeedbackUnit(
+                run_id=run.run_id,
+                goal_id=progress.goal.id if progress.goal is not None else None,
+                verdict=verdict,
+                note=answer.note or "",
+                evidence_refs=evidence_refs,
+                reviewer=answer.by,
+                created_at=answer.at,
+            )
+        )
     _trace_answer(run, waiting, answer)
 
     if isinstance(answer, Reply):
@@ -863,10 +885,8 @@ async def abandon_run(factory: Factory, run: Run, *, reason: str, by: str, store
         )
     except ValueError as error:
         raise CannotAbandon(f"run {run.run_id!r}: {error}") from error
-    mission = None if run.mission_ref is None else (await store.get(run.mission_ref, Mission))
-    ended = await _emit_outcome(
-        store, run.factory, None if mission is None else mission.payload, ended
-    )
+    goal = None if run.goal_ref is None else (await store.get(run.goal_ref, Goal))
+    ended = await _emit_outcome(store, run.factory, None if goal is None else goal.payload, ended)
     # A compare-and-swap on the revision that was read, as for every save. A worker still
     # driving the run saves with the old revision afterwards, and gets RunConflict.
     await store.put_run(ended, replaces=run)
@@ -916,7 +936,7 @@ async def _recover_factory(
     span: tracing.Span,
 ) -> Run:
     run = await store.get_run(run_id)
-    tracing.annotate(span, {"factory.mission.id": run.mission_id})
+    tracing.annotate(span, {"factory.goal.id": run.goal_id})
     if run.outcome != "running" or run.station is None:
         raise CannotRecover(
             f"run {run.run_id!r} is not running, so it cannot be recovered; "
@@ -940,15 +960,14 @@ async def _recover_factory(
         deps=deps,
         run_id=run.run_id,
         incoming=incoming,
-        mission=(
-            None if run.mission_ref is None else (await store.get(run.mission_ref, Mission)).payload
-        ),
-        mission_ref=run.mission_ref,
+        goal=(None if run.goal_ref is None else (await store.get(run.goal_ref, Goal)).payload),
+        goal_ref=run.goal_ref,
         on_step=on_step,
         budget=budget or factory.budget,
         saved=run,
         steps=list(run.steps),
         answers=list(run.answers),
+        feedback_units=list(run.feedback_units),
         reworked=Counter(run.reworked),
         capability_hook=capability_hook,
         history_hook=history_hook,
@@ -1033,7 +1052,7 @@ async def _recover_factory(
                 )
             station_input = await store.get(prior.output_ref, station.input_type)
 
-    _trace_mission(span, run.run_id, progress.mission)
+    _trace_goal(span, run.run_id, progress.goal)
     return await _drive(
         progress,
         index=index,
@@ -1075,7 +1094,7 @@ async def _drive(
             deps=progress.deps,
             run_id=progress.run_id,
             attempt=attempt,
-            mission_id=progress.mission_id,
+            goal_id=progress.goal_id,
             feedback=resume.feedback if resume is not None else feedback,
             conversations=progress.conversations(station.name) if resume is None else None,
             resume=resume,

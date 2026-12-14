@@ -6,7 +6,7 @@ from pydantic_ai_factory import Factory, SQLiteStore
 from pydantic_ai_factory.serve._board.history import track
 from pydantic_ai_factory.serve._board.views import TrackStop
 
-from .support import MISSION, running_run, wait
+from .support import GOAL, running_run, wait
 
 STATIONS = ["draft", "review"]
 
@@ -25,7 +25,7 @@ def test_a_mission_not_yet_saved_has_every_station_ahead() -> None:
 def test_a_live_run_is_here_at_its_station_and_a_stalled_one_is_stopped_there(
     factory: Factory, store: SQLiteStore
 ) -> None:
-    run = wait(factory.run(MISSION, store=store, run_id="run-1"))
+    run = wait(factory.run(GOAL, store=store, run_id="run-1"))
     assert run.station == "draft"
 
     assert states(track(STATIONS, run, "waiting")) == [

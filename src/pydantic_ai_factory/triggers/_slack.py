@@ -14,9 +14,9 @@ from typing import Any, cast
 from pydantic import Field
 
 from ..contracts import Name, Record, check_name
-from ..factory import Accept, Dispatcher, Factory, FactoryRuntime, Mission, Signal, Store
+from ..factory import Accept, Dispatcher, Factory, FactoryRuntime, Goal, Signal, Store
 from ._base import (
-    EventToMission,
+    EventToGoal,
     TriggerError,
     TriggerResult,
     TriggerSignatureError,
@@ -71,20 +71,20 @@ class SlackChallenge(Record):
     challenge: str
 
 
-def slack_mission(signal: Signal[Any]) -> Mission:
-    """Default mapper turning a ``Signal[SlackEvent]`` into a :class:`Mission`."""
+def slack_goal(signal: Signal[Any]) -> Goal:
+    """Default mapper turning a ``Signal[SlackEvent]`` into a :class:`Goal`."""
     event = signal.payload
     if not isinstance(event, SlackEvent):
-        raise TriggerError(f"slack_mission expects a SlackEvent, got {type(event).__name__}")
+        raise TriggerError(f"slack_goal expects a SlackEvent, got {type(event).__name__}")
     text = (event.text or "").strip()
     if not text:
-        raise TriggerError("Slack event has no text to form a mission")
+        raise TriggerError("Slack event has no text to form a goal")
     context = f"Slack {event.event_type}"
     if event.channel:
         context += f" in {event.channel}"
     if event.user:
         context += f" from {event.user}"
-    return Mission(f"{context}: {text}")
+    return Goal(f"{context}: {text}")
 
 
 @dataclass(frozen=True)
@@ -103,7 +103,7 @@ class SlackTrigger:
     event_types: tuple[str, ...] = ()
     channels: tuple[str, ...] = ()
     ignore_bots: bool = True
-    to_mission: EventToMission | None = None
+    to_goal: EventToGoal | None = None
 
     def __post_init__(self) -> None:
         if problem := check_name(self.name):
@@ -207,7 +207,7 @@ class SlackTrigger:
         dispatcher: Dispatcher | None = None,
         runtime: FactoryRuntime | None = None,
         accept: Accept | None = None,
-        to_mission: EventToMission | None = None,
+        to_goal: EventToGoal | None = None,
         by: str | None = None,
         start_run: bool = False,
         deps: Any = None,
@@ -234,7 +234,7 @@ class SlackTrigger:
             dispatcher=dispatcher,
             runtime=runtime,
             accept=accept,
-            to_mission=to_mission or self.to_mission,
+            to_goal=to_goal or self.to_goal,
             by=by,
             start_run=start_run,
             deps=deps,

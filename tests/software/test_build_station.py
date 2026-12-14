@@ -59,7 +59,7 @@ def _sample_design() -> Design:
                 topic="Return value", choice="hello world", reason="Requested", source="request"
             )
         ],
-        alternatives=[Alternative(title="Keep hi", rejected_because="Does not satisfy mission.")],
+        alternatives=[Alternative(title="Keep hi", rejected_because="Does not satisfy goal.")],
         changes=[Change(path="app.py", action="modify", what="Return 'hello world'.")],
         steps=[Step(title="Update app.py", done_when="greet() returns 'hello world'.")],
         verification=[

@@ -22,7 +22,7 @@ from pydantic_ai_factory.serve import SQLiteDispatcher, board_app
 from .support import (
     ADA,
     BEN,
-    MISSION,
+    GOAL,
     answer_jobs,
     built,
     serve,
@@ -119,7 +119,7 @@ def test_an_answer_with_no_name_gets_400(
             json={"kind": "approve", "revision": run.revision},
             headers={"X-Factory-Name": "  "},
         ),
-        client.post("/api/runs", json={"mission": MISSION}),
+        client.post("/api/runs", json={"goal": GOAL}),
         client.post(f"/api/runs/{run.run_id}/restart"),
     ]
 
@@ -135,7 +135,7 @@ def test_a_name_outside_latin_1_survives_the_header(
     client: TestClient, jobs: SQLiteDispatcher
 ) -> None:
     response = client.post(
-        "/api/runs", json={"mission": MISSION}, headers={"X-Factory-Name": quote("Łukasz")}
+        "/api/runs", json={"goal": GOAL}, headers={"X-Factory-Name": quote("Łukasz")}
     )
 
     assert response.status_code == 202
@@ -151,7 +151,7 @@ def test_a_reply_to_an_agents_question_is_built_from_the_runs_wait_and_queued(
 
     asker = Agent(FunctionModel(model), name="asker", capabilities=[AskPerson()])
     factory = Factory("colours", [station(asker)])
-    run = wait(factory.run(MISSION, store=store, run_id="asking"))
+    run = wait(factory.run(GOAL, store=store, run_id="asking"))
     with TestClient(board_app(built(factory), store, jobs)) as client:
         shown = client.get("/api/runs/asking").json()
         wrong = client.post(

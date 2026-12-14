@@ -22,17 +22,17 @@ function costLabel(cost: CostView): string {
 }
 
 /**
- * One card: its state's shape beside the mission, its badges as chips, then when it
+ * One card: its state's shape beside the goal, its badges as chips, then when it
  * last changed and the run's short id. The only action a card offers is "Start again".
  */
 export function CardView({ card, name }: { card: Card; name: string }) {
   const classes = ['card', `card-${card.state}`, card.needs_you ? 'card-needs-you' : ''].filter(Boolean).join(' ');
   return (
-    <article className={classes} aria-label={card.mission || card.run_id} data-run={card.run_id} data-column={columnOf(card)}>
+    <article className={classes} aria-label={card.goal || card.run_id} data-run={card.run_id} data-column={columnOf(card)}>
       <div className="card-head">
         <StateIcon pill={pillOf(card.state, card.waiting?.kind ?? null)} />
         <a className="card-title" href={`#/runs/${card.run_id}`}>
-          {card.mission || card.run_id}
+          {card.goal || card.run_id}
         </a>
       </div>
       <div className="badges">
@@ -75,7 +75,7 @@ function describe(card: Card): string {
   if (card.waiting && card.state === 'waiting') {
     return `${WAITING_LABEL[card.waiting.kind]}, for ${lasting(card.waiting.since)}`;
   }
-  if (card.state === 'queued' && card.column === 'missions') return `Waiting for a worker, added ${ago(card.updated_at)}`;
+  if (card.state === 'queued' && card.column === 'goals') return `Waiting for a worker, added ${ago(card.updated_at)}`;
   if (card.state === 'starting') return 'A worker is starting it';
   if (card.state === 'stalled') return `Stalled, last changed ${ago(card.updated_at)}`;
   if (card.state === 'earlier_version') return 'Made by an earlier version of this factory';

@@ -14,7 +14,7 @@ from pydantic import AwareDatetime
 
 from ..contracts import Name, Record, check_name
 from ..factory import Accept, Dispatcher, Factory, FactoryRuntime, Signal, Store
-from ._base import EventToMission, TriggerError, TriggerResult, deliver_signal
+from ._base import EventToGoal, TriggerError, TriggerResult, deliver_signal
 
 
 def _parse_cron_field(expr: str, minimum: int, maximum: int, field_name: str) -> frozenset[int]:
@@ -223,7 +223,7 @@ class CronTrigger:
     name: Name = "cron"
     source: Name | None = None
     timezone: str = "UTC"
-    to_mission: EventToMission | None = None
+    to_goal: EventToGoal | None = None
 
     def __post_init__(self) -> None:
         if problem := check_name(self.name):
@@ -279,7 +279,7 @@ class CronTrigger:
         dispatcher: Dispatcher | None = None,
         runtime: FactoryRuntime | None = None,
         accept: Accept | None = None,
-        to_mission: EventToMission | None = None,
+        to_goal: EventToGoal | None = None,
         by: str | None = None,
         start_run: bool = False,
         deps: Any = None,
@@ -296,7 +296,7 @@ class CronTrigger:
             dispatcher=dispatcher,
             runtime=runtime,
             accept=accept,
-            to_mission=to_mission or self.to_mission,
+            to_goal=to_goal or self.to_goal,
             by=by,
             start_run=start_run,
             deps=deps,
@@ -312,7 +312,7 @@ class CronTrigger:
         dispatcher: Dispatcher | None = None,
         runtime: FactoryRuntime | None = None,
         accept: Accept | None = None,
-        to_mission: EventToMission | None = None,
+        to_goal: EventToGoal | None = None,
         by: str | None = None,
         start_run: bool = False,
         deps: Any = None,
@@ -352,7 +352,7 @@ class CronTrigger:
                 dispatcher=dispatcher,
                 runtime=runtime,
                 accept=accept,
-                to_mission=to_mission,
+                to_goal=to_goal,
                 by=by,
                 start_run=start_run,
                 deps=deps,

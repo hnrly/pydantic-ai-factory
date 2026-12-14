@@ -1,11 +1,11 @@
 ---
 title: Factories
-description: A factory is a named list of stations. You run a mission through it and get back a record of what happened.
+description: A factory is a named list of stations. You run a goal through it and get back a record of what happened.
 ---
 
 # Factories
 
-A factory is a named, ordered list of [stations](stations.md). You give it a mission, and each station's output becomes the next station's input. The factory holds no state of its own: running it returns a `Run`, a plain record of what happened, which is also kept in the [store](stores.md).
+A factory is a named, ordered list of [stations](stations.md). You give it a goal, and each station's output becomes the next station's input. The factory holds no state of its own: running it returns a `Run`, a plain record of what happened, which is also kept in the [store](stores.md).
 
 ```python
 from pydantic_ai import Agent
@@ -37,7 +37,7 @@ Name a factory for what it makes, such as `"software"`, not for one piece of wor
 | `factory.shape()` | Says what the factory looks like, as plain data. See [what a factory looks like](#what-a-factory-looks-like). |
 | `run_sync`, `resume_sync`, `abandon_sync` | The same as `run`, `resume` and `abandon`, for code that is not async. |
 
-`input` is the first station's input. A plain string becomes a [`Mission`](missions.md) when that station takes a mission or a string; a station that takes a string is given the mission as its prompt. Both calls also take `deps=`, which every station receives as `ctx.deps`.
+`input` is the first station's input. A plain string becomes a [`Goal`](goals.md) when that station takes a goal or a string; a station that takes a string is given the goal as its prompt. Both calls also take `deps=`, which every station receives as `ctx.deps`.
 
 ## The run
 

@@ -51,7 +51,7 @@ from pydantic_ai_factory.methodologies import (
 
 pytestmark = pytest.mark.anyio
 
-MISSION = "A to-do list web page where I can add tasks and tick them off."
+GOAL = "A to-do list web page where I can add tasks and tick them off."
 DRAFT = "One page. Type a task and press Enter to add it; tick its box to mark it done."
 FIXED = DRAFT + " Pressing Enter on a blank task adds nothing."
 BLANK: dict[str, Any] = {
@@ -159,7 +159,7 @@ async def test_a_clean_first_round_passes_and_stamps_the_methodology() -> None:
     agent, _ = designer(author, pond)
     store = MemoryStore()
 
-    result = await station(agent).run(MISSION, store=store)
+    result = await station(agent).run(GOAL, store=store)
 
     assert result.outcome == "passed"
     assert result.decision is not None
@@ -179,10 +179,10 @@ async def test_a_goldfish_sees_only_the_draft_its_job_and_its_standard() -> None
     pond = Pond(newcomer=[CLEAR], critique=[{"findings": []}])
     agent, method = designer(author, pond)
 
-    await station(agent).run(MISSION, store=MemoryStore())
+    await station(agent).run(GOAL, store=MemoryStore())
 
     [prompt] = pond.prompts["critique"]
-    assert DRAFT in prompt and MISSION not in prompt
+    assert DRAFT in prompt and GOAL not in prompt
     critic = method._agents["critique"]  # pyright: ignore[reportPrivateUsage]
     assert critic.name == "goldfish-critique"
     instructions = str(critic._instructions)  # pyright: ignore[reportPrivateUsage]
@@ -195,7 +195,7 @@ async def test_a_major_goes_back_to_the_author_who_fixes_it_in_the_same_conversa
     agent, _ = designer(author, pond)
     store = MemoryStore()
 
-    result = await station(agent).run(MISSION, store=store)
+    result = await station(agent).run(GOAL, store=store)
 
     assert result.outcome == "passed"
     assert result.decision is not None
@@ -216,7 +216,7 @@ async def test_a_nit_never_blocks_a_round() -> None:
     agent, _ = designer(author, pond)
     store = MemoryStore()
 
-    result = await station(agent).run(MISSION, store=store)
+    result = await station(agent).run(GOAL, store=store)
 
     assert (result.outcome, author.calls) == ("passed", 1)
     [report] = await reports_of(result, store)
@@ -232,7 +232,7 @@ async def test_findings_are_numbered_by_round_goldfish_and_order() -> None:
     agent, _ = designer(author, pond)
     store = MemoryStore()
 
-    result = await station(agent).run(MISSION, store=store)
+    result = await station(agent).run(GOAL, store=store)
 
     ids = [f.id for report in await reports_of(result, store) for f in report.findings]
     assert ids == [
@@ -254,7 +254,7 @@ async def test_a_contested_finding_goes_to_a_person_as_an_escalation() -> None:
     agent, _ = designer(author, pond)
     store = MemoryStore()
 
-    result = await station(agent).run(MISSION, store=store)
+    result = await station(agent).run(GOAL, store=store)
 
     assert result.outcome == "waiting"
     assert result.waiting is not None and result.waiting.kind == "escalation"
@@ -277,7 +277,7 @@ async def test_an_escalated_finding_goes_to_a_person_as_an_escalation() -> None:
     pond = Pond(newcomer=[CLEAR], critique=[{"findings": [BLANK]}, {"findings": []}])
     agent, _ = designer(author, pond)
 
-    result = await station(agent).run(MISSION, store=MemoryStore())
+    result = await station(agent).run(GOAL, store=MemoryStore())
 
     assert result.waiting is not None and result.waiting.kind == "escalation"
     assert result.waiting.reasons[0].startswith("r1-critique-1 escalated:")
@@ -289,7 +289,7 @@ async def test_a_nit_cannot_be_contested() -> None:
     pond = Pond(newcomer=[CLEAR], critique=[{"findings": [BLANK, NIT]}, {"findings": []}])
     agent, _ = designer(author, pond, rounds=3)
 
-    result = await station(agent).run(MISSION, store=MemoryStore())
+    result = await station(agent).run(GOAL, store=MemoryStore())
 
     assert result.outcome == "passed"
     told = [str(getattr(part, "content", "")) for m in author.seen[2] for part in m.parts]
@@ -302,7 +302,7 @@ async def test_a_finding_still_open_when_the_rounds_run_out_goes_to_a_person() -
     agent, _ = designer(author, pond)
     store = MemoryStore()
 
-    result = await station(agent).run(MISSION, store=store)
+    result = await station(agent).run(GOAL, store=store)
 
     assert (result.outcome, author.calls) == ("waiting", 2)
     assert result.waiting is not None and result.waiting.kind == "escalation"
@@ -317,7 +317,7 @@ async def test_a_goldfish_that_fails_means_the_station_did_not_run() -> None:
     pond = Pond(newcomer=[CLEAR], critique=[TimeoutError("the model did not answer")])
     agent, _ = designer(author, pond)
 
-    result = await station(agent).run(MISSION, store=MemoryStore())
+    result = await station(agent).run(GOAL, store=MemoryStore())
 
     assert result.outcome == "did_not_run"
     assert result.decision is None
@@ -332,7 +332,7 @@ async def test_the_author_may_ask_a_question_and_the_run_waits_for_the_answer() 
     software = Factory("software", [station(agent)])
     store = MemoryStore()
 
-    run = await software.run(MISSION, store=store)
+    run = await software.run(GOAL, store=store)
 
     assert run.waiting is not None and run.waiting.kind == "tool-calls"
     assert pond.prompts["critique"] == []
@@ -365,7 +365,7 @@ async def test_a_finding_contested_before_a_question_still_goes_to_a_person(
     software = Factory("software", [station(agent)])
     store = MemoryStore()
 
-    done = await answer_questions(software, await software.run(MISSION, store=store), store)
+    done = await answer_questions(software, await software.run(GOAL, store=store), store)
 
     assert done.waiting is not None and done.waiting.kind == "escalation"
     assert done.waiting.reasons == (
@@ -382,7 +382,7 @@ async def test_a_question_between_rounds_does_not_reset_the_round_count() -> Non
     software = Factory("software", [station(agent)])
     store = MemoryStore()
 
-    done = await answer_questions(software, await software.run(MISSION, store=store), store)
+    done = await answer_questions(software, await software.run(GOAL, store=store), store)
 
     assert done.waiting is not None and done.waiting.kind == "escalation"
     assert done.waiting.reasons == (
@@ -396,7 +396,7 @@ async def test_goldfish_requests_count_once_against_the_authors_usage() -> None:
     pond = Pond(newcomer=[CLEAR], critique=[{"findings": []}])
     agent, _ = designer(author, pond)
 
-    result = await agent.run(MISSION)
+    result = await agent.run(GOAL)
 
     assert result.usage.requests == 3  # the author, then two goldfish
 
@@ -407,7 +407,7 @@ async def test_goldfish_stop_when_the_authors_request_limit_is_reached() -> None
     agent, _ = designer(author, pond)
 
     with pytest.raises(UsageLimitExceeded):
-        await agent.run(MISSION, usage_limits=UsageLimits(request_limit=2))
+        await agent.run(GOAL, usage_limits=UsageLimits(request_limit=2))
     assert pond.prompts["critique"] == []
 
 
@@ -416,7 +416,7 @@ async def test_elephant_goldfish_brings_ask_person_so_the_author_can_ask() -> No
     pond = Pond(newcomer=[CLEAR], critique=[{"findings": []}])
     agent, _ = designer(author, pond)
 
-    await station(agent).run(MISSION, store=MemoryStore())
+    await station(agent).run(GOAL, store=MemoryStore())
 
     assert sorted(author.tools[0]) == sorted([ASK, "contest", "escalate", "load_capability"])
     assert "3 rounds of questions" in author.instructions[0]
@@ -427,7 +427,7 @@ async def test_with_ask_none_elephant_goldfish_gives_the_author_no_way_to_ask() 
     pond = Pond(newcomer=[CLEAR], critique=[{"findings": []}])
     agent, _ = designer(author, pond, asks=False)
 
-    await station(agent).run(MISSION, store=MemoryStore())
+    await station(agent).run(GOAL, store=MemoryStore())
 
     assert sorted(author.tools[0]) == ["contest", "escalate", "load_capability"]
 
@@ -440,7 +440,7 @@ async def test_an_ask_person_the_agent_lists_wins_over_the_one_elephant_goldfish
         FunctionModel(author), name="designer", capabilities=[method, AskPerson(max_rounds=1)]
     )
 
-    await station(agent).run(MISSION, store=MemoryStore())
+    await station(agent).run(GOAL, store=MemoryStore())
 
     assert author.tools[0].count(ASK) == 1
     assert "1 round of questions" in author.instructions[0]
@@ -472,14 +472,14 @@ async def test_on_resume_a_replayed_author_call_keeps_its_reports() -> None:
     )
 
     @station
-    async def design(ctx: StationContext, mission: str) -> str:
-        drafted = await ctx.run_agent(agent, mission)
+    async def design(ctx: StationContext, goal: str) -> str:
+        drafted = await ctx.run_agent(agent, goal)
         await ctx.run_agent(checker, drafted.output)
         return drafted.output
 
     software = Factory("software", [design])
     store = MemoryStore()
-    run = await software.run(MISSION, store=store)
+    run = await software.run(GOAL, store=store)
     done = await software.resume(run.reply("Yes.", by="ada"), store=store)
 
     assert done.outcome == "passed"
@@ -501,7 +501,7 @@ async def test_by_default_the_goldfish_use_the_authors_model() -> None:
     method = ElephantGoldfish(goldfish=POND)
     agent = Agent(FunctionModel(model), name="designer", capabilities=[method])
 
-    result = await station(agent).run(MISSION, store=MemoryStore())
+    result = await station(agent).run(GOAL, store=MemoryStore())
 
     assert result.outcome == "passed"
 
@@ -512,11 +512,11 @@ async def test_a_last_round_of_a_different_draft_fails_the_gate() -> None:
     agent, _ = designer(author, pond)
 
     @station
-    async def design(ctx: StationContext, mission: str) -> str:
-        drafted = await ctx.run_agent(agent, mission)
+    async def design(ctx: StationContext, goal: str) -> str:
+        drafted = await ctx.run_agent(agent, goal)
         return drafted.output + " Edited after review."
 
-    result = await design.run(MISSION, store=MemoryStore())
+    result = await design.run(GOAL, store=MemoryStore())
 
     assert result.outcome == "failed"
     assert result.decision is not None
@@ -535,7 +535,7 @@ async def test_a_structured_draft_is_reviewed_as_json() -> None:
     method = ElephantGoldfish(goldfish=POND, model=FunctionModel(pond))
     agent = Agent(FunctionModel(model), name="designer", output_type=Design, capabilities=[method])
 
-    result = await station(agent).run(MISSION, store=MemoryStore())
+    result = await station(agent).run(GOAL, store=MemoryStore())
 
     assert result.outcome == "passed"
     assert '"summary"' in pond.prompts["critique"][0]
@@ -546,7 +546,7 @@ def test_on_an_agent_of_its_own_it_reviews_and_revises_like_any_capability() -> 
     pond = Pond(newcomer=[CLEAR], critique=[{"findings": [BLANK]}, {"findings": []}])
     agent, _ = designer(author, pond)
 
-    result = agent.run_sync(MISSION, retries={"output": 3})
+    result = agent.run_sync(GOAL, retries={"output": 3})
 
     assert result.output == FIXED
     assert author.calls == 2
@@ -591,7 +591,7 @@ def test_a_deferred_question_is_not_reviewed_as_a_draft() -> None:
     pond = Pond(newcomer=[CLEAR], critique=[{"findings": []}])
     agent, _ = designer(author, pond)
 
-    result = agent.run_sync(MISSION, output_type=[str, DeferredToolRequests])
+    result = agent.run_sync(GOAL, output_type=[str, DeferredToolRequests])
 
     assert isinstance(result.output, DeferredToolRequests)
     assert pond.prompts["critique"] == []
@@ -617,7 +617,7 @@ async def test_goldfish_read_the_text_from_to_text() -> None:
         FunctionModel(drafts_a_design), name="designer", output_type=Design, capabilities=[method]
     )
 
-    result = await station(agent).run(MISSION, store=MemoryStore())
+    result = await station(agent).run(GOAL, store=MemoryStore())
 
     assert result.outcome == "passed"  # the gate still checks the exact output
     for prompt in (pond.prompts["newcomer"][0], pond.prompts["critique"][0]):
@@ -630,12 +630,12 @@ async def test_only_goldfish_that_see_the_request_get_it() -> None:
     method = ElephantGoldfish(goldfish=(*POND, seeing), model=FunctionModel(pond))
     agent = Agent(FunctionModel(Author(DRAFT)), name="designer", capabilities=[method])
 
-    await station(agent).run(MISSION, store=MemoryStore())
+    await station(agent).run(GOAL, store=MemoryStore())
 
     [ready] = pond.prompts["ready"]
-    assert "<request-" in ready and MISSION in ready
+    assert "<request-" in ready and GOAL in ready
     for name in ("newcomer", "critique"):
-        assert "<request-" not in pond.prompts[name][0] and MISSION not in pond.prompts[name][0]
+        assert "<request-" not in pond.prompts[name][0] and GOAL not in pond.prompts[name][0]
 
 
 async def test_a_request_function_chooses_the_request_goldfish_see() -> None:
@@ -650,10 +650,10 @@ async def test_a_request_function_chooses_the_request_goldfish_see() -> None:
     )
     agent = Agent(FunctionModel(Author(DRAFT)), name="designer", capabilities=[method])
 
-    await agent.run(MISSION)
+    await agent.run(GOAL)
 
     [prompt] = pond.prompts["newcomer"]
-    assert "The brief, as the person wrote it." in prompt and MISSION not in prompt
+    assert "The brief, as the person wrote it." in prompt and GOAL not in prompt
 
 
 async def test_critique_gets_the_explain_back() -> None:
@@ -661,7 +661,7 @@ async def test_critique_gets_the_explain_back() -> None:
     method = ElephantGoldfish(goldfish=(*POND, READY), model=FunctionModel(pond))
     agent = Agent(FunctionModel(Author(DRAFT)), name="designer", capabilities=[method])
 
-    await agent.run(MISSION)
+    await agent.run(GOAL)
 
     [critique] = pond.prompts["critique"]
     marker = critique.split("The marker for this review is ")[1].split(".")[0]
@@ -688,7 +688,7 @@ async def test_capabilities_reach_every_goldfish() -> None:
     )
     agent = Agent(FunctionModel(Author(DRAFT)), name="designer", capabilities=[method])
 
-    await agent.run(MISSION)
+    await agent.run(GOAL)
 
     assert pond.tools == {
         "newcomer": ["read_file"],
@@ -720,7 +720,7 @@ async def test_goldfish_after_comprehension_run_together() -> None:
     agent = Agent(FunctionModel(Author(DRAFT)), name="designer", capabilities=[method])
     store = MemoryStore()
 
-    result = await station(agent).run(MISSION, store=store)
+    result = await station(agent).run(GOAL, store=store)
 
     assert result.outcome == "passed"
     assert order[0] == "newcomer" and sorted(order[1:]) == ["critique", "ready"]
@@ -735,7 +735,7 @@ async def test_defaults_send_the_json_draft_as_before() -> None:
         FunctionModel(drafts_a_design), name="designer", output_type=Design, capabilities=[method]
     )
 
-    await station(agent).run(MISSION, store=MemoryStore())
+    await station(agent).run(GOAL, store=MemoryStore())
 
     [prompt] = pond.prompts["ready"]
     marker = prompt.split("The marker for this review is ")[1].split(".")[0]
@@ -788,7 +788,7 @@ def test_a_goldfish_with_bad_kinds_or_limits_is_refused(
         ({"capabilities": "files"}, "capabilities must be a list of capabilities"),
         ({"capabilities": ("files",)}, "'files' is not a capability"),
         ({"to_text": "markdown"}, "to_text must be a function"),
-        ({"request": "the mission"}, "request must be a function"),
+        ({"request": "the goal"}, "request must be a function"),
     ],
 )
 def test_elephant_goldfish_refuses_what_it_cannot_give_the_goldfish(
@@ -849,7 +849,7 @@ async def test_a_quote_not_in_the_draft_is_retried() -> None:
     agent, _ = designer(author, pond)
     store = MemoryStore()
 
-    result = await station(agent).run(MISSION, store=store)
+    result = await station(agent).run(GOAL, store=store)
 
     assert result.outcome == "passed"
     assert len(pond.prompts["critique"]) == 3  # round 1 asked twice, round 2 once
@@ -865,7 +865,7 @@ async def test_a_quote_still_wrong_is_dropped_with_a_note() -> None:
     agent, _ = designer(author, pond)
     store = MemoryStore()
 
-    result = await station(agent).run(MISSION, store=store)
+    result = await station(agent).run(GOAL, store=store)
 
     assert result.outcome == "passed"
     assert len(pond.prompts["critique"]) == 3  # the first try and two retries
@@ -886,7 +886,7 @@ async def test_a_kind_the_goldfish_does_not_have_is_retried() -> None:
     agent = Agent(FunctionModel(Author(DRAFT)), name="designer", capabilities=[method])
     store = MemoryStore()
 
-    result = await station(agent).run(MISSION, store=store)
+    result = await station(agent).run(GOAL, store=store)
 
     assert result.outcome == "passed"
     assert len(pond.prompts["critique"]) == 2
@@ -900,7 +900,7 @@ async def test_more_findings_than_max_findings_are_retried() -> None:
     agent = Agent(FunctionModel(Author(DRAFT)), name="designer", capabilities=[method])
     store = MemoryStore()
 
-    result = await station(agent).run(MISSION, store=store)
+    result = await station(agent).run(GOAL, store=store)
 
     assert len(pond.prompts["critique"]) == 2
     [report] = await reports_of(result, store)
@@ -914,7 +914,7 @@ async def test_a_contest_citing_a_field_settles_when_asked() -> None:
     agent, _ = reviewed_design(author, pond, settle_contests=True)
     store = MemoryStore()
 
-    result = await station(agent).run(MISSION, store=store)
+    result = await station(agent).run(GOAL, store=store)
 
     assert result.outcome == "passed"
     assert replies_to(author.seen[2], "contest") == [
@@ -934,7 +934,7 @@ async def test_a_contest_without_settle_contests_goes_to_a_person() -> None:
     pond = Pond(newcomer=[CLEAR], critique=[{"findings": [UNSAID]}, {"findings": []}])
     agent, _ = reviewed_design(author, pond)
 
-    result = await station(agent).run(MISSION, store=MemoryStore())
+    result = await station(agent).run(GOAL, store=MemoryStore())
 
     assert result.waiting is not None and result.waiting.kind == "escalation"
     assert result.waiting.reasons == (
@@ -951,7 +951,7 @@ async def test_a_contest_citing_a_missing_field_does_not_settle() -> None:
     pond = Pond(newcomer=[CLEAR], critique=[{"findings": [UNSAID]}, {"findings": []}])
     agent, _ = reviewed_design(author, pond, settle_contests=True)
 
-    result = await station(agent).run(MISSION, store=MemoryStore())
+    result = await station(agent).run(GOAL, store=MemoryStore())
 
     assert result.waiting is not None and result.waiting.kind == "escalation"
     assert replies_to(author.seen[2], "contest") == [
@@ -974,7 +974,7 @@ async def test_a_contest_citing_a_missing_path_does_not_settle(repo: Path) -> No
     pond = Pond(newcomer=[CLEAR], critique=[{"findings": [UNSAID]}, {"findings": []}])
     agent, _ = reviewed_design(author, pond, LocalWorkspace(repo), settle_contests=True)
 
-    result = await station(agent).run(MISSION, store=MemoryStore())
+    result = await station(agent).run(GOAL, store=MemoryStore())
 
     assert result.waiting is not None and result.waiting.kind == "escalation"
     assert replies_to(author.seen[2], "contest") == [
@@ -991,7 +991,7 @@ async def test_a_contest_citing_a_path_that_exists_settles_when_asked(repo: Path
     pond = Pond(newcomer=[CLEAR], critique=[{"findings": [UNSAID]}, {"findings": []}])
     agent, _ = reviewed_design(author, pond, LocalWorkspace(repo), settle_contests=True)
 
-    result = await station(agent).run(MISSION, store=MemoryStore())
+    result = await station(agent).run(GOAL, store=MemoryStore())
 
     assert result.outcome == "passed"
 
@@ -1003,7 +1003,7 @@ async def test_a_path_cannot_be_checked_without_a_workspace() -> None:
     pond = Pond(newcomer=[CLEAR], critique=[{"findings": [UNSAID]}, {"findings": []}])
     agent, _ = reviewed_design(author, pond, settle_contests=True)
 
-    result = await station(agent).run(MISSION, store=MemoryStore())
+    result = await station(agent).run(GOAL, store=MemoryStore())
 
     assert result.waiting is not None and result.waiting.kind == "escalation"
     assert "no workspace is attached" in replies_to(author.seen[2], "contest")[0]
@@ -1019,7 +1019,7 @@ async def test_a_repeat_of_a_settled_finding_settles() -> None:
     agent, _ = reviewed_design(author, pond, settle_contests=True, rounds=3)
     store = MemoryStore()
 
-    result = await station(agent).run(MISSION, store=store)
+    result = await station(agent).run(GOAL, store=store)
 
     assert result.outcome == "passed"
     second = (await reports_of(result, store))[1]
@@ -1042,7 +1042,7 @@ async def test_a_settled_contest_stays_settled_after_a_question(together: bool) 
     software = Factory("software", [station(agent)])
     store = MemoryStore()
 
-    done = await answer_questions(software, await software.run(MISSION, store=store), store)
+    done = await answer_questions(software, await software.run(GOAL, store=store), store)
 
     assert done.outcome == "passed"
 
@@ -1056,7 +1056,7 @@ async def test_two_clean_rounds_are_needed_when_asked() -> None:
     agent, _ = designer(author, pond, rounds=4, clean_rounds=2)
     store = MemoryStore()
 
-    result = await station(agent).run(MISSION, store=store)
+    result = await station(agent).run(GOAL, store=store)
 
     assert result.outcome == "passed"
     assert result.decision is not None
@@ -1072,7 +1072,7 @@ async def test_the_second_clean_round_reads_the_same_draft() -> None:
     agent, _ = designer(author, pond, clean_rounds=2)
     store = MemoryStore()
 
-    result = await station(agent).run(MISSION, store=store)
+    result = await station(agent).run(GOAL, store=store)
 
     assert result.outcome == "passed"
     assert author.calls == 1  # the author did not take a turn between the clean rounds
@@ -1088,7 +1088,7 @@ async def test_defaults_keep_one_clean_round() -> None:
     agent, method = designer(author, pond)
     store = MemoryStore()
 
-    result = await station(agent).run(MISSION, store=store)
+    result = await station(agent).run(GOAL, store=store)
 
     assert (method.clean_rounds, method.settle_contests) == (1, False)
     assert result.outcome == "passed"
@@ -1171,7 +1171,7 @@ async def test_the_author_is_offered_the_method_skills() -> None:
     pond = Pond(newcomer=[CLEAR], critique=[{"findings": []}])
     agent, method = designer(author, pond)
 
-    result = await agent.run(MISSION)
+    result = await agent.run(GOAL)
 
     assert result.output == DRAFT
     assert catalogue(author.instructions[0]) == list(AUTHOR_SKILLS)
@@ -1191,7 +1191,7 @@ async def test_no_goldfish_means_no_review() -> None:
     agent = Agent(FunctionModel(author), name="designer", capabilities=[method, AskPerson()])
     store = MemoryStore()
 
-    result = await station(agent).run(MISSION, store=store)
+    result = await station(agent).run(GOAL, store=store)
 
     assert result.outcome == "passed"
     assert result.decision is not None
@@ -1211,7 +1211,7 @@ async def test_no_goldfish_still_offers_the_method_skills() -> None:
     method = ElephantGoldfish(goldfish=())
     agent = Agent(FunctionModel(author), name="designer", capabilities=[method])
 
-    await agent.run(MISSION)
+    await agent.run(GOAL)
 
     assert catalogue(author.instructions[0]) == list(AUTHOR_SKILLS)
     assert method.get_instructions() == LOADS_ITS_SKILLS
@@ -1322,7 +1322,7 @@ async def test_the_method_offers_its_skills_where_a_local_workspace_cannot_start
     pond = Pond(newcomer=[CLEAR], critique=[{"findings": []}])
     agent, _ = designer(author, pond)
 
-    result = await agent.run(MISSION)
+    result = await agent.run(GOAL)
 
     assert result.output == DRAFT
     assert catalogue(author.instructions[0]) == list(AUTHOR_SKILLS)

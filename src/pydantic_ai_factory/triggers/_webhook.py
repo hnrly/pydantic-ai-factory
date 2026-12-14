@@ -15,7 +15,7 @@ from pydantic import Field
 from ..contracts import Name, Record, check_name
 from ..factory import Accept, Dispatcher, Factory, FactoryRuntime, Signal, Store
 from ._base import (
-    EventToMission,
+    EventToGoal,
     TriggerError,
     TriggerResult,
     TriggerSignatureError,
@@ -76,7 +76,7 @@ class WebhookTrigger:
     event_type_header: str = "X-Event-Type"
     delivery_id_header: str = "X-Delivery-Id"
     event_filter: Callable[[WebhookEvent], bool] | None = None
-    to_mission: EventToMission | None = None
+    to_goal: EventToGoal | None = None
 
     def __post_init__(self) -> None:
         if problem := check_name(self.name):
@@ -135,7 +135,7 @@ class WebhookTrigger:
         dispatcher: Dispatcher | None = None,
         runtime: FactoryRuntime | None = None,
         accept: Accept | None = None,
-        to_mission: EventToMission | None = None,
+        to_goal: EventToGoal | None = None,
         by: str | None = None,
         start_run: bool = False,
         deps: Any = None,
@@ -155,7 +155,7 @@ class WebhookTrigger:
             dispatcher=dispatcher,
             runtime=runtime,
             accept=accept,
-            to_mission=to_mission or self.to_mission,
+            to_goal=to_goal or self.to_goal,
             by=by,
             start_run=start_run,
             deps=deps,

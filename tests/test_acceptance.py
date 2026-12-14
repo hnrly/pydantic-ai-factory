@@ -48,10 +48,10 @@ from pydantic_ai_factory import (
     Declined,
     Evidence,
     Factory,
+    Goal,
     LocalStore,
     MemoryStore,
     Methodology,
-    Mission,
     Rework,
     Signal,
     SQLiteStore,
@@ -67,7 +67,7 @@ from pydantic_ai_factory import (
 from pydantic_ai_factory.methodologies import ElephantGoldfish, GoldfishReport
 from pydantic_ai_factory_software import DESIGN_GOLDFISH, Design, SoftwareFactory
 
-MISSION = "A to-do list web page where I can add tasks and tick them off."
+GOAL = "A to-do list web page where I can add tasks and tick them off."
 BUG = "Ticked tasks come back after a reload"
 
 
@@ -98,7 +98,7 @@ def test_you_can_build_a_factory_of_your_own_run_a_mission_through_it_and_approv
     software = Factory("software", [station(designer, approval=True), build])
     store = MemoryStore()
 
-    run = software.run_sync(MISSION, store=store)
+    run = software.run_sync(GOAL, store=store)
     assert run.waiting is not None
     assert (run.waiting.kind, run.waiting.output) == ("approval", DESIGN)
 
@@ -115,7 +115,7 @@ def test_you_can_run_the_software_factory_on_a_mission_from_python_or_a_terminal
     with sample_models(SOFTWARE):
         software = SoftwareFactory(SAMPLE_MODEL)
     store = MemoryStore()
-    run = software.run_sync(MISSION, store=store)
+    run = software.run_sync(GOAL, store=store)
     assert run.waiting is not None and run.waiting.kind == "approval"
     done = software.resume_sync(run.approve(by="ada"), store=store)
     assert done.outcome == "passed" and isinstance(done.output, Design)
@@ -125,7 +125,7 @@ def test_you_can_run_the_software_factory_on_a_mission_from_python_or_a_terminal
     finished = subprocess.run(
         [
             command,
-            *("run", MISSION, "--offline", "--approve"),
+            *("run", GOAL, "--offline", "--approve"),
             *("--store", str(tmp_path / "state"), "--out", str(tmp_path / "designs")),
         ],
         capture_output=True,
@@ -149,7 +149,7 @@ def test_you_can_declare_typed_stations_that_run_agents_or_none() -> None:
     designer = agent("designer", DESIGN)
 
     counted = count_lines.run_sync("<h1>To-do list</h1>\n<ul></ul>", store=MemoryStore())
-    drafted = station(designer).run_sync(MISSION, store=MemoryStore())
+    drafted = station(designer).run_sync(GOAL, store=MemoryStore())
 
     assert (counted.outcome, counted.ran, counted.passed) == ("not_judged", True, None)
     assert count_lines.agents == ()
@@ -193,7 +193,7 @@ def test_you_can_join_stations_into_a_factory_with_bounded_rework() -> None:
     builder = agent("builder", "Built index.html.")
     software = Factory("software", [design, station(builder)], rework=[Rework(design, limit=2)])
 
-    run = software.run_sync(MISSION, store=MemoryStore())
+    run = software.run_sync(GOAL, store=MemoryStore())
 
     assert run.outcome == "passed"
     assert [(step.station, step.attempt, step.outcome) for step in run.steps] == [
@@ -204,7 +204,7 @@ def test_you_can_join_stations_into_a_factory_with_bounded_rework() -> None:
 
     stubborn = station(agent("designer", DESIGN), gate=mentions_blank_tasks)
     bounded = Factory("software", [stubborn], rework=[Rework(stubborn, limit=2)])
-    stopped = bounded.run_sync(MISSION, store=MemoryStore())
+    stopped = bounded.run_sync(GOAL, store=MemoryStore())
     assert (stopped.outcome, stopped.attempts("designer")) == ("failed", 3)
 
 
@@ -228,7 +228,7 @@ designer = Agent(FunctionModel(reply), name="designer")
 software = Factory("software", [station(designer, approval=True)])
 store = LocalStore(sys.argv[1])
 if sys.argv[2] == "start":
-    print(software.run_sync({mission!r}, store=store).run_id)
+    print(software.run_sync({goal!r}, store=store).run_id)
 else:
     run = store.get_run_sync(sys.argv[2])
     print(software.resume_sync(run.approve(by="ada"), store=store).outcome)
@@ -240,7 +240,7 @@ def test_you_can_wait_for_a_person_settle_an_escalation_or_answer_a_tool_call_an
 ) -> None:
     # Approval, answered by a second process that shares only the folder the store keeps.
     script = tmp_path / "todo_factory.py"
-    script.write_text(PROCESS.format(design=DESIGN, mission=MISSION), encoding="utf-8")
+    script.write_text(PROCESS.format(design=DESIGN, goal=GOAL), encoding="utf-8")
 
     def process(*args: str) -> str:
         done = subprocess.run(
@@ -264,7 +264,7 @@ def test_you_can_wait_for_a_person_settle_an_escalation_or_answer_a_tool_call_an
     designer = station(agent("designer", DESIGN), gate=a_person_should_look)
     software = Factory("software", [designer])
     store = MemoryStore()
-    run = software.run_sync(MISSION, store=store)
+    run = software.run_sync(GOAL, store=store)
     assert run.waiting is not None and run.waiting.kind == "escalation"
     settled = software.resume_sync(run.approve(by="ada", note="That is fine."), store=store)
     assert settled.outcome == "passed"
@@ -286,7 +286,7 @@ def test_you_can_wait_for_a_person_settle_an_escalation_or_answer_a_tool_call_an
         return f"{path} is live."
 
     publishing = Factory("software", [station(builder)])
-    run = publishing.run_sync(MISSION, store=store)
+    run = publishing.run_sync(GOAL, store=store)
     assert run.waiting is not None and run.waiting.kind == "tool-calls"
     assert str(run.action) == "publish_page(path='index.html')"
     done = publishing.resume_sync(run.allow(by="ada"), store=store)
@@ -297,24 +297,24 @@ def test_you_can_commit_to_a_mission_or_turn_signals_such_as_a_bug_report_into_o
     class BugReport(BaseModel):
         title: str
 
-    def triage(signals: Sequence[Signal[Any]]) -> Mission | Declined:
+    def triage(signals: Sequence[Signal[Any]]) -> Goal | Declined:
         bugs = [s.payload for s in signals if isinstance(s.payload, BugReport)]
         if not bugs:
             return Declined("no bug report among the signals")
-        return Mission(f"Fix the to-do list page: {bugs[0].title}")
+        return Goal(f"Fix the to-do list page: {bugs[0].title}")
 
     software = Factory("software", [station(agent("designer", DESIGN))], accept=triage)
     store = MemoryStore()
 
-    committed = Mission(MISSION, success_criteria=("Ticked tasks stay ticked after a reload.",))
+    committed = Goal(GOAL, criteria=("Ticked tasks stay ticked after a reload.",))
     run = software.run_sync(committed, store=store)
-    assert run.outcome == "passed" and run.mission_ref is not None
-    assert store.get_sync(run.mission_ref, Mission).payload == committed
+    assert run.outcome == "passed" and run.goal_ref is not None
+    assert store.get_sync(run.goal_ref, Goal).payload == committed
 
-    mission = software.intake_sync([Signal(BugReport(title=BUG), source="github")], store=store)
-    assert isinstance(mission, Mission)
-    assert (mission.objective, len(mission.signals)) == (f"Fix the to-do list page: {BUG}", 1)
-    fixed = software.run_sync(mission, store=store)
+    goal = software.intake_sync([Signal(BugReport(title=BUG), source="github")], store=store)
+    assert isinstance(goal, Goal)
+    assert (goal.objective, len(goal.signals)) == (f"Fix the to-do list page: {BUG}", 1)
+    fixed = software.run_sync(goal, store=store)
     assert fixed.outcome == "passed" and fixed.outcome_signal is not None
 
     declined = software.intake_sync([Signal("a question about pricing")], store=store)
@@ -370,7 +370,7 @@ def test_you_can_write_a_way_of_working_as_a_capability_that_a_station_enforces(
     design = station(designer)
     software = Factory("software", [design])
 
-    result = design.run_sync(MISSION, store=MemoryStore())
+    result = design.run_sync(GOAL, store=MemoryStore())
 
     assert software.methodologies() == {"designer": (method,)}
     assert result.outcome == "passed"
@@ -404,7 +404,7 @@ def test_you_can_have_work_reviewed_by_fresh_goldfish_revised_in_the_authors_own
     )
     store = MemoryStore()
 
-    result = station(designer).run_sync(MISSION, store=store)
+    result = station(designer).run_sync(GOAL, store=store)
 
     assert result.outcome == "passed"
     reports = [store.get_sync(ref, GoldfishReport).payload for ref in result.evidence]
@@ -428,7 +428,7 @@ def test_you_can_see_a_run_as_a_trace() -> None:
 
     software = Factory("software", [station(agent("designer", DESIGN), approval=True)])
     store = MemoryStore()
-    run = software.run_sync(MISSION, store=store)
+    run = software.run_sync(GOAL, store=store)
     software.resume_sync(run.approve(by="ada"), store=store)
 
     names = [span.name for span in exporter.get_finished_spans()]
@@ -497,7 +497,7 @@ def test_you_can_find_the_runs_waiting_for_a_person_from_any_process_that_shares
 ) -> None:
     software = Factory("software", [station(agent("designer", DESIGN), approval=True)])
     store = SQLiteStore(tmp_path / "factory.db")
-    started = software.run_sync(MISSION, store=store)
+    started = software.run_sync(GOAL, store=store)
     assert started.outcome == "waiting"
 
     # A second process opens its own store on the same file, finds the run and approves it.

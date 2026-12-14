@@ -1,4 +1,4 @@
-"""Core trigger protocol, errors, and signal-to-mission delivery."""
+"""Core trigger protocol, errors, and signal-to-goal delivery."""
 
 from __future__ import annotations
 
@@ -13,8 +13,8 @@ from ..factory import (
     Dispatcher,
     Factory,
     FactoryRuntime,
+    Goal,
     Job,
-    Mission,
     Run,
     Signal,
     Store,
@@ -40,21 +40,21 @@ class TriggerResult(Record):
       ``challenge`` holds the token to echo back.
     - ``status="declined"``: the factory's intake declined the signal; ``decision`` is a
       :class:`~pydantic_ai_factory.Declined`.
-    - ``status="accepted"``: intake produced a :class:`~pydantic_ai_factory.Mission` (in
+    - ``status="accepted"``: intake produced a :class:`~pydantic_ai_factory.Goal` (in
       ``decision``), and optionally started a ``run`` or queued a ``job`` on a dispatcher.
     """
 
     trigger: Name
     status: TriggerStatus
     signal: Signal[Any] | None = None
-    decision: Mission | Declined | None = None
+    decision: Goal | Declined | None = None
     run: Run | None = None
     job: Job | None = None
     challenge: str | None = None
 
 
-EventToMission = Callable[[Signal[Any]], Mission | Declined | Awaitable[Mission | Declined]]
-"""Optional per-trigger mapper from a typed ``Signal`` to a ``Mission`` or ``Declined``."""
+EventToGoal = Callable[[Signal[Any]], Goal | Declined | Awaitable[Goal | Declined]]
+"""Optional per-trigger mapper from a typed ``Signal`` to a ``Goal`` or ``Declined``."""
 
 
 @runtime_checkable
@@ -78,10 +78,10 @@ async def _resolve_decision(
     factory: Factory | None,
     store: Store | None,
     accept: Accept | None,
-    to_mission: EventToMission | None,
-) -> Mission | Declined:
-    if to_mission is not None:
-        raw = to_mission(signal)
+    to_goal: EventToGoal | None,
+) -> Goal | Declined:
+    if to_goal is not None:
+        raw = to_goal(signal)
         return await raw if inspect.isawaitable(raw) else raw
     if accept is not None:
         raw_accept = accept([signal])
@@ -90,7 +90,7 @@ async def _resolve_decision(
         if store is None:
             raise TriggerError("store is required when delivering a signal through factory.intake")
         return await factory.intake([signal], store=store)
-    raise TriggerError("provide factory, accept, or to_mission to convert a signal into a Mission")
+    raise TriggerError("provide factory, accept, or to_goal to convert a signal into a Goal")
 
 
 async def deliver_signal(
@@ -102,7 +102,7 @@ async def deliver_signal(
     dispatcher: Dispatcher | None = None,
     runtime: FactoryRuntime | None = None,
     accept: Accept | None = None,
-    to_mission: EventToMission | None = None,
+    to_goal: EventToGoal | None = None,
     by: str | None = None,
     start_run: bool = False,
     deps: Any = None,
@@ -111,8 +111,8 @@ async def deliver_signal(
 ) -> TriggerResult:
     """Deliver a typed ``signal`` into intake, and optionally queue a job or start a run.
 
-    When ``dispatcher`` is supplied, an accepted ``Mission`` is queued via
-    ``dispatcher.start(mission, by=...)`` without running the factory in the web process.
+    When ``dispatcher`` is supplied, an accepted ``Goal`` is queued via
+    ``dispatcher.start(goal, by=...)`` without running the factory in the web process.
     When ``start_run=True`` (and ``factory`` and ``store`` are supplied), the run is
     executed directly through ``factory.run(..., runtime=runtime)``.
     """
@@ -121,7 +121,7 @@ async def deliver_signal(
         factory=factory,
         store=store,
         accept=accept,
-        to_mission=to_mission,
+        to_goal=to_goal,
     )
     if isinstance(decision, Declined):
         return TriggerResult(

@@ -20,14 +20,14 @@ test('the first screen asks for a name, marked as not a sign-in, before the boar
 
   expect(screen.getByRole('heading', { name: 'What’s your name?' })).toBeTruthy();
   expect(screen.getByText(BANNER)).toBeTruthy();
-  expect(screen.queryByRole('region', { name: 'Missions' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Goals' })).toBeNull();
   expect(api.board).not.toHaveBeenCalled();
   expect((screen.getByRole('button', { name: 'Open the board' }) as HTMLButtonElement).disabled).toBe(true);
 
   await userEvent.type(screen.getByLabelText('Your name'), 'Ada');
   await userEvent.click(screen.getByRole('button', { name: 'Open the board' }));
 
-  expect(await screen.findByRole('region', { name: 'Missions' })).toBeTruthy();
+  expect(await screen.findByRole('region', { name: 'Goals' })).toBeTruthy();
   expect(screen.getByText('Ada')).toBeTruthy();
   expect(localStorage.getItem('factory.name')).toBe('Ada');
 });
@@ -36,7 +36,7 @@ test('a name kept in the browser opens the board at once', async () => {
   localStorage.setItem('factory.name', 'Ada');
   renderWith(<App />, anyPage());
 
-  expect(await screen.findByRole('region', { name: 'Missions' })).toBeTruthy();
+  expect(await screen.findByRole('region', { name: 'Goals' })).toBeTruthy();
   expect(screen.queryByRole('heading', { name: 'What’s your name?' })).toBeNull();
 });
 
@@ -69,11 +69,11 @@ test('there is no theme switch and no list view toggle', async () => {
   localStorage.setItem('factory.name', 'Ada');
   renderWith(<App />, anyPage());
 
-  await screen.findByRole('region', { name: 'Missions' });
+  await screen.findByRole('region', { name: 'Goals' });
   expect(screen.queryByRole('button', { name: /theme/i })).toBeNull();
   expect(screen.queryByRole('link', { name: 'List' })).toBeNull();
   expect(screen.queryByRole('link', { name: 'Columns' })).toBeNull();
-  expect(screen.queryByLabelText('New mission')).toBeNull();
+  expect(screen.queryByLabelText('New goal')).toBeNull();
 });
 
 test('"See all" opens Done or Stopped as a list, with a way back to the board', async () => {

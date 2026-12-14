@@ -309,12 +309,12 @@ async def history(
     driving: Job | None,
     restart: Job | None,
 ) -> list[HistoryEvent]:
-    """What happened to a run or a queued mission, newest first."""
+    """What happened to a run or a queued goal, newest first."""
     by = start.by if start is not None else None
     events = [
         HistoryEvent(
-            kind="mission",
-            title=f"Mission added by {by}" if by else "Mission added",
+            kind="goal",
+            title=f"Goal added by {by}" if by else "Goal added",
             by=by,
             at=start.created_at if start is not None else (run.created_at if run else None),
         )

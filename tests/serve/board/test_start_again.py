@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from pydantic_ai_factory import (
     Factory,
-    Mission,
+    Goal,
     Run,
     SQLiteStore,
 )
@@ -17,8 +17,8 @@ from pydantic_ai_factory.serve import SQLiteDispatcher, board_app, utc_now
 from .support import (
     ADA,
     BEN,
+    GOAL,
     LEASE,
-    MISSION,
     Clock,
     built,
     card,
@@ -45,7 +45,7 @@ def test_a_stalled_run_stays_stalled_after_a_thousand_further_start_jobs(
 
     async def queue_many() -> None:
         for count in range(1000):
-            await jobs.start(Mission(f"Mission {count}."), by="Ada")
+            await jobs.start(Goal(f"Goal {count}."), by="Ada")
 
     wait(queue_many())
     shown = cards(client)
@@ -91,12 +91,12 @@ def test_start_again_abandons_a_stalled_run_then_queues_a_new_one_and_links_the_
     assert old.abandoned is not None and old.abandoned.reason == "Started again by Ada"
     restart = wait(jobs.job(response.json()["job_id"]))
     assert (restart.restart_of, restart.by) == (run_id, "Ada")
-    assert restart.mission is not None and restart.mission.objective == MISSION
+    assert restart.goal is not None and restart.goal.objective == GOAL
     board = cards(client)
     assert (board[run_id]["column"], board[run_id]["state"]) == ("stopped", "errored")
     assert board[run_id]["restarted_as"] == new_run_id
     assert board[run_id]["actions"] == []
-    assert (board[new_run_id]["column"], board[new_run_id]["state"]) == ("missions", "queued")
+    assert (board[new_run_id]["column"], board[new_run_id]["state"]) == ("goals", "queued")
 
 
 class MovesOnBeforeTheNextSave(SQLiteStore):
@@ -156,7 +156,7 @@ def test_an_earlier_version_run_is_in_stopped_with_no_actions(
     store: SQLiteStore, jobs: SQLiteDispatcher
 ) -> None:
     earlier = reports(approval=False, verdict="bad")
-    wait(earlier.run(MISSION, store=store, run_id="earlier"))
+    wait(earlier.run(GOAL, store=store, run_id="earlier"))
     now = reports(approval=False, verdict="bad", version="2")
     assert now.digest != earlier.digest
     with TestClient(board_app(built(now), store, jobs)) as client:

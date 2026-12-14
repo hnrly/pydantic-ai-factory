@@ -33,7 +33,7 @@ from pydantic_ai_factory_software import (
 )
 from pydantic_ai_factory_software._station import READINESS, SKILLS
 
-MISSION = "A to-do list web page where I can add tasks and tick them off."
+GOAL = "A to-do list web page where I can add tasks and tick them off."
 BLANK = "Pressing Enter on a blank task adds nothing."
 TODO: dict[str, Any] = {
     "title": "To-do list",
@@ -105,7 +105,7 @@ def reviewed(designer: Designer, pond: Pond) -> Any:
     review = design_review(FunctionModel(pond))
     design = design_station(FunctionModel(designer), method=review)
     store = MemoryStore()
-    result = design.run_sync(MISSION, store=store)
+    result = design.run_sync(GOAL, store=store)
     reports = [
         store.get_sync(ref, GoldfishReport).payload
         for ref in result.evidence
@@ -146,10 +146,10 @@ def test_comprehension_never_sees_the_request() -> None:
 
     reviewed(Designer(), pond)
 
-    assert MISSION not in pond.prompts["comprehension"][0]
+    assert GOAL not in pond.prompts["comprehension"][0]
     assert "<request-" not in pond.prompts["comprehension"][0]
-    assert MISSION in pond.prompts["critique"][0]
-    assert MISSION in pond.prompts["readiness"][0]
+    assert GOAL in pond.prompts["critique"][0]
+    assert GOAL in pond.prompts["readiness"][0]
     # Every goldfish reads the design as Markdown, not as JSON.
     assert all(TEXT in prompts[0] for prompts in pond.prompts.values())
 
@@ -281,7 +281,7 @@ def test_without_review_the_designer_is_offered_the_same_four_skills() -> None:
     designer = Designer()
     plain = design_station(FunctionModel(designer), method=ElephantGoldfish(goldfish=()))
 
-    result = plain.run_sync(MISSION, store=MemoryStore())
+    result = plain.run_sync(GOAL, store=MemoryStore())
 
     assert result.outcome == "waiting"
     assert catalogue(designer.instructions[0]) == FOUR_SKILLS
@@ -309,7 +309,7 @@ def test_a_method_skill_survives_a_later_catalogue_with_its_name(tmp_path: Path)
     )
 
     with pytest.warns(UserWarning, match="'design-interview' is already taken"):
-        agent.run_sync(MISSION)
+        agent.run_sync(GOAL)
 
     assert catalogue(designer.instructions[0]) == [
         "design-interview",
@@ -326,7 +326,7 @@ def test_a_method_skill_survives_a_later_catalogue_with_its_name(tmp_path: Path)
         ],
     )
     with pytest.raises(ValueError, match="Duplicate skill name 'design-interview'"):
-        wrong_way.run_sync(MISSION)
+        wrong_way.run_sync(GOAL)
 
 
 # The station's API.
@@ -356,7 +356,7 @@ def test_no_method_gives_a_plain_designer() -> None:
     designer = Designer()
     plain = design_station(FunctionModel(designer), method=None)
 
-    result = plain.run_sync(MISSION, store=MemoryStore())
+    result = plain.run_sync(GOAL, store=MemoryStore())
 
     assert plain.methodologies == ()
     assert result.outcome == "waiting" and result.evidence == ()
@@ -377,5 +377,5 @@ def test_software_factory_takes_a_design_station() -> None:
     assert software.rework == (Rework(design, limit=1, on_limit="escalate"),)
     assert software.methodologies()["design"] == ()
     assert [agent.name for agent in ours.agents()["design"]] == ["designer"]
-    run = software.run_sync(MISSION, store=MemoryStore())
+    run = software.run_sync(GOAL, store=MemoryStore())
     assert run.waiting is not None and run.waiting.kind == "approval"

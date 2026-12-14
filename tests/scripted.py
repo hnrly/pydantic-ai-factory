@@ -209,7 +209,7 @@ ONE_FILE_RULE = "Everything is in one file, index.html."
 STYLES_RULE = "Its styles sit in index.html too."
 BLANK_ISSUE = "The design never says what happens to a blank task."
 STYLES = "The design does not say where the styles go."
-ONE_FILE = "The mission asks for one file, so there is no separate stylesheet."
+ONE_FILE = "The goal asks for one file, so there is no separate stylesheet."
 
 
 def _todo(*rules: str) -> dict[str, Any]:
@@ -219,8 +219,8 @@ def _todo(*rules: str) -> dict[str, Any]:
 def software_designer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
     """The software factory's designer, as the pages on it tell the story.
 
-    A mission that keeps to one file draws a readiness finding, which the designer
-    contests. Any other mission's first draft misses blank tasks; the revision adds them,
+    A goal that keeps to one file draws a readiness finding, which the designer
+    contests. Any other goal's first draft misses blank tasks; the revision adds them,
     and a person's request for changes adds a delete button.
     """
     said = _said(messages)
@@ -318,7 +318,7 @@ SCRIPTS: dict[str, Script] = {
         "drafter": ["# Support queue\n\nTickets fell from 40 to 31 this week."],
         "checker": ["The figures add up."],
     },
-    "docs/missions.md": {"designer": [DESIGN], "builder": ["Built index.html."]},
+    "docs/goals.md": {"designer": [DESIGN], "builder": ["Built index.html."]},
     "docs/elephant-goldfish.md": {
         "designer": [DESIGN, DESIGN_WITH_BLANK],
         "goldfish-comprehension": [{"explain_back": EXPLAIN_BACK, "findings": []}],

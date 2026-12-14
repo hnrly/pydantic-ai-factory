@@ -103,7 +103,7 @@ describe('opening a run from the board', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(window.location.hash).toBe('#/');
-    expect(screen.getByRole('region', { name: 'Missions' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Goals' })).toBeTruthy();
   });
 });
 
@@ -402,7 +402,7 @@ describe('the track and the history', () => {
     const track = await screen.findByRole('navigation', { name: 'Where the work is' });
     const stops = within(track).getAllByRole('listitem');
     expect(stops.map((stop) => stop.textContent)).toEqual([
-      'Mission',
+      'Goal',
       'design',
       'review · attempt 2 · waits for you',
       'release',
@@ -416,7 +416,7 @@ describe('the track and the history', () => {
 
     const track = await screen.findByRole('navigation', { name: 'Where the work is' });
     expect(within(track).getAllByRole('listitem').map((stop) => stop.textContent)).toEqual([
-      'Mission',
+      'Goal',
       'design · attempt 1 · waits for you',
       'Done',
     ]);
@@ -438,7 +438,7 @@ describe('the track and the history', () => {
     expect(items.map((item) => item.querySelector('.event-title')?.textContent)).toEqual([
       'Approved by Ben',
       'Ada asked for changes',
-      'Mission added by Ada',
+      'Goal added by Ada',
     ]);
     expect(within(items[1]!).getByText('Shorter.')).toBeTruthy();
     expect(within(history).getByText('Technical detail')).toBeTruthy();
@@ -462,11 +462,11 @@ test('after an answer the panel follows its job, shows a failed job\'s reason an
 test('a job given in the address is followed from the start', async () => {
   const api = fakeApi({
     getRun: async () => detail({ column: 'station', station: 'design', state: 'queued', revision: null }),
-    getJob: async () => job({ kind: 'start', state: 'failed', error: 'No mission.' }),
+    getJob: async () => job({ kind: 'start', state: 'failed', error: 'No goal.' }),
   });
   renderWith(<RunPanel runId="run-1" jobId="job-3" name="Ada" onClose={() => {}} />, api);
 
-  expect(await screen.findByText(/no mission\./i)).toBeTruthy();
+  expect(await screen.findByText(/no goal\./i)).toBeTruthy();
   expect(api.getJob).toHaveBeenCalledWith('job-3');
 });
 

@@ -37,8 +37,8 @@ designer = Agent(
     capabilities=[ElephantGoldfish(goldfish=DESIGN_GOLDFISH)],
 )
 
-mission = "A to-do list web page where I can add tasks and tick them off."
-result = station(designer).run_sync(mission, store=MemoryStore())
+goal = "A to-do list web page where I can add tasks and tick them off."
+result = station(designer).run_sync(goal, store=MemoryStore())
 print(result.outcome, result.decision.reasons)
 #> passed ('round 2 was clean: 3 goldfish found nothing blocking',)
 ```
@@ -104,8 +104,8 @@ designer = Agent(
     capabilities=[BehaviourDriven()],
 )
 
-mission = "A to-do list web page where I can add tasks and tick them off."
-result = station(designer).run_sync(mission, store=MemoryStore())
+goal = "A to-do list web page where I can add tasks and tick them off."
+result = station(designer).run_sync(goal, store=MemoryStore())
 print(result.outcome, result.decision.reasons)
 #> passed ('every acceptance criterion is a scenario',)
 print(len(result.evidence), [str(m) for m in result.decision.methodologies])

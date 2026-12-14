@@ -24,15 +24,15 @@ export interface CostView {
   over_budget: boolean;
 }
 
-/** One run, or one mission queued but not yet started, as the board shows it. */
+/** One run, or one goal queued but not yet started, as the board shows it. */
 export interface Card {
   run_id: string;
-  mission: string;
+  goal: string;
   /**
-   * Missions, for a mission whose run is not saved yet; a station's column, with the
+   * Goals, for a goal whose run is not saved yet; a station's column, with the
    * station in `station`; or Done or Stopped.
    */
-  column: 'missions' | 'station' | 'done' | 'stopped';
+  column: 'goals' | 'station' | 'done' | 'stopped';
   station: string | null;
   state: CardState;
   /** An answer is queued, or claimed by a worker whose claim has not lapsed. */
@@ -156,7 +156,7 @@ export interface TrackStop {
 }
 
 export type HistoryKind =
-  | 'mission'
+  | 'goal'
   | 'attempt'
   | 'review'
   | 'evidence'
@@ -189,7 +189,7 @@ export interface RunDetail extends Card {
   steps: Step[];
   answers: AnswerGiven[];
   job: Job | null;
-  /** Who added the mission, and when. */
+  /** Who added the goal, and when. */
   started_by: string | null;
   created_at: string | null;
   /** When a waiting run began to wait. */
@@ -220,7 +220,7 @@ export interface Api {
   board(since?: string): Promise<Board>;
   listCards(column: ListColumn, before?: string): Promise<CardPage>;
   getRun(runId: string): Promise<RunDetail>;
-  startRun(mission: string, by: string): Promise<Queued>;
+  startRun(goal: string, by: string): Promise<Queued>;
   answer(runId: string, answer: Answer, by: string): Promise<Queued>;
   restart(runId: string, by: string): Promise<Queued>;
   getJob(jobId: string): Promise<Job>;
@@ -300,8 +300,8 @@ export const httpApi: Api = {
   getRun(runId) {
     return send(`/api/runs/${encodeURIComponent(runId)}`);
   },
-  startRun(mission, by) {
-    return send('/api/runs', { method: 'POST', body: JSON.stringify({ mission }), headers: nameHeader(by) });
+  startRun(goal, by) {
+    return send('/api/runs', { method: 'POST', body: JSON.stringify({ goal }), headers: nameHeader(by) });
   },
   answer(runId, answer, by) {
     return send(`/api/runs/${encodeURIComponent(runId)}/answer`, {

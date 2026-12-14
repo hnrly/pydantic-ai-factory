@@ -37,7 +37,7 @@ T = TypeVar("T")
 LEASE = timedelta(minutes=2)
 ADA = {"X-Factory-Name": "Ada"}
 BEN = {"X-Factory-Name": "Ben"}
-MISSION = "A weekly report on the support queue."
+GOAL = "A weekly report on the support queue."
 NOW = "pydantic_ai_factory.factory._runner._now"
 """Every time on a run is read from here, so a test can date a save."""
 
@@ -76,10 +76,10 @@ def reports(
     """
 
     @station(approval=approval, output_format=OutputFormat.MARKDOWN)
-    async def draft(ctx: StationContext, mission: str) -> str:
+    async def draft(ctx: StationContext, goal: str) -> str:
         if ctx.feedback is not None:
-            raise Escalate("Look at the rework", output=f"Second draft of {mission}")
-        return f"First draft of {mission}"
+            raise Escalate("Look at the rework", output=f"Second draft of {goal}")
+        return f"First draft of {goal}"
 
     @station(gate=good, output_format=OutputFormat.JSON)
     async def review(ctx: StationContext, text: str) -> Review:
@@ -108,8 +108,8 @@ def serve(factory: Factory, store: SQLiteStore, jobs: SQLiteDispatcher) -> None:
     work(built(factory), store, jobs, model=TestModel(), until_idle=True)
 
 
-def started(client: TestClient, mission: str = MISSION) -> str:
-    response = client.post("/api/runs", json={"mission": mission}, headers=ADA)
+def started(client: TestClient, goal: str = GOAL) -> str:
+    response = client.post("/api/runs", json={"goal": goal}, headers=ADA)
     assert response.status_code == 202, response.text
     return response.json()["run_id"]
 
@@ -127,7 +127,7 @@ def waiting_run(
 def running_run(factory: Factory, store: SQLiteStore, run_id: str = "run-1") -> Run:
     """A run saved as running at its first station, whose worker then stopped."""
     with pytest.raises(Stop):
-        wait(factory.run(MISSION, store=store, run_id=run_id, on_step=stop))
+        wait(factory.run(GOAL, store=store, run_id=run_id, on_step=stop))
     run = wait(store.get_run(run_id))
     assert run.outcome == "running"
     return run

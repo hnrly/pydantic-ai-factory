@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 from ..stations import Budget
 from ._answer import Answer
 from ._dispatch import AlreadyRestarted, Job, JobKind, JobNotFound, JobState
-from ._mission import Mission
+from ._goal import Goal
 from ._runner import OnStep, RunConflict
 from ._store import Store
 
@@ -65,12 +65,12 @@ class RuntimeDispatcher:
 
     async def start(
         self,
-        mission: Mission,
+        goal: Goal,
         *,
         by: str,
         restart_of: str | None = None,
     ) -> Job:
-        """Queue a new run of ``mission`` on the runtime and return its :class:`Job`."""
+        """Queue a new run of ``goal`` on the runtime and return its :class:`Job`."""
         if restart_of is not None:
             if restart_of in self._restarts:
                 raise AlreadyRestarted(
@@ -97,7 +97,7 @@ class RuntimeDispatcher:
             kind="start",
             state="queued",
             by=by,
-            mission=mission,
+            goal=goal,
             restart_of=restart_of,
             created_at=now,
             updated_at=now,
@@ -107,9 +107,9 @@ class RuntimeDispatcher:
             self._restarts[restart_of] = run_id
 
         if self._background:
-            self._spawn(self._run_start(job_id, run_id, mission))
+            self._spawn(self._run_start(job_id, run_id, goal))
             return self._jobs[job_id]
-        await self._run_start(job_id, run_id, mission)
+        await self._run_start(job_id, run_id, goal)
         return self._jobs[job_id]
 
     async def answer(self, answer: Answer) -> Job:
@@ -247,12 +247,12 @@ class RuntimeDispatcher:
             }
         )
 
-    async def _run_start(self, job_id: str, run_id: str, mission: Mission) -> None:
+    async def _run_start(self, job_id: str, run_id: str, goal: Goal) -> None:
         self._mark_claimed(job_id)
         try:
             await self._runtime.start(
                 self._factory,
-                mission,
+                goal,
                 store=self._store,
                 deps=self._deps,
                 run_id=run_id,

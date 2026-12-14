@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from ..contracts import FactoryError
-from ..factory import AlreadyRestarted, Answer, Job, JobNotFound, JobState, Mission
+from ..factory import AlreadyRestarted, Answer, Goal, Job, JobNotFound, JobState
 from ..stores import StoreBusy
 
 MINIMUM_SQLITE = (3, 35, 0)
@@ -164,8 +164,8 @@ class SQLiteDispatcher:
 
     # The Dispatcher protocol.
 
-    async def start(self, mission: Mission, *, by: str, restart_of: str | None = None) -> Job:
-        """Queue a new run of ``mission``. Its run id is chosen now, so it can be linked to.
+    async def start(self, goal: Goal, *, by: str, restart_of: str | None = None) -> Job:
+        """Queue a new run of ``goal``. Its run id is chosen now, so it can be linked to.
 
         With ``restart_of``, any open job of that old run fails with "Started again", in
         the same transaction. Raises :class:`AlreadyRestarted` if a job already names
@@ -178,12 +178,12 @@ class SQLiteDispatcher:
             kind="start",
             state="queued",
             by=by,
-            mission=mission,
+            goal=goal,
             restart_of=restart_of,
             created_at=now,
             updated_at=now,
         )
-        body = json.dumps({"mission": mission.model_dump(mode="json")})
+        body = json.dumps({"goal": goal.model_dump(mode="json")})
         await asyncio.to_thread(self._insert, job, body)
         return job
 

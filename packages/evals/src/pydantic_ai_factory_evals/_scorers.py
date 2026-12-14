@@ -63,7 +63,7 @@ class ScoredRun(Protocol):
     @property
     def factory_version(self) -> str: ...
     @property
-    def mission_id(self) -> str | None: ...
+    def goal_id(self) -> str | None: ...
     @property
     def input_ref(self) -> _InputRefLike: ...
     @property
@@ -242,7 +242,7 @@ def _run_to_evaluator_context(run: ScoredRun) -> EvaluatorContext[Any, Any, Any]
         inputs={
             "factory": run.factory,
             "factory_version": run.factory_version,
-            "mission_id": run.mission_id,
+            "goal_id": run.goal_id,
             "input_ref": run.input_ref.digest,
         },
         output=run.output,

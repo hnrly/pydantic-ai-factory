@@ -11,11 +11,11 @@
 
 </div>
 
-An agent saying it finished is not the same as the work being right. Pydantic AI Factory is a Python library that separates the two. A factory takes a mission, moves the work through stations, and lets plain-code gates judge the recorded evidence before a person approves the result. Your agents stay ordinary Pydantic AI agents.
+An agent saying it finished is not the same as the work being right. Pydantic AI Factory is a Python library that separates the two. A factory takes a goal, moves the work through stations, and lets plain-code gates judge the recorded evidence before a person approves the result. Your agents stay ordinary Pydantic AI agents.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/hnrly/pydantic-ai-factory/main/.github/assets/factory-dark.svg">
-  <img alt="01 Mission, what to commit to. 02 Station, agents do the work. 03 Gate, code reads the evidence: if it fails, the work goes back to the station. 04 Approval, a person signs off." src="https://raw.githubusercontent.com/hnrly/pydantic-ai-factory/main/.github/assets/factory-light.svg">
+  <img alt="01 Goal, what to commit to. 02 Station, agents do the work. 03 Gate, code reads the evidence: if it fails, the work goes back to the station. 04 Approval, a person signs off." src="https://raw.githubusercontent.com/hnrly/pydantic-ai-factory/main/.github/assets/factory-light.svg">
 </picture>
 
 ## Build a factory of your own
@@ -27,7 +27,7 @@ pip install pydantic-ai-factory "pydantic-ai-slim[anthropic]"
 export ANTHROPIC_API_KEY=...
 ```
 
-Wrap any Pydantic AI agent in a typed station, add a plain-code gate, and run a mission through a `Factory`:
+Wrap any Pydantic AI agent in a typed station, add a plain-code gate, and run a goal through a `Factory`:
 
 ```python
 from pydantic_ai import Agent
@@ -55,8 +55,8 @@ def has_headline(output: Artifact[str], evidence: Evidence) -> Verdict:
 
 
 @station(gate=has_headline)
-async def draft(ctx: StationContext, mission: str) -> str:
-    return (await ctx.run_agent(writer, mission)).output
+async def draft(ctx: StationContext, goal: str) -> str:
+    return (await ctx.run_agent(writer, goal)).output
 
 
 factory = Factory(name="notes", stations=(draft,))
@@ -94,7 +94,7 @@ Did the station run? Did its output pass a gate that reads real evidence? A fact
 
 | Idea | What it means here |
 |---|---|
-| Mission | What the factory commits to, with measurable success criteria. A string becomes one. |
+| Goal | What the factory commits to, with measurable success criteria. A string becomes one. |
 | Factory | A named, ordered list of stations, with bounded rework. |
 | Station | One bounded job with typed input and output. It names the agents it runs, if any. |
 | Gate | Plain code that judges recorded evidence. A model never decides a gate. |
@@ -107,7 +107,7 @@ Did the station run? Did its output pass a gate that reads real evidence? A fact
 
 - [Getting started](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/getting-started.md).
 - [The software factory](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/software-factory.md) with [Design](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/design-station.md), [Build](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/build-station.md), [Quality](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/quality-station.md), and [Release](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/release-station.md) stations.
-- Concepts: [factories](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/factories.md), [stations](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/stations.md), [agents in stations](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/agents.md), [gates](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/gates.md), [approvals](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/approvals.md), [stores](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/stores.md), [runtime](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/runtime.md), [missions and signals](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/missions.md), and [methodologies](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/methodologies.md).
+- Concepts: [factories](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/factories.md), [stations](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/stations.md), [agents in stations](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/agents.md), [gates](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/gates.md), [approvals](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/approvals.md), [stores](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/stores.md), [runtime](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/runtime.md), [goals and signals](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/goals.md), and [methodologies](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/methodologies.md).
 - Operate: [operating & security hardening](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/operating.md), [deploying](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/deploying.md), [web board](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/board.md), [triggers](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/triggers.md), [Open Factory Spec](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/ofs.md), and [observability](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/observability.md).
 - Methodologies that ship: [Elephant Goldfish](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/elephant-goldfish.md), `CompartmentalizedReview`, `HoldoutVerification`, and `AdversarialRefinement`, plus a non-software [Compliance Review reference factory](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/compliance-review).
 - [Measuring factories and stations](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/evals.md) and [Software Factory Evals](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/measuring.md): Git-SHA replay benchmarks, Pareto frontiers, and continuous production scorers.

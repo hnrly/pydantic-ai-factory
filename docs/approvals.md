@@ -134,7 +134,7 @@ The agent resumes in the same conversation and the tool runs. `run.deny(by="ada"
 
 ### Asking a person
 
-To let an agent ask a person what its mission leaves open, give it the `AskPerson` capability. It is built on [Pydantic AI Harness's `AskUser`](https://pydantic.dev/docs/ai/harness/ask-user/), with no answerer, so the run waits instead of asking in the same process. The agent gets the `ask_user_question` tool. One call asks up to ten questions, each with a short `header`, the question, two to six options, and `multi_select` when more than one may be picked. The run waits once for every question the agent asked in one response: that is one round.
+To let an agent ask a person what its goal leaves open, give it the `AskPerson` capability. It is built on [Pydantic AI Harness's `AskUser`](https://pydantic.dev/docs/ai/harness/ask-user/), with no answerer, so the run waits instead of asking in the same process. The agent gets the `ask_user_question` tool. One call asks up to ten questions, each with a short `header`, the question, two to six options, and `multi_select` when more than one may be picked. The run waits once for every question the agent asked in one response: that is one round.
 
 `AskPerson` adds two things to `AskUser`. Its instructions tell the agent to ask everything in one call, to say in each question why it matters, and to put the option it recommends first, with " (Recommended)" at the end of its label. And it caps the rounds: once `max_rounds` rounds, three by default, have been answered, the tool is taken away and the agent carries on. `AskPerson(max_rounds=0)` gives the agent no way to ask.
 

@@ -17,8 +17,8 @@ from pydantic_ai_factory import (
     Evidence,
     Factory,
     FactoryDefinitionError,
+    Goal,
     MemoryStore,
-    Mission,
     Verdict,
 )
 from pydantic_ai_factory.methodologies import ElephantGoldfish, Goldfish, GoldfishReport
@@ -36,7 +36,7 @@ from pydantic_ai_factory_software import (
 )
 from pydantic_ai_factory_software._offline import offline_model
 
-MISSION = "A to-do list web page where I can add tasks and tick them off."
+GOAL = "A to-do list web page where I can add tasks and tick them off."
 TODO: dict[str, Any] = {
     "title": "To-do list",
     "summary": "Keep track of tasks in a browser.",
@@ -126,13 +126,13 @@ def test_a_mission_is_drafted_reviewed_and_waits_for_a_person_to_approve_the_des
     software = factory(Designer({**TODO, "behaviour": [*TODO["behaviour"], BLANK]}), pond)
     store = MemoryStore()
 
-    run = software.run_sync(MISSION, store=store)
+    run = software.run_sync(GOAL, store=store)
 
     assert run.outcome == "waiting"
     assert run.waiting is not None and run.waiting.kind == "approval"
     assert isinstance(run.waiting.output, Design)
     assert run.waiting.output.title == "To-do list"
-    assert run.mission_ref is not None
+    assert run.goal_ref is not None
     # Two clean rounds in a row: every goldfish reads the same draft twice.
     assert {name: len(texts) for name, texts in pond.read.items()} == {
         "comprehension": 2,
@@ -145,7 +145,7 @@ def test_a_mission_is_drafted_reviewed_and_waits_for_a_person_to_approve_the_des
 def test_approving_the_design_passes_the_run_with_the_design_as_its_output() -> None:
     software = factory(Designer({**TODO, "behaviour": [*TODO["behaviour"], BLANK]}))
     store = MemoryStore()
-    run = software.run_sync(MISSION, store=store)
+    run = software.run_sync(GOAL, store=store)
 
     done = software.resume_sync(run.approve(by="ada"), store=store)
 
@@ -160,7 +160,7 @@ def test_a_finding_goes_back_to_the_designer_who_revises_in_the_same_conversatio
     software = factory(designer, Pond(critique=[[BLANK_FINDING], []]))
     store = MemoryStore()
 
-    run = software.run_sync(MISSION, store=store)
+    run = software.run_sync(GOAL, store=store)
 
     assert run.waiting is not None and run.waiting.kind == "approval"
     rounds = reports(store, run.steps[-1].evidence)
@@ -168,7 +168,7 @@ def test_a_finding_goes_back_to_the_designer_who_revises_in_the_same_conversatio
         ("r1-critique-1", "Major", "The design never says what happens to a blank task.")
     ]
     assert [r.clean for r in rounds] == [False, True, True]
-    assert MISSION in said(designer.seen[-1])
+    assert GOAL in said(designer.seen[-1])
     assert "r1-critique-1" in said(designer.seen[-1])
 
 
@@ -177,7 +177,7 @@ def test_a_contested_finding_goes_to_a_person_who_can_accept_the_design_once() -
         parts=[
             ToolCallPart(
                 "contest",
-                {"finding_id": "r1-readiness-1", "evidence": "The mission asks for one file."},
+                {"finding_id": "r1-readiness-1", "evidence": "The goal asks for one file."},
                 "contest-1",
             )
         ]
@@ -196,7 +196,7 @@ def test_a_contested_finding_goes_to_a_person_who_can_accept_the_design_once() -
     assert run.waiting is not None and run.waiting.kind == "escalation"
     assert run.waiting.reasons == (
         "clean_final_round: r1-readiness-1 contested: The design does not say where the "
-        "styles go. (The mission asks for one file.)",
+        "styles go. (The goal asks for one file.)",
     )
     done = software.resume_sync(run.approve(by="ada", note="One file is right."), store=store)
     assert done.outcome == "passed"
@@ -212,7 +212,7 @@ def test_asking_for_changes_sends_the_note_to_the_designer_and_reviews_afresh() 
     pond = Pond()
     software = factory(designer, pond)
     store = MemoryStore()
-    run = software.run_sync(MISSION, store=store)
+    run = software.run_sync(GOAL, store=store)
 
     run = software.resume_sync(
         run.request_changes(by="ada", note="Add a way to delete tasks."), store=store
@@ -222,7 +222,7 @@ def test_asking_for_changes_sends_the_note_to_the_designer_and_reviews_afresh() 
     assert isinstance(run.waiting.output, Design)
     assert run.waiting.output.behaviour[-1] == "Each task has a delete button."
     assert "ada: Add a way to delete tasks." in said(designer.seen[-1])
-    assert MISSION in said(designer.seen[-1])
+    assert GOAL in said(designer.seen[-1])
     assert [r.round for r in reports(store, run.steps[-1].evidence)] == [1, 2]
     assert "delete button" in pond.read["critique"][-1]
 
@@ -233,7 +233,7 @@ def test_a_design_with_open_questions_is_sent_back_then_a_person_decides() -> No
     software = factory(designer, repairs=2)
     store = MemoryStore()
 
-    run = software.run_sync(MISSION, store=store)
+    run = software.run_sync(GOAL, store=store)
 
     assert run.attempts("design") == 3
     assert run.reworked == {"design": 2}
@@ -250,7 +250,7 @@ def test_a_design_that_settles_its_open_questions_goes_on_to_approval() -> None:
     software = factory(Designer(asking, TODO))
     store = MemoryStore()
 
-    run = software.run_sync(MISSION, store=store)
+    run = software.run_sync(GOAL, store=store)
 
     assert run.waiting is not None and run.waiting.kind == "approval"
     assert run.reworked == {"design": 1}
@@ -258,11 +258,11 @@ def test_a_design_that_settles_its_open_questions_goes_on_to_approval() -> None:
 
 def test_a_mission_with_criteria_and_constraints_is_given_to_the_designer_whole() -> None:
     designer = Designer(TODO)
-    mission = Mission(MISSION, success_criteria=["Works offline."], constraints=["One file."])
+    goal = Goal(GOAL, criteria=["Works offline."], constraints=["One file."])
 
-    run = factory(designer).run_sync(mission, store=MemoryStore())
+    run = factory(designer).run_sync(goal, store=MemoryStore())
 
-    assert run.mission_id == mission.id
+    assert run.goal_id == goal.id
     assert "- Works offline." in said(designer.seen[0])
     assert "- One file." in said(designer.seen[0])
 
@@ -276,7 +276,7 @@ def test_the_goldfish_use_the_designers_model_unless_given_their_own() -> None:
             return pond(messages, info)
         return designer(messages, info)
 
-    run = SoftwareFactory(FunctionModel(both)).run_sync(MISSION, store=MemoryStore())
+    run = SoftwareFactory(FunctionModel(both)).run_sync(GOAL, store=MemoryStore())
 
     assert run.waiting is not None and run.waiting.kind == "approval"
     assert len(designer.seen) == 1
@@ -602,7 +602,7 @@ def test_a_to_do_list_design_is_not_a_placeholder() -> None:
 def test_the_offline_design_passes_the_gate() -> None:
     software = SoftwareFactory(offline_model())
 
-    run = software.run_sync(MISSION, store=MemoryStore())
+    run = software.run_sync(GOAL, store=MemoryStore())
 
     assert run.waiting is not None and run.waiting.kind == "approval"
     assert isinstance(run.waiting.output, Design)
@@ -715,7 +715,7 @@ def test_the_designer_and_every_goldfish_ask_for_prompt_caching() -> None:
     station = design_station(recording(designer), method=review)
     software = SoftwareFactory(recording(designer), design=station)
 
-    software.run_sync(MISSION, store=MemoryStore())
+    software.run_sync(GOAL, store=MemoryStore())
 
     # One draft, read by every goldfish in each of two clean rounds.
     assert cached == [True] * (1 + 2 * len(DESIGN_GOLDFISH))

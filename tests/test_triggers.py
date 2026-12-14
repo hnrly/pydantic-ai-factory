@@ -18,8 +18,8 @@ from fastapi.testclient import TestClient
 from pydantic_ai_factory import (
     Declined,
     Factory,
+    Goal,
     MemoryStore,
-    Mission,
     Signal,
     StationContext,
     station,
@@ -38,29 +38,29 @@ from pydantic_ai_factory.triggers import (
     TriggerSignatureError,
     WebhookEvent,
     WebhookTrigger,
-    github_mission,
-    slack_mission,
+    github_goal,
+    slack_goal,
     trigger_router,
 )
 
 
 def _echo_factory() -> Factory:
     @station
-    async def echo(ctx: StationContext, mission: Mission) -> str:
-        return f"handled: {mission.objective}"
+    async def echo(ctx: StationContext, goal: Goal) -> str:
+        return f"handled: {goal.objective}"
 
-    def accept(signals: Sequence[Signal[Any]]) -> Mission | Declined:
+    def accept(signals: Sequence[Signal[Any]]) -> Goal | Declined:
         first = signals[0].payload
         if isinstance(first, WebhookEvent):
             if first.payload.get("skip"):
                 return Declined("explicitly skipped")
-            return Mission(f"webhook: {first.payload.get('text', '')}")
+            return Goal(f"webhook: {first.payload.get('text', '')}")
         if isinstance(first, CronEvent):
-            return Mission(f"cron {first.trigger} @ {first.scheduled_for.isoformat()}")
+            return Goal(f"cron {first.trigger} @ {first.scheduled_for.isoformat()}")
         if isinstance(first, GitHubEvent):
-            return github_mission(signals[0])
+            return github_goal(signals[0])
         if isinstance(first, SlackEvent):
-            return slack_mission(signals[0])
+            return slack_goal(signals[0])
         return Declined("unsupported signal")
 
     return Factory("intake-demo", [echo], accept=accept)
@@ -90,7 +90,7 @@ async def test_webhook_trigger_verifies_hmac_and_delivers_signal_to_factory_inta
     result = await trigger.handle(body, headers, factory=factory, store=store, start_run=True)
 
     assert result.status == "accepted"
-    assert isinstance(result.decision, Mission)
+    assert isinstance(result.decision, Goal)
     assert result.decision.objective == "webhook: disk full"
     assert result.signal is not None
     assert result.signal.source == "webhook:alerts"
@@ -172,7 +172,7 @@ async def test_cron_trigger_fires_signal_and_queues_on_dispatcher(tmp_path: Path
     assert result.status == "accepted"
     assert result.job is not None
     assert result.job.by == "trigger:daily-digest"
-    assert isinstance(result.decision, Mission)
+    assert isinstance(result.decision, Goal)
     assert "daily-digest" in result.decision.objective
 
 
@@ -182,7 +182,7 @@ async def test_cron_trigger_run_loop_stops_when_stop_event_is_set() -> None:
     stop = asyncio.Event()
     stop.set()
 
-    results = await trigger.run_loop(to_mission=lambda _: Mission("noop"), stop_event=stop)
+    results = await trigger.run_loop(to_goal=lambda _: Goal("noop"), stop_event=stop)
     assert results == []
 
 
@@ -222,7 +222,7 @@ async def test_github_trigger_verifies_signature_filters_and_builds_mission() ->
     assert result.status == "accepted"
     assert result.run is not None
     assert result.run.outcome == "passed"
-    assert isinstance(result.decision, Mission)
+    assert isinstance(result.decision, Goal)
     assert "#42: Fix login timeout" in result.decision.objective
     assert "https://github.com/acme/app/issues/42" in result.decision.objective
 
@@ -333,7 +333,7 @@ def test_trigger_router_mounts_http_triggers_and_returns_expected_status_codes(
     factory = _echo_factory()
     store = MemoryStore()
     dispatcher = SQLiteDispatcher(tmp_path / "router.db")
-    gh = GitHubTrigger(name="gh", secret="s1", events=("issues",), to_mission=github_mission)
+    gh = GitHubTrigger(name="gh", secret="s1", events=("issues",), to_goal=github_goal)
     sl = SlackTrigger(name="sl")
 
     app = FastAPI()

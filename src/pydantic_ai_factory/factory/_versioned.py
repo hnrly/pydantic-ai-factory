@@ -11,7 +11,7 @@ from ..contracts import Digest, FactoryError, Name, Record, run_sync
 from ..stations import Budget
 from ._answer import Answer, AnswerProblem
 from ._factory import Factory, FactoryDefinitionError
-from ._mission import Declined, Mission, Signal
+from ._goal import Declined, Goal, Signal
 from ._runner import ApprovalRefused, OnStep, Run
 from ._runtime import FactoryRuntime
 from ._shape import FactoryShape, StationShape
@@ -281,13 +281,13 @@ class VersionedFactory:
 
     async def intake(
         self, signals: Sequence[Signal[Any]], *, store: ArtifactStore
-    ) -> Mission | Declined:
+    ) -> Goal | Declined:
         """Show signals to ``current``."""
         return await self.current.intake(signals, store=store)
 
     def intake_sync(
         self, signals: Sequence[Signal[Any]], *, store: ArtifactStore
-    ) -> Mission | Declined:
+    ) -> Goal | Declined:
         """Show signals to ``current``, from code that is not async."""
         return run_sync(self.intake(signals, store=store))
 

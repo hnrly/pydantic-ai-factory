@@ -49,11 +49,11 @@ The words used below each have a page under Concepts, starting with [factories](
 
 **Rejected.** A required `agents=[...]` list on every station: it repeated what the code already said, and forgetting an entry only failed at run time. Inference reads the same names Pydantic AI reads when it infers an agent's name. Also rejected: leaving agent runs to station code, with capabilities handed in through the context. It kept the core small but made the flagship station the most complicated thing on the site. Also rejected: building the agent inside the station, which hides it from the factory.
 
-## A mission is the one noun; signals are the advanced path
+## A goal is the one noun; signals are the advanced path
 
-**Decided.** `Mission(objective, success_criteria, constraints)` is built directly, and a string becomes one. `Factory.run` takes the first station's input and nothing else. `Signal(payload, source=None)` remains for work that arrives from people and systems: the payload's type is the kind of signal, and intake returns a `Mission` or a `Declined`. A mission made by intake records its signals; one built by hand records none.
+**Decided.** `Goal(objective, criteria, constraints)` is built directly, and a string becomes one. `Factory.run` takes the first station's input and nothing else. `Signal(payload, source=None)` remains for work that arrives from people and systems: the payload's type is the kind of signal, and intake returns a `Goal` or a `Declined`. A goal made by intake records its signals; one built by hand records none.
 
-**Why.** One request passed through five types (`Request`, `Signal`, `Commit`, `Mission`, `Declined`) and two free strings (`kind="intent"`, `source="terminal"`) before any work began. Most callers just have a mission.
+**Why.** One request passed through five types (`Request`, `Signal`, `Commit`, `Goal`, `Declined`) and two free strings (`kind="intent"`, `source="terminal"`) before any work began. Most callers just have a goal.
 
 **Rejected.** Signals as the only way in, which made every first sample start with ceremony. Also rejected: a `kind` field beside a typed payload, which says the same thing twice. Also rejected, still: the word "intent", which named a vague ask and a measurable promise with one word.
 
@@ -169,7 +169,7 @@ The words used below each have a page under Concepts, starting with [factories](
 
 ## The core defines a Dispatcher, and `serve` ships one simple queue
 
-**Decided.** This replaces the queue half of [A store lists its runs, and the queue belongs to the deployment](#a-store-lists-its-runs-and-the-queue-belongs-to-the-deployment). The runs half stands: a `Run` still has no queued state, and `RunStore` still has no claim. The core now defines `Dispatcher`, a protocol that queues a `Job` to start a mission or to apply an `Answer`, and reports on the jobs it holds. It has no claim, so a deployment's own queue, or a durable engine, can fill it in its own way. The library ships one dispatcher, `SQLiteDispatcher`, with a worker, `work`, in the optional `pydantic_ai_factory.serve` module. It keeps its jobs in a table of the same file as `SQLiteStore`.
+**Decided.** This replaces the queue half of [A store lists its runs, and the queue belongs to the deployment](#a-store-lists-its-runs-and-the-queue-belongs-to-the-deployment). The runs half stands: a `Run` still has no queued state, and `RunStore` still has no claim. The core now defines `Dispatcher`, a protocol that queues a `Job` to start a goal or to apply an `Answer`, and reports on the jobs it holds. It has no claim, so a deployment's own queue, or a durable engine, can fill it in its own way. The library ships one dispatcher, `SQLiteDispatcher`, with a worker, `work`, in the optional `pydantic_ai_factory.serve` module. It keeps its jobs in a table of the same file as `SQLiteStore`.
 
 **Why.** A web page that serves a factory must queue work for a worker, and every deployment was writing the same small queue. The example app kept one in a table of its own. A board that shows where the work is needs the queue's view too: which runs are about to start, which claims have lapsed, and which run replaced which. A seam in the core lets the web process use any queue without knowing which. One simple queue in `serve` means a factory can be served with nothing more than one SQLite file.
 

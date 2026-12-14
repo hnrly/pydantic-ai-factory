@@ -61,7 +61,7 @@ class Decision(Record):
         default=None,
         description=(
             "Where the choice came from: person (a person said so), code (the existing "
-            "code settles it), request (the mission says so) or default (your own default)."
+            "code settles it), request (the goal says so) or default (your own default)."
         ),
     )
 

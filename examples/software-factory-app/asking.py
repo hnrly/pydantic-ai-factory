@@ -1,6 +1,6 @@
 """The asking model: a scripted model whose designer asks the person one question first.
 
-The software factory's own scripted model never asks, because its missions say enough.
+The software factory's own scripted model never asks, because its goals say enough.
 This one lets a person see an agent's question with no model key. As the designer, it
 calls ``AskPerson``'s ``ask_user_question`` tool once with a fixed question and two
 options, the recommended one first. Every other request, and every

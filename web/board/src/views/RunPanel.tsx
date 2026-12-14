@@ -57,7 +57,7 @@ function CopyLink() {
 }
 
 /**
- * One run, opened as a panel over the board: its state, mission and track, the one
+ * One run, opened as a panel over the board: its state, goal and track, the one
  * thing it asks of a person, the work itself, and its history.
  *
  * The run is checked for as long as the panel is open, while the tab is visible: every
@@ -186,7 +186,7 @@ export function RunPanel({
         className="panel"
         role="dialog"
         aria-modal="true"
-        aria-label={run?.mission || 'Run'}
+        aria-label={run?.goal || 'Run'}
         tabIndex={-1}
         ref={panel}
         style={{ '--station': index >= 0 ? STATION : 'var(--hn-gray-3)' } as CSSProperties}
@@ -206,7 +206,7 @@ export function RunPanel({
           </div>
           {run ? (
             <>
-              <h1 className="mission">{run.mission || 'A run with no mission'}</h1>
+              <h1 className="goal">{run.goal || 'A run with no goal'}</h1>
               <Track run={run} />
             </>
           ) : missing ? (
@@ -270,7 +270,7 @@ export function RunPanel({
                     {run.state === 'earlier_version'
                       ? 'An earlier version of this factory made this run, so it cannot be answered here.'
                       : (run.reason ?? 'This run ended before the work was done.')}{' '}
-                    Start again begins the mission from the first station as a new run. This run stays in Stopped.
+                    Start again begins the goal from the first station as a new run. This run stays in Stopped.
                   </p>
                   <Restart run={run} name={name} onRestarted={reload} />
                 </div>
