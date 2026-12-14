@@ -11,6 +11,7 @@ from ._budget import (
     BudgetPhase,
     UsageSummary,
 )
+from ._parallel import Parallel
 from ._station import (
     Action,
     AgentCall,
@@ -47,6 +48,7 @@ __all__ = [
     "CheckpointCondition",
     "Escalate",
     "Feedback",
+    "Parallel",
     "Question",
     "QuestionOption",
     "Station",

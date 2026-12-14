@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 import inspect
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from pydantic_ai.agent import AbstractAgent
 
 from .._methodology import Methodology
-from ..artifacts import ArtifactRef, ArtifactStore
+from ..artifacts import Artifact, ArtifactRef, ArtifactStore
 from ..contracts import DefinitionError, check_name, digest_of, run_sync
-from ..stations import Budget, Station
+from ..gates import Evidence, Gate
+from ..stations import Budget, Checkpoint, Escalate, Station, StationContext
 from ..stations._station import type_name
 from ._answer import Answer, AnswerProblem, Approve, Reply, reply_problem
 from ._mission import Accept, Declined, IntakeError, Mission, Signal, signal_artifact
@@ -26,9 +27,10 @@ from ._runner import (
     stale_reason,
 )
 from ._shape import FactoryShape, described, shape_of
-from ._store import Store
+from ._store import RunConflict, RunNotFound, Store
 
 OnLimit = Literal["halt", "continue", "escalate"]
+RouteChooser = Callable[[Artifact[Any], Evidence], Station[Any, Any] | None]
 
 
 class FactoryDefinitionError(DefinitionError):
@@ -59,6 +61,25 @@ class Rework:
 
 
 @dataclass(frozen=True)
+class Route:
+    """Deterministic forward branch after ``from_`` completes.
+
+    ``choose`` is plain code over ``(output, evidence)`` returning one of the statically
+    declared ``targets``, or ``None`` to end the run when ``allow_end=True``. Declaring
+    ``targets`` statically lets :class:`Factory` validate every handoff type and forward
+    order at declaration time.
+    """
+
+    from_: Station[Any, Any]
+    choose: RouteChooser
+    targets: tuple[Station[Any, Any], ...] = ()
+    allow_end: bool = False
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "targets", tuple(self.targets))
+
+
+@dataclass(frozen=True)
 class Factory:
     """A named, ordered list of stations, with the rules for sending work back.
 
@@ -76,6 +97,7 @@ class Factory:
     name: str
     stations: tuple[Station[Any, Any], ...]
     rework: tuple[Rework, ...] = ()
+    routes: tuple[Route, ...] = ()
     accept: Accept | None = None
     version: str = "0"
     budget: Budget | None = None
@@ -86,6 +108,7 @@ class Factory:
         stations: list[Station[Any, Any]] | tuple[Station[Any, Any], ...],
         *,
         rework: list[Rework] | tuple[Rework, ...] = (),
+        routes: list[Route] | tuple[Route, ...] = (),
         accept: Accept | None = None,
         version: str = "0",
         budget: Budget | None = None,
@@ -93,6 +116,7 @@ class Factory:
         object.__setattr__(self, "name", name)
         object.__setattr__(self, "stations", tuple(stations))
         object.__setattr__(self, "rework", tuple(rework))
+        object.__setattr__(self, "routes", tuple(routes))
         object.__setattr__(self, "accept", accept)
         object.__setattr__(self, "version", version)
         object.__setattr__(self, "budget", budget)
@@ -111,6 +135,71 @@ class Factory:
     def rework_for(self, station: str) -> Rework | None:
         """Return the rework rule that applies when the station ``station`` fails, if any."""
         return next((rule for rule in self.rework if rule.station.name == station), None)
+
+    def route_for(self, station: str) -> Route | None:
+        """Return the forward route rule declared for ``station``, if any."""
+        return next((route for route in self.routes if route.from_.name == station), None)
+
+    def as_station(
+        self,
+        *,
+        name: str | None = None,
+        gate: Gate[Any] | None = None,
+        approval: bool | Checkpoint = False,
+        version: str | None = None,
+        budget: Budget | None = None,
+    ) -> Station[Any, Any]:
+        """Mount this factory as a single :class:`Station` inside an outer factory.
+
+        The station takes this factory's first station input type and returns its last
+        station output type. Each sub-run is recorded as evidence on the outer station
+        and contributes its usage to the outer run's :attr:`Run.usage`.
+        """
+        station_name = self.name if name is None else name
+        station_version = self.version if version is None else version
+        first = self.stations[0]
+        last = self.stations[-1]
+        sub_factory = self
+
+        async def _run_sub_factory(ctx: StationContext[Any], item: Any) -> Any:
+            session = ctx._session  # pyright: ignore[reportPrivateUsage]
+            sub_store: Store = (
+                cast(Store, session.store)
+                if hasattr(session.store, "put_run") and hasattr(session.store, "get_run")
+                else _ArtifactBackedStore(session.store)
+            )
+            sub_run = await sub_factory.run(
+                item,
+                store=sub_store,
+                deps=ctx.deps,
+                run_id=f"{ctx.run_id}:{station_name}:{ctx.attempt}",
+                budget=budget or sub_factory.budget or session.budget,
+            )
+            session.usage = session.usage + sub_run.usage
+            await ctx.record(sub_run.model_dump(mode="json"), type=f"SubRun:{sub_factory.name}")
+            if sub_run.outcome == "waiting":
+                raise Escalate(
+                    f"sub-factory {sub_factory.name!r} is waiting at {sub_run.stopped_at!r}"
+                )
+            if sub_run.outcome != "passed" or sub_run.output_ref is None:
+                raise RuntimeError(
+                    f"sub-factory {sub_factory.name!r} ended with outcome {sub_run.outcome!r} "
+                    f"at {sub_run.stopped_at!r}"
+                )
+            output = await sub_store.get(sub_run.output_ref, last.output_type)
+            return output.payload
+
+        return Station(
+            name=station_name,
+            function=_run_sub_factory,
+            input_type=first.input_type,
+            output_type=last.output_type,
+            gate=gate,
+            version=station_version,
+            agents=(),
+            approval=approval,
+            budget=budget or self.budget,
+        )
 
     def agents(self) -> dict[str, tuple[AbstractAgent[Any, Any], ...]]:
         """Every agent each station may run, by station name, before anything runs."""
@@ -356,7 +445,14 @@ class Factory:
         for name in sorted({n for n in names if names.count(n) > 1}):
             findings.append(f"station name {name!r} is used more than once")
 
+        routed_sources = {
+            route.from_.name
+            for route in self.routes
+            if isinstance(route, Route) and isinstance(route.from_, Station)  # pyright: ignore[reportUnnecessaryIsInstance]
+        }
         for before, after in zip(self.stations, self.stations[1:], strict=False):
+            if before.name in routed_sources:
+                continue
             if not _hands_on(before.output_type, after.input_type):
                 findings.append(
                     f"{before.name!r} hands on {type_name(before.output_type)} "
@@ -365,6 +461,42 @@ class Factory:
 
         def position(station: object) -> int | None:
             return next((i for i, s in enumerate(self.stations) if s is station), None)
+
+        seen_routes: set[int] = set()
+        for route in self.routes:
+            if not isinstance(route, Route):  # pyright: ignore[reportUnnecessaryIsInstance]
+                findings.append(f"every route must be a Route, not {route!r}")
+                continue
+            label = f"route from {getattr(route.from_, 'name', route.from_)!r}"
+            if not callable(route.choose):
+                findings.append(f"{label}: choose must be callable, not {route.choose!r}")
+            source = position(route.from_)
+            if source is None:
+                findings.append(f"{label}: the station is not in this factory")
+                continue
+            if source in seen_routes:
+                findings.append(f"{label}: declared more than once")
+            seen_routes.add(source)
+            if not route.targets and not route.allow_end:
+                findings.append(f"{label}: declare at least one target or set allow_end=True")
+            for target_station in route.targets:
+                target = position(target_station)
+                if target is None:
+                    findings.append(
+                        f"{label}: target {getattr(target_station, 'name', target_station)!r} "
+                        "is not in this factory"
+                    )
+                elif target <= source:
+                    findings.append(
+                        f"{label}: target {target_station.name!r} must come later in the factory "
+                        "(use Rework for backward edges)"
+                    )
+                elif not _hands_on(route.from_.output_type, target_station.input_type):
+                    findings.append(
+                        f"{label}: {route.from_.name!r} hands on "
+                        f"{type_name(route.from_.output_type)} "
+                        f"but {target_station.name!r} takes {type_name(target_station.input_type)}"
+                    )
 
         seen: set[int] = set()
         for rule in self.rework:
@@ -436,6 +568,42 @@ def _problem_with(factory: Factory, run: Run, answer: Answer) -> str | None:
 
 def _hands_on(output: Any, input: Any) -> bool:
     """Whether a station's output type can be the next station's input type."""
+    if input is Any or output is Any:
+        return True
     if isinstance(output, type) and isinstance(input, type):
         return issubclass(output, input)
     return output == input
+
+
+class _ArtifactBackedStore:
+    """Minimal ``Store`` wrapping an outer ``ArtifactStore`` with in-memory run records."""
+
+    def __init__(self, artifacts: ArtifactStore) -> None:
+        self._artifacts = artifacts
+        self._runs: dict[str, Run] = {}
+
+    async def put(self, artifact: Artifact[Any]) -> ArtifactRef:
+        return await self._artifacts.put(artifact)
+
+    async def get(self, ref: ArtifactRef, payload_type: Any = None) -> Artifact[Any]:
+        return await self._artifacts.get(ref, payload_type)
+
+    async def exists(self, ref: ArtifactRef) -> bool:
+        return await self._artifacts.exists(ref)
+
+    async def put_run(self, run: Run, *, replaces: Run | None) -> None:
+        existing = self._runs.get(run.run_id)
+        if replaces is None:
+            if existing is not None:
+                raise RunConflict(f"run {run.run_id!r} already exists")
+        elif existing is None or existing.revision != replaces.revision:
+            raise RunConflict(f"run {run.run_id!r} moved on")
+        self._runs[run.run_id] = run
+
+    async def get_run(self, run_id: str) -> Run:
+        if run_id not in self._runs:
+            raise RunNotFound(f"no run {run_id!r}")
+        return self._runs[run_id]
+
+    async def list_runs(self, **kwargs: Any) -> list[Run]:
+        return list(self._runs.values())
