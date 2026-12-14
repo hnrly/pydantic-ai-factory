@@ -197,16 +197,25 @@ class FactoryIntakeWorkflow:
     def __init__(self) -> None:
         self._buffer: list[str] = []
         self._seen_keys: set[str] = set()
+        self._seen_keys_order: list[str] = []
         self._processed: int = 0
         self._last_decision: dict[str, Any] | None = None
         self._shutdown: bool = False
+
+    def _record_key(self, key: str) -> None:
+        if key not in self._seen_keys:
+            self._seen_keys.add(key)
+            self._seen_keys_order.append(key)
+            if len(self._seen_keys_order) > 1000:
+                oldest = self._seen_keys_order.pop(0)
+                self._seen_keys.discard(oldest)
 
     @workflow.signal(name="deliver_signal")
     def on_signal(self, signal_json: str, idempotency_key: str | None = None) -> None:
         if idempotency_key is not None:
             if idempotency_key in self._seen_keys:
                 return
-            self._seen_keys.add(idempotency_key)
+            self._record_key(idempotency_key)
         self._buffer.append(signal_json)
 
     @workflow.signal(name="shutdown")
@@ -226,7 +235,18 @@ class FactoryIntakeWorkflow:
         return self._last_decision
 
     @workflow.run
-    async def run(self, factory_name: str, scope_key: str = "default") -> dict[str, Any]:
+    async def run(
+        self,
+        factory_name: str,
+        scope_key: str = "default",
+        pending_signals: list[str] | None = None,
+        seen_keys: list[str] | None = None,
+    ) -> dict[str, Any]:
+        if seen_keys:
+            for key in seen_keys:
+                self._record_key(key)
+        if pending_signals:
+            self._buffer = [*pending_signals, *self._buffer]
         while True:
             await workflow.wait_condition(lambda: bool(self._buffer) or self._shutdown)
             if self._buffer:
@@ -245,7 +265,14 @@ class FactoryIntakeWorkflow:
                     "last_decision": self._last_decision,
                 }
             if workflow.info().is_continue_as_new_suggested():
-                workflow.continue_as_new(args=[factory_name, scope_key])
+                workflow.continue_as_new(
+                    args=[
+                        factory_name,
+                        scope_key,
+                        list(self._buffer),
+                        list(self._seen_keys_order),
+                    ]
+                )
 
 
 @workflow.defn(name="pydantic_ai_factory.cron_tick")
