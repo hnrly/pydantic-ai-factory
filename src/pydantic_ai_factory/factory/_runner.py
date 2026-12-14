@@ -812,7 +812,7 @@ async def _resume_factory(
     if isinstance(answer, Approve) and waiting.kind == "escalation":
         answer = answer.model_copy(update={"overrode": True})
     progress.answers.append(answer)
-    if progress.goal is not None and isinstance(answer, Approve | Changes | Reject):
+    if isinstance(answer, Approve | Changes | Reject):
         verdict: Literal["accepted", "changes_requested", "rejected"] = (
             "accepted"
             if isinstance(answer, Approve)
@@ -824,7 +824,7 @@ async def _resume_factory(
         progress.feedback_units.append(
             FeedbackUnit(
                 run_id=run.run_id,
-                goal_id=progress.goal.id,
+                goal_id=progress.goal.id if progress.goal is not None else None,
                 verdict=verdict,
                 note=answer.note or "",
                 evidence_refs=evidence_refs,

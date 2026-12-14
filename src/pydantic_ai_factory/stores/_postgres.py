@@ -99,7 +99,7 @@ _SCHEMA_STATEMENTS: tuple[str, ...] = (
         "ON factory_runs (tenant, updated_at DESC, run_id DESC)"
     ),
     (
-        "CREATE INDEX IF NOT EXISTS idx_factory_runs_mission "
+        "CREATE INDEX IF NOT EXISTS idx_factory_runs_goal "
         "ON factory_runs (goal_id, updated_at DESC, run_id DESC)"
     ),
     "CREATE INDEX IF NOT EXISTS idx_factory_runs_tags ON factory_runs USING GIN (tags)",

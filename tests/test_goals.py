@@ -375,9 +375,22 @@ def test_goal_supports_structured_criteria_out_of_scope_owner_and_scope_key() ->
     assert "Build a to-do list web page." in prompt
     assert (
         "Success criteria:\n"
-        "- [persist-reload] Ticked tasks stay ticked after a reload.\n"
+        "- [persist-reload] Ticked tasks stay ticked after a reload. "
+        "(metric: reload_pass_rate, threshold: 100%)\n"
         "- Works offline." in prompt
     )
+    soft = Goal(
+        "Improve docs.",
+        criteria=(
+            Criterion(
+                id="clarity",
+                description="Readable by newcomers.",
+                check_type="human",
+                severity="soft",
+            ),
+        ),
+    )
+    assert "(check: human, severity: soft)" in soft.as_prompt()
     assert "Constraints:\n- One HTML file." in prompt
     assert "Out of scope:\n- User accounts." in prompt
 
@@ -459,3 +472,24 @@ async def test_checkpoint_human_answers_record_structured_feedback_units() -> No
     assert passed.feedback_units[1].verdict == "accepted"
     assert passed.feedback_units[1].note == "Looks good."
     assert passed.feedback_units[1].reviewer == "luke"
+
+
+async def test_checkpoint_records_feedback_units_for_typed_input_runs_without_goal() -> None:
+    @station(approval=Checkpoint(approvers=("compliance",)))
+    async def review(ctx: StationContext, report: BugReport) -> str:
+        return f"reviewed: {report.title}"
+
+    factory = Factory("typed-feedback", [review])
+    store = MemoryStore()
+
+    waiting = await factory.run(BugReport(title="Missing disclaimer"), store=store)
+    assert waiting.outcome == "waiting"
+    assert waiting.goal_id is None
+
+    done = await factory.resume(waiting.approve(by="compliance", note="Signed off."), store=store)
+    assert done.outcome == "passed"
+    assert len(done.feedback_units) == 1
+    assert done.feedback_units[0].goal_id is None
+    assert done.feedback_units[0].verdict == "accepted"
+    assert done.feedback_units[0].note == "Signed off."
+    assert done.feedback_units[0].reviewer == "compliance"

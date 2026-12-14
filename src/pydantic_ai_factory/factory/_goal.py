@@ -91,10 +91,7 @@ class Goal(Record):
         """
         parts = [self.objective]
         if self.criteria:
-            lines = [
-                f"- [{c.id}] {c.description}" if isinstance(c, Criterion) else f"- {c}"
-                for c in self.criteria
-            ]
+            lines = [_format_criterion(c) for c in self.criteria]
             parts.append("Success criteria:\n" + "\n".join(lines))
         if self.constraints:
             parts.append("Constraints:\n" + "\n".join(f"- {c}" for c in self.constraints))
@@ -117,13 +114,29 @@ class FeedbackUnit(Record):
     """One structured review finding tying a run and criterion to evidence and a reviewer."""
 
     run_id: Name
-    goal_id: Name
+    goal_id: Name | None = None
     criterion_id: Name | None = None
     verdict: Literal["accepted", "changes_requested", "rejected"]
     note: str
     evidence_refs: tuple[ArtifactRef, ...] = ()
     reviewer: Name
     created_at: AwareDatetime
+
+
+def _format_criterion(criterion: Criterion | str) -> str:
+    if isinstance(criterion, str):
+        return f"- {criterion}"
+    meta: list[str] = []
+    if criterion.metric is not None:
+        meta.append(f"metric: {criterion.metric}")
+    if criterion.threshold is not None:
+        meta.append(f"threshold: {criterion.threshold}")
+    if criterion.check_type != "deterministic":
+        meta.append(f"check: {criterion.check_type}")
+    if criterion.severity != "hard":
+        meta.append(f"severity: {criterion.severity}")
+    suffix = f" ({', '.join(meta)})" if meta else ""
+    return f"- [{criterion.id}] {criterion.description}{suffix}"
 
 
 class Signal(Record, Generic[PayloadT]):
