@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import json
 import uuid
 from collections.abc import Mapping, Sequence
@@ -13,7 +15,7 @@ from pydantic import BaseModel
 
 from ..factory._goal import Declined, Signal
 from ..factory._signal_sink import SignalReceipt
-from ..factory._store import Store
+from ..factory._store import RunNotFound, Store
 from ..stations import Budget
 
 if TYPE_CHECKING:
@@ -29,6 +31,7 @@ try:
         ScheduleSpec,
     )
     from temporalio.common import WorkflowIDConflictPolicy
+    from temporalio.exceptions import WorkflowAlreadyStartedError
 except ImportError as error:  # pragma: no cover - covered when [temporal] is absent
     raise ImportError(
         "TemporalSignalSink requires the [temporal] extra: "
@@ -115,6 +118,15 @@ def _deserialise_signal(
     return Signal(payload, source=source)
 
 
+def _deterministic_intake_run_id() -> str | None:
+    try:
+        info = activity.info()
+    except RuntimeError:
+        return None
+    digest = hashlib.sha256(f"{info.workflow_id}:{info.activity_id}".encode()).hexdigest()
+    return digest[:32]
+
+
 @activity.defn(name="pydantic_ai_factory.temporal.intake")
 async def _intake_activity(
     factory_name: str,
@@ -132,31 +144,42 @@ async def _intake_activity(
         return {"kind": "declined", "reason": decision.reason}
     if decision.scope_key is None and scope_key != "default":
         decision = decision.model_copy(update={"scope_key": scope_key})
-    run_id: str | None = None
+    run_id: str | None = _deterministic_intake_run_id()
     outcome: str | None = None
     if reg.start_run:
         if reg.runtime is not None:
-            run_id, _ = await reg.runtime.start_durable(
-                reg.factory,
-                decision,
-                store=reg.store,
-                deps=reg.deps,
-                budget=reg.budget,
-                tenant=reg.tenant,
-                tags=reg.tags,
-            )
+            with contextlib.suppress(WorkflowAlreadyStartedError):
+                run_id, _ = await reg.runtime.start_durable(
+                    reg.factory,
+                    decision,
+                    store=reg.store,
+                    deps=reg.deps,
+                    run_id=run_id,
+                    budget=reg.budget,
+                    tenant=reg.tenant,
+                    tags=reg.tags,
+                )
             outcome = "started"
         else:
-            run = await reg.factory.run(
-                decision,
-                store=reg.store,
-                deps=reg.deps,
-                budget=reg.budget,
-                tenant=reg.tenant,
-                tags=reg.tags,
-            )
-            run_id = run.run_id
-            outcome = run.outcome
+            existing = None
+            if run_id is not None:
+                with contextlib.suppress(RunNotFound):
+                    existing = await reg.store.get_run(run_id)
+            if existing is not None:
+                run_id = existing.run_id
+                outcome = existing.outcome
+            else:
+                run = await reg.factory.run(
+                    decision,
+                    store=reg.store,
+                    deps=reg.deps,
+                    run_id=run_id,
+                    budget=reg.budget,
+                    tenant=reg.tenant,
+                    tags=reg.tags,
+                )
+                run_id = run.run_id
+                outcome = run.outcome
     return {
         "kind": "goal",
         "goal_id": decision.id,
