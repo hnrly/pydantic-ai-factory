@@ -950,11 +950,22 @@ class _TemporalDispatcher:
         if current.kind == "start" and current.state in ("queued", "claimed"):
             with contextlib.suppress(RunNotFound):
                 run = await self.store.get_run(current.run_id)
+                now = datetime.now(UTC)
                 if run.outcome in ("passed", "failed", "waiting"):
                     current = current.model_copy(
                         update={
                             "state": "done",
-                            "updated_at": datetime.now(UTC),
+                            "updated_at": now,
+                            "claimed_until": None,
+                        }
+                    )
+                    self._jobs[job_id] = current
+                elif run.outcome == "errored":
+                    current = current.model_copy(
+                        update={
+                            "state": "failed",
+                            "error": f"run {run.run_id!r} errored",
+                            "updated_at": now,
                             "claimed_until": None,
                         }
                     )
@@ -964,20 +975,38 @@ class _TemporalDispatcher:
     async def list_jobs(
         self,
         *,
-        run_id: str | None = None,
         kind: JobKind | None = None,
         state: JobState | Sequence[JobState] | None = None,
-        limit: int = 50,
+        updated_after: datetime | None = None,
+        updated_before: datetime | None = None,
+        latest_per_run: bool = False,
+        restart_of: str | Sequence[str] | None = None,
+        run_id: str | Sequence[str] | None = None,
+        limit: int = 100,
     ) -> list[Job]:
         if limit < 1 or limit > 1000:
             raise ValueError(f"limit must be between 1 and 1000, got {limit}")
         items = [await self.job(jid) for jid in list(self._jobs)]
-        if run_id is not None:
-            items = [j for j in items if j.run_id == run_id]
+        if latest_per_run:
+            by_run: dict[str, Job] = {}
+            for item in sorted(items, key=lambda j: j.created_at):
+                if not item.refused:
+                    by_run[item.run_id] = item
+            items = list(by_run.values())
         if kind is not None:
             items = [j for j in items if j.kind == kind]
         if state is not None:
             allowed = {state} if isinstance(state, str) else set(state)
             items = [j for j in items if j.state in allowed]
+        if updated_after is not None:
+            items = [j for j in items if j.updated_at >= updated_after]
+        if updated_before is not None:
+            items = [j for j in items if j.updated_at <= updated_before]
+        if restart_of is not None:
+            targets = {restart_of} if isinstance(restart_of, str) else set(restart_of)
+            items = [j for j in items if j.restart_of in targets]
+        if run_id is not None:
+            rids = {run_id} if isinstance(run_id, str) else set(run_id)
+            items = [j for j in items if j.run_id in rids]
         items.sort(key=lambda j: j.updated_at, reverse=True)
         return items[:limit]
