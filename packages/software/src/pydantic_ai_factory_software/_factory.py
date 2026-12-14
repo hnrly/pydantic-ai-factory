@@ -50,6 +50,16 @@ def _resolve_model(model: Any) -> Model | str:
     )
 
 
+def _infer_repo_path(workspace: AbstractCapability[Any] | None) -> Path | None:
+    if workspace is None:
+        return None
+    for attr in ("repo_path", "working_dir"):
+        raw = getattr(workspace, attr, None)
+        if isinstance(raw, (str, Path)) and str(raw):
+            return Path(raw)
+    return None
+
+
 @dataclass(frozen=True, init=False, eq=False, kw_only=True)
 class SoftwareFactory(Factory):
     """A composable factory for building software: Design, Build, Quality, and Release.
@@ -138,8 +148,9 @@ class SoftwareFactory(Factory):
 
         if quality is None and build is not None:
             has_review = any(isinstance(m, CompartmentalizedReview) for m in pack.quality)
+            resolved_repo_path = repo_path if repo_path is not None else _infer_repo_path(workspace)
             quality_kwargs: dict[str, Any] = {
-                "repo_path": repo_path,
+                "repo_path": resolved_repo_path,
                 "checks": checks,
                 "clean_room_runner": clean_room_runner,
                 "methods": pack.quality,
