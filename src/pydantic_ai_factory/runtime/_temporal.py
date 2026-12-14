@@ -13,7 +13,7 @@ from pydantic import TypeAdapter
 from pydantic_ai.agent import AbstractAgent
 from pydantic_ai.capabilities import AbstractCapability
 
-from ..factory._answer import Answer, Approve
+from ..factory._answer import Answer
 from ..factory._dispatch import AlreadyRestarted, Job, JobKind, JobNotFound, JobState
 from ..factory._mission import Mission
 from ..factory._runner import (
@@ -438,14 +438,10 @@ class TemporalRuntime:
         """Deliver ``answer`` via Temporal Update (if live) or a resume workflow."""
         check_durable_capabilities(factory)
         saved = await store.get_run(answer.run_id)
-        if saved.outcome != "waiting" or saved.waiting is None:
-            raise ApprovalRefused(f"run {answer.run_id!r} is not waiting for an answer")
-        if answer.revision != saved.revision:
-            raise RunConflict(
-                f"run {answer.run_id!r} is at revision {saved.revision}, not {answer.revision}"
-            )
-        if saved.waiting.kind == "approval" and isinstance(answer, Approve) and answer.work is None:
-            raise ApprovalRefused("an approval answer must carry the approved work")
+        if problem := factory.check(saved, answer):
+            if problem.stale:
+                raise RunConflict(problem.reason)
+            raise ApprovalRefused(problem.reason)
 
         answer_json = answer.model_dump_json()
         handle = self._live_handles.get(answer.run_id)
