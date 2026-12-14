@@ -52,7 +52,9 @@ def dbos_instance(tmp_path: Path) -> Iterator[None]:
 @dataclass
 class _UnsupportedCap(AbstractCapability[Any]):
     id: str | None = field(default="unsupported_dbos", kw_only=True)
-    durable_unsupported_reason: str = "cannot replay"
+
+    def durable_unsupported_reason(self, spec: Any) -> str | None:
+        return "cannot replay"
 
 
 @pytest.mark.anyio

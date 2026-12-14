@@ -37,7 +37,7 @@ from pydantic_ai.models.wrapper import WrapperModel
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.workspaces import WorkspaceBackend, WorkspaceRef
 from pydantic_ai_harness.ask_user import TOOL_NAME as ASK_TOOL
-from pydantic_ai_harness.docker_sandbox import DockerSandbox, DockerSandboxBackend
+from pydantic_ai_harness.docker_container import DockerContainer, DockerContainerBackend
 from pydantic_core import to_jsonable_python
 
 from pydantic_ai_factory.factory import Factory, Reply, Rework, Run
@@ -140,7 +140,7 @@ class RecordingModel(WrapperModel):
 
 
 @dataclass(kw_only=True)
-class RunSandbox(DockerSandbox[Any]):
+class RunSandbox(DockerContainer[Any]):
     """The harness's Docker sandbox, with one container for every agent of one run.
 
     The plain ``DockerSandbox`` starts a new container for each agent run. This one
@@ -163,7 +163,7 @@ class RunSandbox(DockerSandbox[Any]):
     async def remove(self) -> None:
         """Remove the run's container, if one was started."""
         shared = self._shared
-        if isinstance(shared, DockerSandboxBackend) and shared.ref is not None:
+        if isinstance(shared, DockerContainerBackend) and shared.ref is not None:
             await self.destroy(shared.ref)
 
 

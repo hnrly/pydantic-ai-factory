@@ -24,7 +24,7 @@ from pydantic_ai import Agent
 from pydantic_ai.capabilities import Caching, Hooks, LocalWorkspace
 from pydantic_ai.workspaces import ReadOnlyWorkspace
 from pydantic_ai_harness import Coder
-from pydantic_ai_harness.filesystem import FileChangeRequestedEvent
+from pydantic_ai_harness.file_system import FileChangeRequestedEvent
 
 from pydantic_ai_factory import Factory, MemoryStore, StationContext, station
 

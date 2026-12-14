@@ -22,10 +22,10 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
-  "pydantic-ai-slim>=2.68,<3",
+  "pydantic-ai-slim>=2.81,<3",
   # Capabilities the core builds on, such as Skills and AskUser. Heavy harness extras are
   # optional extras below.
-  "pydantic-ai-harness[skills]>=0.68,<0.69",
+  "pydantic-ai-harness[skills]>=0.81,<0.82",
   "pydantic>=2.14,<3",
   "opentelemetry-api>=1.30,<2",
   "typing-extensions>=4.12",
@@ -33,13 +33,13 @@ dependencies = [
 
 [project.optional-dependencies]
 # The harness's Coder: file editing and shell tools for agents that write code.
-coder = ["pydantic-ai-harness[coder]>=0.68,<0.69"]
+coder = ["pydantic-ai-harness[coder]>=0.81,<0.82"]
 # The board's web process: `board_app` in `pydantic_ai_factory.serve`.
 web = ["fastapi>=0.115,<1", "uvicorn>=0.32,<1"]
 # Durable execution on DBOS (Postgres or SQLite system DB, zero broker).
-dbos = ["pydantic-ai-slim[dbos]>=2.68,<3"]
+dbos = ["pydantic-ai-slim[dbos]>=2.81,<3"]
 # Durable execution on Temporal (activities, signals, updates, queries).
-temporal = ["pydantic-ai-slim[temporal]>=2.68,<3"]
+temporal = ["pydantic-ai-slim[temporal]>=2.81,<3"]
 # Production Postgres store (JSONB runs, indexed filters, CAS, prune).
 postgres = ["asyncpg>=0.30,<1"]
 # Object-storage artifacts via Pydantic AI Harness's S3MediaStore (S3/R2/GCS).
@@ -75,7 +75,7 @@ dev = [
   "opentelemetry-sdk>=1.30,<2",
   # The getting-started sample builds with Pydantic AI Harness. Its docs test needs
   # `coder`; the `live` tests need `anthropic`, the provider the samples name.
-  "pydantic-ai-harness[coder,anthropic]>=0.68,<0.69",
+  "pydantic-ai-harness[coder,anthropic]>=0.81,<0.82",
   "pyright>=1.1.410,<2",
   "pytest>=9,<10",
   "pytest-examples>=0.0.18,<0.1",
