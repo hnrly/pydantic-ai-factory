@@ -150,6 +150,7 @@ containers = ["pydantic_ai_factory"]
 # Highest layer first. A layer in brackets may not exist yet; it is added by a later change.
 layers = [
   "(serve)",
+  "(triggers)",
   "(runtime)",
   "(cli)",
   "(methodologies)",
