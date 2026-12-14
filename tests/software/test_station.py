@@ -206,14 +206,22 @@ def test_design_review_needs_two_clean_rounds() -> None:
 def test_every_software_skill_parses_and_names_its_sources() -> None:
     names = sorted(folder.name for folder in SKILLS.iterdir() if (folder / "SKILL.md").is_file())
 
-    assert names == ["design-doc", "design-read-code", "goldfish-readiness"]
+    assert names == [
+        "design-doc",
+        "design-read-code",
+        "goldfish-readiness",
+        "inner-loop-validation",
+        "spec-driven",
+        "test-driven",
+    ]
     for name in names:
         skill = parse_skill(
             (SKILLS / name / "SKILL.md").read_text(encoding="utf-8"), name + "/SKILL.md"
         )
         assert skill.name == name
         assert 0 < len(skill.description) <= 1024
-        assert "Google" in skill.body.split("## Sources", 1)[1], name
+        if name in {"design-doc", "design-read-code", "goldfish-readiness"}:
+            assert "Google" in skill.body.split("## Sources", 1)[1], name
 
 
 def test_readiness_is_built_from_its_skill() -> None:

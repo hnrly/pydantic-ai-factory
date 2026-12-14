@@ -176,9 +176,9 @@ jobs:
       - run: uv build --all-packages --no-sources
       - name: Check that the wheels ship every skill
         run: |
-          # Four method skills in the core wheel, three software skills in the other.
+          # Four method skills in the core wheel, six software skills in the other.
           test "$(unzip -Z1 dist/pydantic_ai_factory-*.whl | grep -c '/SKILL.md$')" -eq 4
-          test "$(unzip -Z1 dist/pydantic_ai_factory_software-*.whl | grep -c '/SKILL.md$')" -eq 3
+          test "$(unzip -Z1 dist/pydantic_ai_factory_software-*.whl | grep -c '/SKILL.md$')" -eq 6
       - name: Install exactly the built wheels and import them
         run: |
           uv venv "$RUNNER_TEMP/wheels" --python 3.13
