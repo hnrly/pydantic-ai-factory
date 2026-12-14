@@ -233,7 +233,7 @@ The library's own tests check these rules against every store it ships, in `test
 
 ## Schema versioning and migrations
 
-From 1.0 onward, every stored `Run` and `Artifact` carries an integer `schema_version` (locked at `v1` via `RUN_SCHEMA_VERSION` and `ARTIFACT_SCHEMA_VERSION`), `SQLiteStore` locks `user_version` (`SQLITE_SCHEMA_VERSION`), and `PostgresStore` records `POSTGRES_SCHEMA_VERSION` in `factory_schema_meta`.
+Every stored `Run` and `Artifact` carries an integer `schema_version` (currently `v1` via `RUN_SCHEMA_VERSION` and `ARTIFACT_SCHEMA_VERSION`), `SQLiteStore` records `user_version` (`SQLITE_SCHEMA_VERSION`), and `PostgresStore` records `POSTGRES_SCHEMA_VERSION` in `factory_schema_meta`.
 
 Each store accepts optional `run_migrations` and `artifact_migrations` `SchemaRegistry` instances to upcast older records step by step (`v -> v + 1`) on read while refusing unknown or future versions with `StoreSchemaMismatch`. Content-addressed artifacts always verify their SHA-256 digest against the original stored body before upcasting.
 
