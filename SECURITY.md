@@ -8,7 +8,7 @@ Pydantic AI Factory is pre-release alpha software (`0.4.0`). It is a Python libr
 - **Keep keys out of stores and logs.** Keep provider keys in environment variables, never in code, fixtures, or checked-in files. Use `SecretRedactor` (`DEFAULT_REDACTOR`) and `install_log_redaction()` to redact secrets from OpenTelemetry spans, logs, and Board API responses.
 - **Treat run stores as private.** Run records and artifacts can contain prompts, diffs, and model replies. Protect SQLite files, Postgres databases, and S3 buckets accordingly.
 - **Isolate code execution.** When running stations that write or execute code (such as `build_station` and `quality_station`), use `GitWorktreeWorkspace` with `worktree_permissions()` locally and `DockerWorkspace` (`--network none` by default) or a cloud sandbox in CI and unattended production runs.
-- **Enforce checkpoint authorisation.** When serving the web board (`board_app`), configure `CheckpointAuthorizer` so only authorised actors can approve, request changes, or reject a waiting run.
+- **Authenticate board callers and enforce checkpoint authorisation.** When serving the web board (`board_app`), supply `actor_of` (or `who`) to resolve the caller's `Actor` from a verified session, token, or trusted proxy header; without it, `board_app` accepts caller-supplied identities. Pair it with `CheckpointAuthorizer` (the default) or a custom `Authorizer` so only authorised actors can approve, request changes, or reject a waiting run.
 
 ## Reporting a vulnerability
 
