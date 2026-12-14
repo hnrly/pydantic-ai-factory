@@ -4,6 +4,7 @@ Every change a user can see is listed here, newest first.
 
 ## Unreleased
 
+- Add `BuildBundle`, `ValidationReport`, `CheckResult`, `build_is_valid`, and `build_station` to `pydantic-ai-factory-software`, composing natively with Pydantic AI Harness's `Coder` and the workspace isolation layer, plus optional `build=` wiring on `SoftwareFactory`.
 - Add workspace isolation for `pydantic-ai-factory-software` (`pydantic_ai_factory_software.workspaces`): `GitWorktreeWorkspace` + `worktree_permissions` (`Permissions('auto')`) as the local default, `DockerWorkspace` wrapping Pydantic AI Harness's `DockerSandbox` with `--network none` by default, and the `CloudSandboxWorkspace` protocol satisfied by Pydantic AI Harness cloud sandboxes.
 - Add production storage: `PostgresStore` (`[postgres]` extra, JSONB runs with indexed columns, CAS `put_run`, and optional external `artifact_store`), `ObjectArtifactStore` (`[s3]` extra, composing natively with Pydantic AI Harness `MediaStore` / `S3MediaStore`), rich `list_runs` filters (`tenant`, `tags`, `mission_id`) with `Run.tenant` / `Run.tags`, and `store.prune()` (`PruneResult`) across all stores preserving active runs and referenced artifacts.
 - Add `TemporalRuntime` (`[temporal]` extra) in `pydantic_ai_factory.runtime`, composing natively with Pydantic AI's `TemporalDurability`, `PydanticAIPlugin`, and `AgentPlugin` (one Temporal workflow per run, activity-backed station orchestration, Temporal `answer` signals, synchronous `submit_answer` updates, `status` queries, and `as_dispatcher()`).

@@ -5,6 +5,20 @@ Its first station is Design, which ``design_station`` builds for a factory of yo
 Build, Quality and Release follow.
 """
 
+from ._build import (
+    BUILDER_INSTRUCTIONS,
+    DEFAULT_FORBIDDEN_PATHS,
+    BuildBundle,
+    BuildSummary,
+    CheckResult,
+    SnapshotCapture,
+    ValidationReport,
+    WorkspaceSnapshot,
+    build_is_valid,
+    build_station,
+    make_build_gate,
+    render_build_markdown,
+)
 from ._design import (
     Alternative,
     Change,
@@ -39,12 +53,17 @@ from .workspaces import (
 __version__ = "0.2.0"
 
 __all__ = [
+    "BUILDER_INSTRUCTIONS",
+    "DEFAULT_FORBIDDEN_PATHS",
     "DESIGNER_INSTRUCTIONS",
     "DESIGN_GOLDFISH",
     "DESIGN_STANDARDS",
     "Alternative",
+    "BuildBundle",
+    "BuildSummary",
     "Change",
     "Check",
+    "CheckResult",
     "CloudSandboxWorkspace",
     "Decision",
     "Design",
@@ -52,16 +71,23 @@ __all__ = [
     "GitWorktreeWorkspace",
     "Journey",
     "Risk",
+    "SnapshotCapture",
     "SoftwareFactory",
     "Step",
+    "ValidationReport",
     "WorkspaceIsolationError",
+    "WorkspaceSnapshot",
     "__version__",
+    "build_is_valid",
+    "build_station",
     "design_is_buildable",
     "design_review",
     "design_station",
     "ensure_workspace_capability",
     "is_workspace_capability",
+    "make_build_gate",
     "offline_model",
+    "render_build_markdown",
     "render_markdown",
     "worktree_permissions",
 ]

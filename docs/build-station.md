@@ -1,17 +1,48 @@
 ---
 title: Build
-description: Coming soon. The station that implements an approved design in an isolated workspace.
+description: The station that implements an approved design in an isolated workspace and returns an immutable BuildBundle.
 ---
 
 # Build
 
-**Coming soon.** Build is the second station of the [software factory](software-factory.md). It will take an approved [design](design-station.md), and implement it: a coding agent works in an isolated workspace and hands on the code it built, as a diff of that workspace, with its test results. Nothing on this page runs yet.
+Build is the second station of the [software factory](software-factory.md). It takes an approved [design](design-station.md) (or a plain prompt), runs a coding agent built natively on Pydantic AI Harness's `Coder` inside an isolated workspace, and hands on an immutable `BuildBundle` artifact.
 
-## What it will do
+## Workspace isolation
 
-- Take the approved `Design` as its input. Each acceptance criterion, such as "ticked tasks stay ticked after a reload", becomes something the build must show.
-- Run a coding agent with Pydantic AI's workspace and tools, in a copy of the repository it cannot escape.
-- Ask a person before any action that needs sign-off, as a [tool-call wait](approvals.md#tool-calls).
-- Hand on the change itself: a diff of the workspace against where it started, with the results of the tests it ran. That diff, not a description of it, is what [Quality](quality-station.md) checks and Release delivers.
+Build never mutates a developer's active checkout by default:
 
-The [roadmap](roadmap.md) says where it sits in the order of work.
+- **Local default:** `GitWorktreeWorkspace(repo_path)` creates an ephemeral `git worktree` served via Pydantic AI's `LocalWorkspaceBackend`, paired automatically with `worktree_permissions()` (`Permissions('auto')`) so destructive or network commands pause for human approval.
+- **CI / unattended containers:** `DockerWorkspace(image=..., repo_path=...)` wraps Pydantic AI Harness's `DockerSandbox` with `--network none` by default (`allow_internet_access=False`).
+- **Cloud sandboxes:** `CloudSandboxWorkspace` is a structural protocol (`get_workspace` + `destroy`) satisfied natively by Pydantic AI Harness cloud sandbox capabilities (`ModalSandbox`, `E2BSandbox`, `DaytonaSandbox`, `RenderSandbox`, `SpritesSandbox`, `BoxdSandbox`, `OpenSandbox`).
+
+## Output artifact and gate
+
+Build never hands off a mutable directory path. It returns a frozen `BuildBundle` containing:
+
+- `base_sha`: the commit SHA the build started from.
+- `git_patch`: unified diff against `base_sha` (including newly created files).
+- `changed_files`: sorted POSIX paths relative to the workspace root.
+- `validation`: a `ValidationReport` of inner-loop checks (`CheckResult` entries).
+- `summary` and `notes`: the builder's wrap-up.
+- `workspace_snapshot_ref`: optional snapshot/worktree reference.
+
+`build_is_valid` checks the bundle in plain code: `base_sha` is present, the diff is non-empty, every recorded validation check passed, and no forbidden secret paths (`.env`, `*.pem`, `*.key`, etc.) were touched.
+
+```python
+from pydantic_ai_factory import Artifact, Evidence, Producer
+from pydantic_ai_factory_software import BuildBundle, CheckResult, ValidationReport, build_is_valid
+
+bundle = BuildBundle(
+    base_sha="a1b2c3d",
+    git_patch="diff --git a/app.py b/app.py\n+def greet() -> str:\n+    return 'hello'\n",
+    changed_files=("app.py",),
+    validation=ValidationReport(
+        checks=(CheckResult(name="pytest", command="pytest -q", exit_code=0, passed=True),)
+    ),
+)
+
+artifact = Artifact.create(bundle, produced_by=Producer(station="build", run_id="demo"))
+decision = build_is_valid.evaluate(artifact, Evidence())
+print(decision.judgement)
+#> passed
+```
