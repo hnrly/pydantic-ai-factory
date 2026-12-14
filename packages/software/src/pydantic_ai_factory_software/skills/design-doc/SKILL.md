@@ -1,15 +1,22 @@
 ---
 name: design-doc
-description: The software design template, section by section. Load it before you draft. It says what each part of the Design must carry, the Alternatives Rule, the Zero-Decision Rule, and when a choice is an assumption or an open question.
+description: The software design template, section by section. Covers every Design field, the Alternatives Rule, the Zero-Decision Rule, and assumption vs. open question rules.
+when_to_use: Use before drafting or revising a typed software Design document so every required field, alternative, step, and verification check is complete.
 ---
 
-# Write the design
+# Write the Design
 
 The design is a typed `Design`. It renders as Markdown under fixed headings, so a
 person and a builder always find each part in the same place. Fill each field as
-below. A field with nothing to say stays empty; it renders as "None.".
+below. A field with nothing to say stays empty; it renders as `"None."`.
 
-## Section by section
+## The Iron Law
+
+**LEAVE ZERO DESIGN DECISIONS TO THE BUILDER AND WEIGH AT LEAST ONE REAL ALTERNATIVE.**
+
+A builder who has never seen the code must be able to implement every change, interface, schema, error path, and test on the first try without guessing or asking—and no design is complete until it weighs and rejects at least one genuine alternative for a concrete trade-off.
+
+## Section by Section
 
 - **title**: a short name for the software.
 - **summary**: what will be built, why, and what happens next, in a short
@@ -53,27 +60,40 @@ change the first time, without guessing or asking. Leave no design choice to the
 builder: not a schema, an interface, an endpoint path, a dependency, the error
 handling, or an edge case.
 
-## Assumption or open question
+## Assumption or Open Question
 
 If you choose a default nobody was asked about, and the design would still be
 right if the choice were different, record it under **assumptions**. If the
 design depends on the choice, it is an **open question**: ask the person, or
 list it.
 
-## A short example
+## Anti-Rationalization Table
 
-Mission: "A to-do list page. Keep it to one file."
+| Excuse | Reality |
+|---|---|
+| "The builder can choose the exact endpoint path or error shape during implementation." | Violates the Zero-Decision Rule; specify every path, schema, status code, and edge case now. |
+| "There is only one obvious way to build this, so no alternative is needed." | Violates the Alternatives Rule; weigh at least one real alternative with concrete pros and cons. |
+| "I will group all file edits into one big implementation step." | Steps must be ordered, dependency-aware, and leave the build passing after each step. |
+| "Unit tests will implicitly cover AC4 and AC5." | Every acceptance criterion must be mapped explicitly by number to at least one verification check. |
+
+## A Short Example
+
+Goal: "A to-do list page. Keep it to one file."
 
 - behaviour: "Pressing Enter on a blank task adds nothing."
 - acceptance_criteria: "A task typed and entered appears in the list."
 - decisions: topic "Storage", choice "localStorage", reason "Ticked tasks must
   survive a reload and there is no server", source `default`.
-- alternatives: "A small server with a database", rejected because the mission
+- alternatives: "A small server with a database", rejected because the goal
   keeps it to one file.
 - changes: create `index.html`, the whole page.
 - steps: "Write the page", changes `index.html`, done when every acceptance
   criterion holds in a browser.
 - verification: manual, "Open index.html and try each criterion", proves 1.
+
+## References
+
+Load `references/design-completeness.md` with `read_skill_file` for a field-by-field completeness audit before submitting a `Design`.
 
 ## Sources
 
