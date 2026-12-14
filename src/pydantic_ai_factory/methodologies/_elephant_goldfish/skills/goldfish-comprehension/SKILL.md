@@ -57,7 +57,7 @@ and let the author choose the words.
 
 ## References
 
-Load `references/clarity-rubric.md` with `read_skill_file` for examples of Blocker, Major, and Nit comprehension findings.
+When this skill is loaded through a catalogue with `read_skill_file` available, consult `references/clarity-rubric.md` for examples of Blocker, Major, and Nit comprehension findings. Otherwise apply the rubric above directly without calling external tools.
 
 ## Standard
 

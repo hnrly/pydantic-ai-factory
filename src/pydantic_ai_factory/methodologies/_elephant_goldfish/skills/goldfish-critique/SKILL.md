@@ -52,7 +52,7 @@ Use exactly one of these kinds for each finding:
 
 ## References
 
-Load `references/critique-checklist.md` with `read_skill_file` for systematic failure-mode and YAGNI probes.
+When this skill is loaded through a catalogue with `read_skill_file` available, consult `references/critique-checklist.md` for systematic failure-mode and YAGNI probes. Otherwise apply the taxonomy and standard above directly without calling external tools.
 
 ## Standard
 

@@ -53,7 +53,7 @@ Use exactly one of these kinds for each finding:
 
 ## References
 
-Load `references/readiness-probes.md` with `read_skill_file` for step-by-step verification probes against code, interfaces, and build ordering.
+When this skill is loaded through a catalogue with `read_skill_file` available, consult `references/readiness-probes.md` for step-by-step verification probes against code, interfaces, and build ordering. Otherwise apply the taxonomy and standard above directly without calling external tools.
 
 ## Standard
 
