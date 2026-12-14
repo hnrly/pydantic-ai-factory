@@ -164,7 +164,7 @@ def test_autonomous_fix_loop_example_runs_fresh_context_loop_from_bare(tmp_path:
     assert len(loops) == 1
     assert loops[0].max_iterations == 3
     build_rework = next(r for r in factory.rework if r.station.name == "build")
-    assert build_rework.limit == 3
+    assert build_rework.limit == 2
     assert any(isinstance(m, InnerLoopValidation) for m in build_methods)
     assert any(isinstance(m, VerificationBeforeCompletion) for m in build_methods)
     assert factory.stations[2].methodologies == ()

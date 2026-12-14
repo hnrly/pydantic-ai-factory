@@ -72,6 +72,6 @@ def build_autonomous_fix_loop(
         methodologies=loop_pack,
         checks=checks,
         forge=forge,
-        repairs=max_iterations,
+        repairs=max(0, max_iterations - 1),
         accept=accept_ci_failure,
     )
