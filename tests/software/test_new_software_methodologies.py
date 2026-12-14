@@ -256,7 +256,12 @@ async def test_spec_driven_constitution_and_delta_mode_enforce_compliance(
                                     "principle": "Core package must stay domain-agnostic",
                                     "respected": True,
                                     "evidence": "uv run lint-imports kept both contracts",
-                                }
+                                },
+                                {
+                                    "principle": "Never break public API",
+                                    "respected": True,
+                                    "evidence": "Existing SpecDriven exports unchanged",
+                                },
                             ],
                             "deltas": [
                                 {

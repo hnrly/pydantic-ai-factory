@@ -278,6 +278,14 @@ class SpecDriven(Methodology):
         if self._constitution_rules:
             if not latest.constitution_checks:
                 return failed("constitution is configured but no constitution_checks were recorded")
+            checked = {c.principle.strip().lower() for c in latest.constitution_checks}
+            missing_rules = [
+                rule for rule in self._constitution_rules if rule.strip().lower() not in checked
+            ]
+            if missing_rules:
+                return failed(
+                    "missing constitution principle check(s): " + ", ".join(missing_rules)
+                )
             violated = [c.principle for c in latest.constitution_checks if not c.respected]
             if violated:
                 return failed("violated constitution principle(s): " + ", ".join(violated))
