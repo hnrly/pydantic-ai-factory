@@ -18,7 +18,7 @@ If you cannot state the exact causal chain from input to failure—backed by obs
 
 1. **Phase 1 — Root-Cause Investigation:** Read the full error message and stack trace, reproduce the failure reliably with a single command, and trace the bad value backward to its origin.
 2. **Phase 2 — Pattern Analysis:** Compare the failing path against a working sibling path. List every concrete difference (inputs, types, ordering, state, environment).
-3. **Phase 3 — Hypothesis & Single-Variable Testing:** Form **one** explicit falsifiable hypothesis, run **one** minimal probe to test it, and record the observed result. If **3 consecutive hypotheses fail**, STOP patching and flag `escalate_architecture: true`—the underlying design assumption is likely wrong.
+3. **Phase 3 — Hypothesis & Single-Variable Testing:** Form **one** explicit falsifiable hypothesis, run **one** minimal probe to test it, and record the observed result. If **3 consecutive hypotheses fail** (or the configured `max_failed_hypotheses` limit is reached), STOP patching and flag `escalate_architecture: true`—the underlying design assumption is likely wrong.
 4. **Phase 4 — Regression Test & Minimal Fix:** Write the smallest failing test that reproduces the root cause, apply the minimal root-cause fix, re-run the test and full suite, and call `record_debugging_report`.
 
 ## Anti-Rationalization Table

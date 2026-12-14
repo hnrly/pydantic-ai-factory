@@ -116,6 +116,13 @@ class SystematicDebugging(Methodology):
         fresh._skills = None
         return await attach_skills(fresh, self._skills, ctx)
 
+    def get_instructions(self) -> Any:
+        return (
+            f"SystematicDebugging escalation threshold: if {self.max_failed_hypotheses} "
+            "hypotheses fail before a root cause is confirmed, stop patching and set "
+            "`escalate_architecture=True` in `record_debugging_report`."
+        )
+
     def get_toolset(self) -> Any:
         toolset: FunctionToolset[Any] = FunctionToolset(id="systematic-debugging")
 
@@ -127,8 +134,13 @@ class SystematicDebugging(Methodology):
             """Record the four-phase debugging evidence: reproduction, hypotheses, cause, fix."""
             failed_count = sum(1 for h in report.hypotheses if not h.confirmed)
             has_confirmed = any(h.confirmed for h in report.hypotheses)
+            failed_before_confirm = 0
+            for hypothesis in report.hypotheses:
+                if hypothesis.confirmed:
+                    break
+                failed_before_confirm += 1
             escalate = report.escalate_architecture or (
-                failed_count >= self.max_failed_hypotheses and not has_confirmed
+                failed_before_confirm >= self.max_failed_hypotheses
             )
             normalised = report.model_copy(update={"escalate_architecture": escalate})
             self._report = normalised
