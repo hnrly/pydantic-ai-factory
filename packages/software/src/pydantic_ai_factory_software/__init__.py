@@ -26,6 +26,15 @@ from ._station import (
     design_review,
     design_station,
 )
+from .workspaces import (
+    CloudSandboxWorkspace,
+    DockerWorkspace,
+    GitWorktreeWorkspace,
+    WorkspaceIsolationError,
+    ensure_workspace_capability,
+    is_workspace_capability,
+    worktree_permissions,
+)
 
 __version__ = "0.2.0"
 
@@ -36,16 +45,23 @@ __all__ = [
     "Alternative",
     "Change",
     "Check",
+    "CloudSandboxWorkspace",
     "Decision",
     "Design",
+    "DockerWorkspace",
+    "GitWorktreeWorkspace",
     "Journey",
     "Risk",
     "SoftwareFactory",
     "Step",
+    "WorkspaceIsolationError",
     "__version__",
     "design_is_buildable",
     "design_review",
     "design_station",
+    "ensure_workspace_capability",
+    "is_workspace_capability",
     "offline_model",
     "render_markdown",
+    "worktree_permissions",
 ]
