@@ -211,6 +211,7 @@ def test_content_engine_factory_runs_parallel_adversarial_and_holdout() -> None:
                     "product": "Pydantic AI Factory",
                     "tier": "tier1",
                     "blog_headline": "Composable AI Factories in Production",
+                    "blog_body": "Proof: 1,400 offline deterministic tests pass in 60s.",
                     "social_posts": ["Proof: compose methodologies with | and run offline."],
                     "proof_points": ["Proof: 1,400 deterministic tests pass offline."],
                 },

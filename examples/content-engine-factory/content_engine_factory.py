@@ -63,6 +63,7 @@ class LaunchKit(BaseModel):
     product: str
     tier: Literal["tier1", "tier2"]
     blog_headline: str
+    blog_body: str
     social_posts: list[str] = Field(min_length=1)
     proof_points: list[str] = Field(min_length=1)
 
@@ -119,8 +120,10 @@ DEFAULT_HOLDOUT_SCENARIOS: tuple[HoldoutScenario, ...] = (
 def launch_kit_is_brand_safe(output: Artifact[LaunchKit], evidence: Evidence) -> Verdict:
     del evidence
     kit = output.payload
-    if not kit.blog_headline.strip() or not kit.proof_points:
-        return failed("launch kit requires a blog headline and at least one proof point")
+    if not kit.blog_headline.strip() or not kit.blog_body.strip() or not kit.proof_points:
+        return failed(
+            "launch kit requires a blog headline, blog body, and at least one proof point"
+        )
     return passed("launch kit is brand safe")
 
 
