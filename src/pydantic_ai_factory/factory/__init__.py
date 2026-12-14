@@ -11,13 +11,30 @@ from ._auth import (
 from ._dispatch import AlreadyRestarted, Dispatcher, Job, JobNotFound, JobState
 from ._factory import Factory, FactoryDefinitionError, OnLimit, Rework, Route, RouteChooser
 from ._mission import Accept, Declined, IntakeError, Mission, Outcome, Signal
-from ._runner import Abandoned, ApprovalRefused, CannotAbandon, OnStep, Run, RunOutcome
+from ._runner import (
+    RUN_SCHEMA_VERSION,
+    Abandoned,
+    ApprovalRefused,
+    CannotAbandon,
+    OnStep,
+    Run,
+    RunOutcome,
+)
 from ._runtime import FactoryRuntime, InProcessRuntime
 from ._runtime_dispatcher import RuntimeDispatcher, runtime_dispatcher
 from ._shape import FactoryShape, GateShape, ReworkShape, RouteShape, StationShape
 from ._store import PruneResult, RunConflict, RunNotFound, RunStore, Store
+from ._versioned import (
+    DrainReport,
+    ShapeDiff,
+    UnknownFactoryVersion,
+    VersionDrainStatus,
+    VersionedFactory,
+    compare_shapes,
+)
 
 __all__ = [
+    "RUN_SCHEMA_VERSION",
     "Abandoned",
     "Accept",
     "Actor",
@@ -33,6 +50,7 @@ __all__ = [
     "CheckpointAuthorizer",
     "Declined",
     "Dispatcher",
+    "DrainReport",
     "Factory",
     "FactoryDefinitionError",
     "FactoryRuntime",
@@ -61,9 +79,14 @@ __all__ = [
     "RunOutcome",
     "RunStore",
     "RuntimeDispatcher",
+    "ShapeDiff",
     "Signal",
     "StationShape",
     "Store",
     "UnauthorizedAnswerError",
+    "UnknownFactoryVersion",
+    "VersionDrainStatus",
+    "VersionedFactory",
+    "compare_shapes",
     "runtime_dispatcher",
 ]

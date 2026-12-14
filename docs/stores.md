@@ -230,3 +230,24 @@ A store written for version 0.1 must add `list_runs`, with all of its filters an
 - It returns at most `limit` runs, and raises `ValueError` when `limit` is not between 1 and 1000.
 
 The library's own tests check these rules against every store it ships, in `tests/test_store_contract.py`. Copy them to check your own.
+
+## Schema versioning and migrations
+
+From 1.0 onward, every stored `Run` and `Artifact` carries an integer `schema_version` (locked at `v1` via `RUN_SCHEMA_VERSION` and `ARTIFACT_SCHEMA_VERSION`), `SQLiteStore` locks `user_version` (`SQLITE_SCHEMA_VERSION`), and `PostgresStore` records `POSTGRES_SCHEMA_VERSION` in `factory_schema_meta`.
+
+Each store accepts optional `run_migrations` and `artifact_migrations` `SchemaRegistry` instances to upcast older records step by step (`v -> v + 1`) on read while refusing unknown or future versions with `StoreSchemaMismatch`. Content-addressed artifacts always verify their SHA-256 digest against the original stored body before upcasting.
+
+```python
+from pydantic_ai_factory import SchemaRegistry
+
+registry = SchemaRegistry(kind="run", target_version=2).register(
+    1,
+    2,
+    lambda record: {**record, "tags": [*record.get("tags", []), "v2"]},
+    description="tag upgraded runs",
+)
+upgraded = registry.upcast({"schema_version": 1, "tags": []})
+print(upgraded["schema_version"], upgraded["tags"])
+#> 2 ['v2']
+```
+

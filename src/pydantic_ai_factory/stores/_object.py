@@ -11,8 +11,9 @@ from pydantic_ai_harness.media import (
     default_key_strategy,
 )
 
-from ..artifacts import Artifact, ArtifactNotFound, ArtifactRef, decode_artifact, encode_artifact
+from ..artifacts import Artifact, ArtifactNotFound, ArtifactRef, encode_artifact
 from ..contracts import run_sync
+from ._migrations import SchemaRegistry, decode_artifact_migrated
 
 PayloadT = TypeVar("PayloadT")
 
@@ -55,9 +56,15 @@ class ObjectArtifactStore:
     artifacts.
     """
 
-    def __init__(self, media_store: MediaStore) -> None:
+    def __init__(
+        self,
+        media_store: MediaStore,
+        *,
+        artifact_migrations: SchemaRegistry | None = None,
+    ) -> None:
         self._media = media_store
         self._uris: dict[str, str] = {}
+        self._artifact_migrations = artifact_migrations
 
     @classmethod
     def s3(
@@ -70,6 +77,7 @@ class ObjectArtifactStore:
         secret_access_key: str,
         key_prefix: str = "artifacts/",
         client: Any = None,
+        artifact_migrations: SchemaRegistry | None = None,
     ) -> ObjectArtifactStore:
         """Build an :class:`ObjectArtifactStore` backed by Harness's :class:`S3MediaStore`."""
         media = S3MediaStore(
@@ -82,7 +90,7 @@ class ObjectArtifactStore:
             client=client,
             key_strategy=artifact_key_strategy,
         )
-        return cls(media)
+        return cls(media, artifact_migrations=artifact_migrations)
 
     async def put(self, artifact: Artifact[Any]) -> ArtifactRef:
         data = encode_artifact(artifact)
@@ -101,7 +109,7 @@ class ObjectArtifactStore:
             if "404" in str(error) or "not found" in str(error).lower():
                 raise ArtifactNotFound(f"no artifact is filed under {ref}") from error
             raise
-        return decode_artifact(ref, data, payload_type)
+        return decode_artifact_migrated(ref, data, payload_type, registry=self._artifact_migrations)
 
     async def exists(self, ref: ArtifactRef) -> bool:
         uri = self._uris.get(ref.digest, _ref_uri(ref))

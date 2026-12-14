@@ -200,3 +200,33 @@ print(software.methodologies())
 `factory.methodologies()` gives each station's [methodologies](methodologies.md), the objects themselves, before anything runs. These agents have none.
 
 A factory is checked when it is declared. If one station's output type does not match the next station's input, or two stations share a name, `Factory(...)` raises `FactoryDefinitionError` listing every problem at once.
+
+## Evolving a factory with `VersionedFactory`
+
+When a factory's shape changes while runs are waiting for approval, wrap the new `current` version and any `previous` versions in a `VersionedFactory`. New runs start on `current`, while `resume` routes each waiting run to the exact `Factory` version matching `run.factory_digest`. Call `drain_status(store)` to see when an older version has zero active runs left and can be retired, and `compare_shapes(old.shape, new.shape)` to classify compatible versus breaking shape changes.
+
+```python
+from pydantic_ai_factory import Factory, MemoryStore, StationContext, VersionedFactory, station
+
+
+@station(approval=True, version="1")
+async def draft(ctx: StationContext, text: str) -> str:
+    return f"v1:{text}"
+
+
+@station(name="draft", approval=True, version="2")
+async def draft_v2(ctx: StationContext, text: str) -> str:
+    return f"v2:{text}"
+
+
+store = MemoryStore()
+v1 = Factory("notes", [draft], version="1")
+v2 = Factory("notes", [draft_v2], version="2")
+
+waiting = v1.run_sync("hello", store=store)
+vf = VersionedFactory(current=v2, previous=(v1,))
+done = vf.resume_sync(waiting.approve(by="ada"), store=store)
+print(done.outcome, done.output, vf.drain_status_sync(store).drained)
+#> passed v1:hello True
+```
+

@@ -16,11 +16,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, TypeVar, cast
 
-from pydantic import ValidationError
-
-from ..artifacts import Artifact, ArtifactNotFound, ArtifactRef, decode_artifact, encode_artifact
-from ..contracts import FactoryError, run_sync
+from ..artifacts import Artifact, ArtifactNotFound, ArtifactRef, encode_artifact
+from ..contracts import run_sync
 from ..factory import PruneResult, Run, RunConflict, RunNotFound, RunOutcome
+from ._migrations import (
+    SQLITE_SCHEMA_VERSION,
+    SchemaRegistry,
+    StoreSchemaMismatch,
+    decode_artifact_migrated,
+    decode_run_migrated,
+)
 
 PayloadT = TypeVar("PayloadT")
 
@@ -34,31 +39,19 @@ class StoreBusy(RunConflict):
     """
 
 
-class StoreSchemaMismatch(FactoryError):
-    """The store holds data in a shape this version of the library does not read.
-
-    Another version of the library wrote it. Before 1.0 the library does not convert
-    old data: start a new store, or read this one with the version that wrote it.
-    """
-
-
 def encode_run(run: Run) -> bytes:
     """Return the bytes to keep for ``run``."""
     return run.model_dump_json().encode("utf-8")
 
 
-def decode_run(data: bytes) -> Run:
+def decode_run(data: bytes, *, registry: SchemaRegistry | None = None) -> Run:
     """Read a run back from the bytes :func:`encode_run` made. Payloads stay plain JSON.
 
-    Bytes that do not read as a run of this version raise :class:`StoreSchemaMismatch`.
+    Applies ``registry`` upcasters (defaulting to :data:`DEFAULT_RUN_MIGRATIONS`) when
+    older schema versions are read. Bytes that do not read as a run of this version
+    raise :class:`StoreSchemaMismatch`.
     """
-    try:
-        return Run.model_validate_json(data)
-    except ValidationError as error:
-        raise StoreSchemaMismatch(
-            "a stored run does not read as a run of this version of the library; "
-            f"another version may have saved it: {error}"
-        ) from error
+    return decode_run_migrated(data, registry=registry)
 
 
 def _check_swap(run: Run, replaces: Run | None, current: Run | None) -> None:
@@ -294,9 +287,16 @@ class SyncReads:
 class MemoryStore(SyncReads):
     """Keeps artifacts and runs in memory. Use it in tests and short-lived scripts."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        run_migrations: SchemaRegistry | None = None,
+        artifact_migrations: SchemaRegistry | None = None,
+    ) -> None:
         self._data: dict[str, bytes] = {}
         self._runs: dict[str, bytes] = {}
+        self._run_migrations = run_migrations
+        self._artifact_migrations = artifact_migrations
 
     async def put(self, artifact: Artifact[Any]) -> ArtifactRef:
         self._data.setdefault(artifact.ref.digest, encode_artifact(artifact))
@@ -307,20 +307,24 @@ class MemoryStore(SyncReads):
             data = self._data[ref.digest]
         except KeyError:
             raise ArtifactNotFound(f"no artifact is filed under {ref}") from None
-        return decode_artifact(ref, data, payload_type)
+        return decode_artifact_migrated(ref, data, payload_type, registry=self._artifact_migrations)
 
     async def exists(self, ref: ArtifactRef) -> bool:
         return ref.digest in self._data
 
     async def get_run(self, run_id: str) -> Run:
         try:
-            return decode_run(self._runs[run_id])
+            return decode_run(self._runs[run_id], registry=self._run_migrations)
         except KeyError:
             raise RunNotFound(f"no run is stored under {run_id!r}") from None
 
     async def put_run(self, run: Run, *, replaces: Run | None) -> None:
         stored = self._runs.get(run.run_id)
-        _check_swap(run, replaces, decode_run(stored) if stored is not None else None)
+        _check_swap(
+            run,
+            replaces,
+            decode_run(stored, registry=self._run_migrations) if stored is not None else None,
+        )
         self._runs[run.run_id] = encode_run(run)
 
     async def list_runs(
@@ -350,7 +354,10 @@ class MemoryStore(SyncReads):
             updated_before=updated_before,
             before_run_id=before_run_id,
         )
-        return _select_runs((decode_run(data) for data in self._runs.values()), listing)
+        return _select_runs(
+            (decode_run(data, registry=self._run_migrations) for data in self._runs.values()),
+            listing,
+        )
 
     async def prune(
         self,
@@ -365,7 +372,7 @@ class MemoryStore(SyncReads):
         pruned_runs: list[Run] = []
         remaining: list[Run] = []
         for run_id, data in self._runs.items():
-            run = decode_run(data)
+            run = decode_run(data, registry=self._run_migrations)
             if run.outcome in target_outcomes and run.updated_at < older_than:
                 to_delete.append(run_id)
                 pruned_runs.append(run)
@@ -400,8 +407,16 @@ class LocalStore(SyncReads):
 
     lock_timeout = 5.0
 
-    def __init__(self, root: str | Path) -> None:
+    def __init__(
+        self,
+        root: str | Path,
+        *,
+        run_migrations: SchemaRegistry | None = None,
+        artifact_migrations: SchemaRegistry | None = None,
+    ) -> None:
         self.root = Path(root)
+        self._run_migrations = run_migrations
+        self._artifact_migrations = artifact_migrations
 
     def path_for(self, ref: ArtifactRef) -> Path:
         """Return where the artifact for ``ref`` is, or would be, kept."""
@@ -422,7 +437,7 @@ class LocalStore(SyncReads):
             data = await asyncio.to_thread(self.path_for(ref).read_bytes)
         except FileNotFoundError:
             raise ArtifactNotFound(f"no artifact is filed under {ref}") from None
-        return decode_artifact(ref, data, payload_type)
+        return decode_artifact_migrated(ref, data, payload_type, registry=self._artifact_migrations)
 
     async def exists(self, ref: ArtifactRef) -> bool:
         return await asyncio.to_thread(self.path_for(ref).is_file)
@@ -432,7 +447,7 @@ class LocalStore(SyncReads):
             data = await asyncio.to_thread(self.run_path_for(run_id).read_bytes)
         except FileNotFoundError:
             raise RunNotFound(f"no run is stored under {run_id!r}") from None
-        return decode_run(data)
+        return decode_run(data, registry=self._run_migrations)
 
     async def put_run(self, run: Run, *, replaces: Run | None) -> None:
         await asyncio.to_thread(self._swap_run, run, replaces)
@@ -490,7 +505,7 @@ class LocalStore(SyncReads):
         remaining: list[Run] = []
         if runs_dir.exists():
             for path in runs_dir.glob("*.json"):
-                run = decode_run(path.read_bytes())
+                run = decode_run(path.read_bytes(), registry=self._run_migrations)
                 if run.outcome in target_outcomes and run.updated_at < older_than:
                     to_delete_paths.append(path)
                     pruned_runs.append(run)
@@ -526,7 +541,10 @@ class LocalStore(SyncReads):
 
     def _read_runs(self) -> list[Run]:
         # Lock files end in .lock and half-written files have no suffix, so neither is read.
-        return [decode_run(path.read_bytes()) for path in (self.root / "runs").glob("*.json")]
+        return [
+            decode_run(path.read_bytes(), registry=self._run_migrations)
+            for path in (self.root / "runs").glob("*.json")
+        ]
 
     def _swap_run(self, run: Run, replaces: Run | None) -> None:
         path = self.run_path_for(run.run_id)
@@ -546,7 +564,7 @@ class LocalStore(SyncReads):
         try:
             os.close(handle)
             try:
-                current: Run | None = decode_run(path.read_bytes())
+                current: Run | None = decode_run(path.read_bytes(), registry=self._run_migrations)
             except FileNotFoundError:
                 current = None
             _check_swap(run, replaces, current)
@@ -586,7 +604,7 @@ class LocalStore(SyncReads):
 
 
 # Kept in the file's own user_version slot. A new file reads 0 there.
-_SCHEMA_VERSION = 2
+_SCHEMA_VERSION = SQLITE_SCHEMA_VERSION
 
 # The data column holds the record. The other columns of runs copy fields from it,
 # so list_runs can filter and sort without reading every run.
@@ -636,9 +654,37 @@ class SQLiteStore(SyncReads):
     A file written with another schema version raises :class:`StoreSchemaMismatch`.
     """
 
-    def __init__(self, path: str | Path, *, busy_timeout: float = 5.0) -> None:
+    def __init__(
+        self,
+        path: str | Path,
+        *,
+        busy_timeout: float = 5.0,
+        run_migrations: SchemaRegistry | None = None,
+        artifact_migrations: SchemaRegistry | None = None,
+    ) -> None:
         self.path = Path(path)
         self.busy_timeout = busy_timeout
+        self._run_migrations = run_migrations
+        self._artifact_migrations = artifact_migrations
+
+    def schema_version(self) -> int:
+        """Return the SQLite ``user_version`` of ``path``, or ``0`` if the file is new."""
+        if not self.path.exists():
+            return 0
+        connection = sqlite3.connect(self.path, timeout=self.busy_timeout)
+        try:
+            return self._read_version(connection)
+        finally:
+            connection.close()
+
+    def migrate(self) -> int:
+        """Ensure the SQLite schema is initialised and locked at the current version.
+
+        Returns the active SQLite ``user_version``. Raises :class:`StoreSchemaMismatch`
+        if the database is on an incompatible or newer schema version.
+        """
+        with self._connect() as connection:
+            return self._read_version(connection)
 
     async def put(self, artifact: Artifact[Any]) -> ArtifactRef:
         data = encode_artifact(artifact)
@@ -651,7 +697,9 @@ class SQLiteStore(SyncReads):
         )
         if row is None:
             raise ArtifactNotFound(f"no artifact is filed under {ref}")
-        return decode_artifact(ref, row[0], payload_type)
+        return decode_artifact_migrated(
+            ref, row[0], payload_type, registry=self._artifact_migrations
+        )
 
     async def exists(self, ref: ArtifactRef) -> bool:
         row = await asyncio.to_thread(
@@ -665,7 +713,7 @@ class SQLiteStore(SyncReads):
         )
         if row is None:
             raise RunNotFound(f"no run is stored under {run_id!r}")
-        return decode_run(row[0])
+        return decode_run(row[0], registry=self._run_migrations)
 
     async def put_run(self, run: Run, *, replaces: Run | None) -> None:
         await asyncio.to_thread(self._swap_run, run, replaces)
@@ -702,7 +750,7 @@ class SQLiteStore(SyncReads):
             before_run_id=before_run_id,
         )
         rows = await asyncio.to_thread(self._select_runs, listing)
-        decoded = [decode_run(data) for data in rows]
+        decoded = [decode_run(data, registry=self._run_migrations) for data in rows]
         if listing.tenant is not None or listing.tags is not None or listing.mission_id is not None:
             decoded = [run for run in decoded if listing.matches(run)][: listing.limit]
         return decoded
@@ -729,7 +777,7 @@ class SQLiteStore(SyncReads):
                 pruned_runs: list[Run] = []
                 remaining: list[Run] = []
                 for run_id, data in rows:
-                    run = decode_run(data)
+                    run = decode_run(data, registry=self._run_migrations)
                     if run.outcome in target_outcomes and run.updated_at < older_than:
                         to_delete.append(str(run_id))
                         pruned_runs.append(run)
@@ -860,10 +908,13 @@ class SQLiteStore(SyncReads):
         conditions: list[str] = []
         parameters: dict[str, Any] = {"limit": listing.limit}
         if listing.outcomes is not None:
-            names = sorted(listing.outcomes)
-            marks = ", ".join(f":outcome{n}" for n in range(len(names)))
+            names = set(listing.outcomes)
+            if "errored" in names:
+                names.add("did_not_run")
+            ordered = sorted(names)
+            marks = ", ".join(f":outcome{n}" for n in range(len(ordered)))
             conditions.append(f"outcome IN ({marks})")
-            parameters.update({f"outcome{n}": name for n, name in enumerate(names)})
+            parameters.update({f"outcome{n}": name for n, name in enumerate(ordered)})
         if listing.factory is not None:
             conditions.append("factory = :factory")
             parameters["factory"] = listing.factory
@@ -904,7 +955,11 @@ class SQLiteStore(SyncReads):
                 row = connection.execute(
                     "SELECT data FROM runs WHERE run_id = ?", (run.run_id,)
                 ).fetchone()
-                _check_swap(run, replaces, None if row is None else decode_run(row[0]))
+                _check_swap(
+                    run,
+                    replaces,
+                    None if row is None else decode_run(row[0], registry=self._run_migrations),
+                )
                 connection.execute(
                     "INSERT OR REPLACE INTO runs"
                     " (run_id, factory, outcome, revision, created_at, updated_at, data)"

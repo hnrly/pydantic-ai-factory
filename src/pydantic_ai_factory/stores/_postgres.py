@@ -12,10 +12,15 @@ from ..artifacts import (
     ArtifactNotFound,
     ArtifactRef,
     ArtifactStore,
-    decode_artifact,
     encode_artifact,
 )
 from ..factory import PruneResult, Run, RunConflict, RunNotFound, RunOutcome
+from ._migrations import (
+    POSTGRES_SCHEMA_VERSION,
+    SchemaRegistry,
+    StoreSchemaMismatch,
+    decode_artifact_migrated,
+)
 from ._stores import (
     DEFAULT_PRUNE_OUTCOMES,
     SyncReads,
@@ -45,6 +50,17 @@ class _AsyncPGPool(Protocol):
 
 
 _SCHEMA_STATEMENTS: tuple[str, ...] = (
+    """
+    CREATE TABLE IF NOT EXISTS factory_schema_meta (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        version INTEGER NOT NULL
+    )
+    """,
+    f"""
+    INSERT INTO factory_schema_meta (id, version)
+    VALUES (1, {POSTGRES_SCHEMA_VERSION})
+    ON CONFLICT (id) DO NOTHING
+    """,
     """
     CREATE TABLE IF NOT EXISTS factory_artifacts (
         digest TEXT PRIMARY KEY,
@@ -135,9 +151,13 @@ class PostgresStore(SyncReads):
         pool: _AsyncPGPool,
         *,
         artifact_store: ArtifactStore | None = None,
+        run_migrations: SchemaRegistry | None = None,
+        artifact_migrations: SchemaRegistry | None = None,
     ) -> None:
         self._pool = pool
         self._artifacts = artifact_store
+        self._run_migrations = run_migrations
+        self._artifact_migrations = artifact_migrations
 
     @classmethod
     async def connect(
@@ -145,6 +165,8 @@ class PostgresStore(SyncReads):
         dsn: str,
         *,
         artifact_store: ArtifactStore | None = None,
+        run_migrations: SchemaRegistry | None = None,
+        artifact_migrations: SchemaRegistry | None = None,
         ensure_schema: bool = True,
         **pool_kwargs: Any,
     ) -> PostgresStore:
@@ -158,7 +180,12 @@ class PostgresStore(SyncReads):
             ) from error
         asyncpg_mod: Any = asyncpg
         pool: _AsyncPGPool = await asyncpg_mod.create_pool(dsn, **pool_kwargs)
-        store = cls(pool, artifact_store=artifact_store)
+        store = cls(
+            pool,
+            artifact_store=artifact_store,
+            run_migrations=run_migrations,
+            artifact_migrations=artifact_migrations,
+        )
         if ensure_schema:
             await store.ensure_schema()
         return store
@@ -168,10 +195,41 @@ class PostgresStore(SyncReads):
         await self._pool.close()
 
     async def ensure_schema(self) -> None:
-        """Create ``factory_runs``, ``factory_artifacts``, and their indexes if absent."""
+        """Create ``factory_schema_meta``, ``factory_runs``, ``factory_artifacts``, and indexes."""
         async with self._pool.acquire() as conn:
             for statement in _SCHEMA_STATEMENTS:
                 await conn.execute(statement.strip())
+
+    async def schema_version(self) -> int:
+        """Return the stored PostgreSQL schema version from ``factory_schema_meta``, or ``0``."""
+        async with self._pool.acquire() as conn:
+            try:
+                row = await conn.fetchrow("SELECT version FROM factory_schema_meta WHERE id = 1")
+            except Exception as error:
+                if (
+                    getattr(error, "sqlstate", None) == "42P01"
+                    or type(error).__name__ == "UndefinedTableError"
+                ):
+                    return 0
+                raise
+        if row is None:
+            return 0
+        return int(row["version"])
+
+    async def migrate(self) -> int:
+        """Ensure PostgreSQL tables exist and validate the locked schema version.
+
+        Raises :class:`StoreSchemaMismatch` if the database carries a schema version
+        newer than :data:`POSTGRES_SCHEMA_VERSION`.
+        """
+        await self.ensure_schema()
+        version = await self.schema_version()
+        if version > POSTGRES_SCHEMA_VERSION:
+            raise StoreSchemaMismatch(
+                f"the Postgres store has schema version {version}, but this version of "
+                f"the library reads up to schema version {POSTGRES_SCHEMA_VERSION}"
+            )
+        return version
 
     async def put(self, artifact: Artifact[Any]) -> ArtifactRef:
         if self._artifacts is not None:
@@ -196,7 +254,12 @@ class PostgresStore(SyncReads):
             )
         if row is None:
             raise ArtifactNotFound(f"no artifact is filed under {ref}")
-        return decode_artifact(ref, _decode_row_data(row["data"]), payload_type)
+        return decode_artifact_migrated(
+            ref,
+            _decode_row_data(row["data"]),
+            payload_type,
+            registry=self._artifact_migrations,
+        )
 
     async def exists(self, ref: ArtifactRef) -> bool:
         if self._artifacts is not None:
@@ -216,7 +279,7 @@ class PostgresStore(SyncReads):
             )
         if row is None:
             raise RunNotFound(f"no run is stored under {run_id!r}")
-        return decode_run(_decode_row_data(row["data"]))
+        return decode_run(_decode_row_data(row["data"]), registry=self._run_migrations)
 
     async def put_run(self, run: Run, *, replaces: Run | None) -> None:
         if replaces is not None and replaces.run_id != run.run_id:
@@ -304,7 +367,10 @@ class PostgresStore(SyncReads):
             return f"${len(args)}"
 
         if listing.outcomes is not None:
-            conditions.append(f"outcome = ANY({_arg(sorted(listing.outcomes))}::text[])")
+            outcomes = set(listing.outcomes)
+            if "errored" in outcomes:
+                outcomes.add("did_not_run")
+            conditions.append(f"outcome = ANY({_arg(sorted(outcomes))}::text[])")
         if listing.factory is not None:
             conditions.append(f"factory = {_arg(listing.factory)}")
         if listing.tenant is not None:
@@ -330,7 +396,9 @@ class PostgresStore(SyncReads):
         )
         async with self._pool.acquire() as conn:
             rows = await conn.fetch(query, *args)
-        return [decode_run(_decode_row_data(row["data"])) for row in rows]
+        return [
+            decode_run(_decode_row_data(row["data"]), registry=self._run_migrations) for row in rows
+        ]
 
     async def prune(
         self,
@@ -352,7 +420,7 @@ class PostgresStore(SyncReads):
             pruned_runs: list[Run] = []
             remaining: list[Run] = []
             for row in rows:
-                run = decode_run(_decode_row_data(row["data"]))
+                run = decode_run(_decode_row_data(row["data"]), registry=self._run_migrations)
                 if run.outcome in target_outcomes and run.updated_at < older_than:
                     to_delete.append(run.run_id)
                     pruned_runs.append(run)
