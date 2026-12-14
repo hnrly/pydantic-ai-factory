@@ -38,6 +38,12 @@ from ._compartmentalized_review import (
     compartmentalized_review,
     post_filter_findings,
 )
+from ._compound_learning import (
+    CompoundLearning,
+    CompoundLearningReport,
+    LearningEntry,
+    compound_learning,
+)
 from ._elephant_goldfish import (
     Answer,
     ElephantGoldfish,
@@ -52,6 +58,13 @@ from ._elephant_goldfish import (
     Stage,
     Standard,
     packaged_skills,
+)
+from ._fresh_context_loop import (
+    FreshContextLoop,
+    FreshContextLoopReport,
+    HandoffNote,
+    IterationRecord,
+    fresh_context_loop,
 )
 from ._holdout_verification import (
     HoldoutReport,
@@ -74,12 +87,22 @@ from ._resources import (
     toolset_with_skills,
     visit_and_replace_skills,
 )
+from ._verification_before_completion import (
+    DEFAULT_MUTATING_TOOL_PATTERNS,
+    VerificationBeforeCompletion,
+    VerificationCheckRecord,
+    VerificationReport,
+    verification_before_completion,
+)
 
 BUILTIN_METHODOLOGIES: tuple[str, ...] = (
     "elephant_goldfish",
     "compartmentalized_review",
     "holdout_verification",
     "adversarial_refinement",
+    "verification_before_completion",
+    "compound_learning",
+    "fresh_context_loop",
 )
 
 
@@ -98,6 +121,7 @@ def elephant_goldfish(*, model: Any = None, **kwargs: Any) -> ElephantGoldfish:
 __all__ = [
     "BUILTIN_METHODOLOGIES",
     "DEFAULT_BLOCKING_SEVERITIES",
+    "DEFAULT_MUTATING_TOOL_PATTERNS",
     "DEFAULT_REVIEW_BUDGET",
     "DEFAULT_STAGES",
     "SEVERITY_ORDER",
@@ -110,19 +134,26 @@ __all__ = [
     "AdversaryCheck",
     "Answer",
     "CompartmentalizedReview",
+    "CompoundLearning",
+    "CompoundLearningReport",
     "ElephantGoldfish",
     "ExplainBack",
     "Finding",
+    "FreshContextLoop",
+    "FreshContextLoopReport",
     "Goldfish",
     "GoldfishFailed",
     "GoldfishReport",
     "GoldfishResult",
+    "HandoffNote",
     "HoldoutReport",
     "HoldoutScenario",
     "HoldoutScenarioCheck",
     "HoldoutScenarioOutcome",
     "HoldoutScenarioResult",
     "HoldoutVerification",
+    "IterationRecord",
+    "LearningEntry",
     "PackageFolder",
     "PackageResources",
     "ReviewFinding",
@@ -135,13 +166,18 @@ __all__ = [
     "Stage",
     "StageStatus",
     "Standard",
+    "VerificationBeforeCompletion",
+    "VerificationCheckRecord",
+    "VerificationReport",
     "adversarial_refinement",
     "apply_with_skills",
     "attach_skills",
     "compartmentalized_review",
+    "compound_learning",
     "discover_directory_skill_names",
     "discover_skill_names",
     "elephant_goldfish",
+    "fresh_context_loop",
     "holdout_verification",
     "list_methodologies",
     "load_directory_skills",
@@ -150,5 +186,6 @@ __all__ = [
     "packaged_skills",
     "post_filter_findings",
     "toolset_with_skills",
+    "verification_before_completion",
     "visit_and_replace_skills",
 ]
