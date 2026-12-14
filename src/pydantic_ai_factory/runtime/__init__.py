@@ -22,7 +22,12 @@ from ._recovery import (
 
 if TYPE_CHECKING:
     from ._dbos import DBOSRuntime, DBOSSignalSink
-    from ._temporal import TemporalRuntime
+    from ._temporal import (
+        FactoryRunWorkflow,
+        TemporalRuntime,
+        register_temporal_factory,
+        unregister_temporal_factory,
+    )
     from ._temporal_intake import (
         CronTickWorkflow,
         FactoryIntakeWorkflow,
@@ -38,10 +43,15 @@ def __getattr__(name: str) -> Any:
         from . import _dbos
 
         return getattr(_dbos, name)
-    if name == "TemporalRuntime":
-        from ._temporal import TemporalRuntime
+    if name in {
+        "FactoryRunWorkflow",
+        "TemporalRuntime",
+        "register_temporal_factory",
+        "unregister_temporal_factory",
+    }:
+        from . import _temporal
 
-        return TemporalRuntime
+        return getattr(_temporal, name)
     if name in {
         "CronTickWorkflow",
         "FactoryIntakeWorkflow",
@@ -66,6 +76,7 @@ __all__ = [
     "DBOSSignalSink",
     "DurableCapabilityError",
     "FactoryIntakeWorkflow",
+    "FactoryRunWorkflow",
     "FactoryRuntime",
     "InProcessRuntime",
     "TemporalRuntime",
@@ -76,8 +87,10 @@ __all__ = [
     "has_durability_capability",
     "recover_run",
     "register_cron_schedule",
+    "register_temporal_factory",
     "register_temporal_intake",
     "step_persistence_hook",
     "step_run_id",
+    "unregister_temporal_factory",
     "unregister_temporal_intake",
 ]

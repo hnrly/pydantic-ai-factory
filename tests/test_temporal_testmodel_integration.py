@@ -15,10 +15,13 @@ from pydantic_ai_factory import (
     ApprovalRefused,
     Artifact,
     Checkpoint,
+    Criterion,
     Evidence,
     Factory,
+    Goal,
     Rework,
     RunConflict,
+    Signal,
     SQLiteStore,
     StationContext,
     failed,
@@ -87,7 +90,9 @@ async def test_temporal_runs_multi_station_factory_with_test_model_tools_and_dur
 
     factory = Factory("temporal-testmodel-pipeline", [draft, review])
 
-    async with await WorkflowEnvironment.start_time_skipping() as env:
+    async with await WorkflowEnvironment.start_time_skipping(
+        data_converter=TemporalRuntime.data_converter()
+    ) as env:
         runtime = TemporalRuntime(client=env.client)
         async with runtime.worker(agents=[drafter]):
             run = await runtime.start(factory, "release notes", store=store, run_id="tm-pipe-1")
@@ -100,11 +105,15 @@ async def test_temporal_runs_multi_station_factory_with_test_model_tools_and_dur
 async def test_temporal_rework_checkpoint_pause_resume_and_history_replay_with_test_model(
     tmp_path: Path,
 ) -> None:
-    from pydantic_ai.durable_exec.temporal import TemporalDurability
+    from pydantic_ai.durable_exec.temporal import (
+        AgentPlugin,
+        PydanticAIPlugin,
+        TemporalDurability,
+    )
     from temporalio.testing import WorkflowEnvironment
     from temporalio.worker import Replayer, UnsandboxedWorkflowRunner
 
-    from pydantic_ai_factory.runtime._temporal import FactoryWorkflow
+    from pydantic_ai_factory.runtime import FactoryRunWorkflow
 
     store = SQLiteStore(tmp_path / "runs.db")
     gate_attempts: list[str] = []
@@ -148,7 +157,9 @@ async def test_temporal_rework_checkpoint_pause_resume_and_history_replay_with_t
         rework=[Rework(draft, limit=2)],
     )
 
-    async with await WorkflowEnvironment.start_time_skipping() as env:
+    async with await WorkflowEnvironment.start_time_skipping(
+        data_converter=TemporalRuntime.data_converter()
+    ) as env:
         runtime = TemporalRuntime(client=env.client)
         async with runtime.worker(agents=[drafter]):
             run_id, handle = await runtime.start_durable(
@@ -174,9 +185,11 @@ async def test_temporal_rework_checkpoint_pause_resume_and_history_replay_with_t
     assert done.output == "reviewed ok"
 
     # Replay the recorded Temporal workflow history to verify determinism.
+    gate_attempts.clear()
     replayer = Replayer(
-        workflows=[FactoryWorkflow],
+        workflows=[FactoryRunWorkflow],
         workflow_runner=UnsandboxedWorkflowRunner(),
+        plugins=[PydanticAIPlugin(), AgentPlugin(drafter)],
     )
     await replayer.replay_workflow(history)
 
@@ -205,7 +218,9 @@ async def test_temporal_signal_checkpoint_rejection_and_answer_validation_with_t
 
     factory = Factory("temporal-testmodel-signal", [draft])
 
-    async with await WorkflowEnvironment.start_time_skipping() as env:
+    async with await WorkflowEnvironment.start_time_skipping(
+        data_converter=TemporalRuntime.data_converter()
+    ) as env:
         runtime = TemporalRuntime(client=env.client)
         async with runtime.worker():
             run_id, handle = await runtime.start_durable(
@@ -243,8 +258,15 @@ async def test_temporal_recovers_in_flight_run_without_re_running_finished_stati
     draft_calls: list[str] = []
     review_calls: list[str] = []
 
-    drafter = Agent("test", name="drafter", output_type=DraftSummary)
-    reviewer = Agent("test", name="reviewer")
+    drafter = Agent(
+        TestModel(custom_output_args={"headline": "Drafted", "score": 7}),
+        name="drafter",
+        output_type=DraftSummary,
+    )
+    reviewer = Agent(
+        TestModel(custom_output_text="recovered review"),
+        name="reviewer",
+    )
 
     should_crash = True
 
@@ -262,32 +284,218 @@ async def test_temporal_recovers_in_flight_run_without_re_running_finished_stati
 
     factory = Factory("temporal-testmodel-recovery", [draft, review])
 
-    with (
-        drafter.override(model=TestModel(custom_output_args={"headline": "Drafted", "score": 7})),
-        reviewer.override(model=TestModel(custom_output_text="recovered review")),
-    ):
-        with pytest.raises(KeyboardInterrupt):
-            await factory.run("seed", store=store, run_id="tm-recover-1")
+    with pytest.raises(KeyboardInterrupt):
+        await factory.run("seed", store=store, run_id="tm-recover-1")
 
-        in_flight = await store.get_run("tm-recover-1")
-        assert in_flight.outcome == "running"
-        assert len(draft_calls) == 1
+    in_flight = await store.get_run("tm-recover-1")
+    assert in_flight.outcome == "running"
+    assert len(draft_calls) == 1
 
-        should_crash = False
-        draft_calls.clear()
-        review_calls.clear()
+    should_crash = False
+    draft_calls.clear()
+    review_calls.clear()
 
-        async with await WorkflowEnvironment.start_time_skipping() as env:
-            runtime = TemporalRuntime(client=env.client)
-            async with runtime.worker():
-                recovered = await runtime.start(
-                    factory,
-                    "seed",
-                    store=store,
-                    run_id="tm-recover-1",
-                )
+    async with await WorkflowEnvironment.start_time_skipping(
+        data_converter=TemporalRuntime.data_converter()
+    ) as env:
+        runtime = TemporalRuntime(client=env.client)
+        async with runtime.worker():
+            recovered = await runtime.start(
+                factory,
+                "seed",
+                store=store,
+                run_id="tm-recover-1",
+            )
 
     assert recovered.outcome == "passed"
     assert recovered.output == "recovered review"
     assert draft_calls == []
     assert review_calls == ["Drafted"]
+
+
+async def test_temporal_goal_verification_with_harness_goal_capability_and_replay(
+    tmp_path: Path,
+) -> None:
+    from pydantic_ai.durable_exec.temporal import (
+        AgentPlugin,
+        PydanticAIPlugin,
+        TemporalDurability,
+    )
+    from temporalio.testing import WorkflowEnvironment
+    from temporalio.worker import Replayer, UnsandboxedWorkflowRunner
+
+    from pydantic_ai_factory.runtime import FactoryRunWorkflow
+
+    store = SQLiteStore(tmp_path / "runs.db")
+    verify_calls: list[str] = []
+
+    async def check_goal(_ctx: Any, output: Any) -> str | None:
+        verify_calls.append(str(output))
+        return None if len(verify_calls) >= 2 else "missing audit stamp"
+
+    goal = Goal(
+        objective="Produce an audited release summary",
+        criteria=[Criterion(id="audit-stamp", description="Contains audit stamp")],
+        scope_key="repo:pydantic-ai-factory",
+    )
+
+    auditor = Agent(
+        TestModel(custom_output_text="audited summary"),
+        name="auditor",
+        capabilities=[
+            goal.as_capability(verify=check_goal),
+            TemporalDurability(name="auditor"),
+        ],
+    )
+
+    @station
+    async def audit(ctx: StationContext, incoming: Goal) -> str:
+        return (await ctx.run_agent(auditor, incoming.objective)).output
+
+    factory = Factory("temporal-testmodel-goal-verify", [audit])
+
+    async with await WorkflowEnvironment.start_time_skipping(
+        data_converter=TemporalRuntime.data_converter()
+    ) as env:
+        runtime = TemporalRuntime(client=env.client)
+        async with runtime.worker(agents=[auditor]):
+            run_id, handle = await runtime.start_durable(
+                factory,
+                goal,
+                store=store,
+                run_id="tm-goal-1",
+            )
+            await handle.result()
+            history = await handle.fetch_history()
+
+    saved = await store.get_run(run_id)
+    assert saved.outcome == "passed"
+    assert saved.output == "audited summary"
+    assert len(verify_calls) == 2
+
+    verify_calls.clear()
+    replayer = Replayer(
+        workflows=[FactoryRunWorkflow],
+        workflow_runner=UnsandboxedWorkflowRunner(),
+        plugins=[PydanticAIPlugin(), AgentPlugin(auditor)],
+    )
+    await replayer.replay_workflow(history)
+
+
+async def test_temporal_signal_with_start_intake_drives_workflow_level_factory_run(
+    tmp_path: Path,
+) -> None:
+    from pydantic_ai.durable_exec.temporal import TemporalDurability
+    from temporalio.testing import WorkflowEnvironment
+
+    from pydantic_ai_factory.runtime import (
+        TemporalSignalSink,
+        register_temporal_factory,
+        register_temporal_intake,
+        unregister_temporal_factory,
+        unregister_temporal_intake,
+    )
+
+    store = SQLiteStore(tmp_path / "runs.db")
+    responder = Agent(
+        TestModel(custom_output_text="triaged issue"),
+        name="responder",
+        capabilities=[TemporalDurability(name="responder")],
+    )
+
+    @station
+    async def respond(ctx: StationContext, goal: Goal) -> str:
+        return (await ctx.run_agent(responder, goal.objective)).output
+
+    def accept(signals: Any) -> Goal:
+        return Goal(
+            objective=f"handle {len(signals)} signal(s)",
+            scope_key="repo:acme/app",
+        )
+
+    factory = Factory("temporal-testmodel-intake-run", [respond], accept=accept)
+
+    async with await WorkflowEnvironment.start_time_skipping(
+        data_converter=TemporalRuntime.data_converter()
+    ) as env:
+        runtime = TemporalRuntime(client=env.client)
+        register_temporal_factory(factory, store)
+        register_temporal_intake(factory, store, runtime=runtime, start_run=True)
+        try:
+            sink = TemporalSignalSink(env.client, factory_name=factory.name)
+            async with runtime.worker(agents=[responder]):
+                receipt = await sink.deliver(
+                    Signal({"issue": 42}, source="github"),
+                    scope_key="repo:acme/app",
+                    idempotency_key="gh-42",
+                )
+                assert receipt.transport == "temporal_signal"
+                intake_handle = env.client.get_workflow_handle(receipt.target_id)
+                for _ in range(100):
+                    if await intake_handle.query("processed_count") >= 1:
+                        break
+                    await asyncio.sleep(0.05)
+                last = await intake_handle.query("last_decision")
+                assert last is not None
+                assert last["kind"] == "goal"
+                run_handle = env.client.get_workflow_handle(
+                    runtime.workflow_id_for(factory.name, last["run_id"])
+                )
+                await run_handle.result()
+                await intake_handle.signal("shutdown")
+                await intake_handle.result()
+        finally:
+            unregister_temporal_intake(factory.name)
+            unregister_temporal_factory(factory.name)
+
+    runs = await store.list_runs(factory=factory.name)
+    assert len(runs) == 1
+    assert runs[0].outcome == "passed"
+    assert runs[0].output == "triaged issue"
+
+
+async def test_temporal_cooperative_cancel_signal_stops_waiting_workflow(
+    tmp_path: Path,
+) -> None:
+    from temporalio.testing import WorkflowEnvironment
+
+    from pydantic_ai_factory.runtime import (
+        register_temporal_factory,
+        unregister_temporal_factory,
+    )
+
+    store = SQLiteStore(tmp_path / "runs.db")
+    drafter = Agent(
+        TestModel(custom_output_args={"headline": "Hold", "score": 9}),
+        name="drafter",
+        output_type=DraftSummary,
+    )
+
+    @station(approval=Checkpoint(approvers=("luke",), reason="manual gate"))
+    async def draft(ctx: StationContext, prompt: str) -> DraftSummary:
+        return (await ctx.run_agent(drafter, prompt)).output
+
+    factory = Factory("temporal-testmodel-cancel", [draft])
+
+    async with await WorkflowEnvironment.start_time_skipping(
+        data_converter=TemporalRuntime.data_converter()
+    ) as env:
+        runtime = TemporalRuntime(client=env.client)
+        register_temporal_factory(factory, store)
+        try:
+            async with runtime.worker():
+                run_id, handle = await runtime.start_durable(
+                    factory,
+                    "cancel me",
+                    store=store,
+                    run_id="tm-cancel-1",
+                )
+                await _wait_for_outcome(store, run_id, "waiting")
+                await handle.signal("cancel")
+                result = await handle.result()
+                assert result["outcome"] == "errored"
+        finally:
+            unregister_temporal_factory(factory.name)
+
+    saved = await store.get_run("tm-cancel-1")
+    assert saved.outcome == "errored"

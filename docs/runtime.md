@@ -66,17 +66,24 @@ pip install "pydantic-ai-factory[temporal]"
 ```python test="skip"
 from temporalio.client import Client
 from pydantic_ai_factory import SQLiteStore
-from pydantic_ai_factory.runtime import TemporalRuntime
+from pydantic_ai_factory.runtime import TemporalRuntime, register_temporal_factory
 
-client = await Client.connect("localhost:7233")
+client = await Client.connect(
+    "localhost:7233",
+    data_converter=TemporalRuntime.data_converter(),
+)
+store = SQLiteStore("factory.db")
+register_temporal_factory(factory, store)
+
 runtime = TemporalRuntime(client=client)
 async with runtime.worker(agents=[my_durable_agent]):
-    run = await factory.run("Build feature X", store=SQLiteStore("factory.db"), runtime=runtime)
+    run = await factory.run("Build feature X", store=store, runtime=runtime)
 ```
 
-- Each factory run maps to one Temporal workflow (`factory:<name>:<run_id>`) executing station orchestration inside Temporal activities.
-- `await runtime.start_durable(...)` suspends on human `Waiting` pauses and accepts answers via Temporal signals (`answer` / `runtime.signal_answer(...)`) or synchronous updates (`submit_answer` / `runtime.resume(...)`), with live workflow state queryable via `status`.
-- Agents carrying `TemporalDurability` register their activities on the worker automatically through `TemporalRuntime.worker_plugins(*agents)` (`PydanticAIPlugin` + `AgentPlugin`).
+- Each factory run maps to one workflow-level `FactoryRunWorkflow` (`factory:<name>:<run_id>`), running `run_factory`, `recover_factory`, and `resume_factory` directly in workflow code while routing `Store` I/O through deterministic Temporal activities.
+- Register factories and stores on the worker at startup with `register_temporal_factory(factory, store)` so workflow executions and activities resolve them by `factory.name` without process-local caller bindings.
+- `await runtime.start_durable(...)` suspends on human `Waiting` pauses and accepts answers via Temporal signals (`answer` / `runtime.signal_answer(...)`) or synchronous updates (`submit_answer` / `runtime.resume(...)`), supports cooperative cancellation via the `cancel` signal, and exposes live workflow state via the `status` query.
+- Agents carrying `TemporalDurability` dispatch model requests and tool calls as native Pydantic AI Temporal activities and register automatically through `TemporalRuntime.worker_plugins(*agents)` (`PydanticAIPlugin` + `AgentPlugin`). Pass `data_converter=TemporalRuntime.data_converter()` (or `plugins=[PydanticAIPlugin()]`) when connecting the Temporal client.
 
 ## Durable capability checks
 
