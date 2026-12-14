@@ -47,6 +47,15 @@ from ._facts import (
 from ._graded import Graded, GradedRun, MissingVerdicts, grade_run
 from ._grading import SUCCESSES, FactResult, Grade, Outcome, QuestionMeasures, grade
 from ._harness import Case, RunPorts, WorkspaceError, WorkspaceFor, read_record, run_case
+from ._papercuts import (
+    ImprovementProposal,
+    PaperCutCategory,
+    PaperCutCollector,
+    PaperCutEvent,
+    PaperCutPattern,
+    ProposalDrafter,
+    extract_paper_cuts,
+)
 from ._pareto import (
     ModelPoint,
     ModelPolicy,
@@ -129,6 +138,7 @@ __all__ = (
     "Grade",
     "Graded",
     "GradedRun",
+    "ImprovementProposal",
     "ItemVerdict",
     "Judge",
     "MissingVerdicts",
@@ -136,12 +146,17 @@ __all__ = (
     "ModelPolicy",
     "NoEligibleModelError",
     "Outcome",
+    "PaperCutCategory",
+    "PaperCutCollector",
+    "PaperCutEvent",
+    "PaperCutPattern",
     "ParetoFrontier",
     "PassK",
     "Pick",
     "PolicyPreference",
     "Ports",
     "ProductionScorer",
+    "ProposalDrafter",
     "QuestionMeasures",
     "RecordEnd",
     "RecordingModel",
@@ -190,6 +205,7 @@ __all__ = (
     "docker_available",
     "docker_sandbox",
     "estimate",
+    "extract_paper_cuts",
     "grade",
     "grade_run",
     "load_fact_sheet",

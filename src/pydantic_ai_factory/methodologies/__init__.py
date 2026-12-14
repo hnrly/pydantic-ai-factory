@@ -12,6 +12,16 @@ zero-config packaged Agent Skills via :mod:`importlib.resources`:
 
 from typing import Any
 
+from ._adversarial_refinement import (
+    AdversarialCase,
+    AdversarialCaseKind,
+    AdversarialCaseResult,
+    AdversarialJudgement,
+    AdversarialRefinement,
+    AdversarialTrial,
+    AdversaryCheck,
+    adversarial_refinement,
+)
 from ._compartmentalized_review import (
     DEFAULT_BLOCKING_SEVERITIES,
     DEFAULT_REVIEW_BUDGET,
@@ -58,6 +68,7 @@ BUILTIN_METHODOLOGIES: tuple[str, ...] = (
     "elephant_goldfish",
     "compartmentalized_review",
     "holdout_verification",
+    "adversarial_refinement",
 )
 
 
@@ -79,6 +90,13 @@ __all__ = [
     "DEFAULT_REVIEW_BUDGET",
     "DEFAULT_STAGES",
     "SEVERITY_ORDER",
+    "AdversarialCase",
+    "AdversarialCaseKind",
+    "AdversarialCaseResult",
+    "AdversarialJudgement",
+    "AdversarialRefinement",
+    "AdversarialTrial",
+    "AdversaryCheck",
     "Answer",
     "CompartmentalizedReview",
     "ElephantGoldfish",
@@ -106,6 +124,7 @@ __all__ = [
     "Stage",
     "StageStatus",
     "Standard",
+    "adversarial_refinement",
     "compartmentalized_review",
     "discover_skill_names",
     "elephant_goldfish",

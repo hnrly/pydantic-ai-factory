@@ -224,3 +224,10 @@ print(len(frontier.frontier), policy.select(preference="balanced").arm)
 
 A scorer only emits observability `ScoreRecord`s and `TrendAlert`s. It never returns a `Verdict` and never decides a `Gate`.
 
+## Paper-cut collector and human-approved improvement proposals
+
+`PaperCutCollector` scans completed `Run`s for recurring friction (`did_not_run` station errors, timeouts/budget exhaustion, repeated gate failures, and escalations), clusters them by normalised fingerprint into `PaperCutPattern`s, and drafts generalised `ImprovementProposal`s once a pattern reaches `min_samples`.
+
+Every `ImprovementProposal` carries `requires_human_approval = True`. The collector never modifies a factory, skill, or prompt automatically.
+
+
