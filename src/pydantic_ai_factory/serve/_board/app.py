@@ -15,15 +15,17 @@ import logging
 from collections.abc import AsyncIterator, Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from typing import Literal, TypeVar
 from urllib.parse import unquote
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 from pydantic_ai.models import Model
 from pydantic_ai.models.test import TestModel
 
+from ..._redaction import DEFAULT_REDACTOR, SecretRedactor
 from ...factory import (
     Actor,
     AlreadyRestarted,
@@ -157,6 +159,7 @@ def board_app(
     actor_of: ActorOf | None = None,
     authorizer: Authorizer | None = None,
     sse_interval: float = 1.0,
+    redactor: SecretRedactor | None = DEFAULT_REDACTOR,
 ) -> FastAPI:
     """Serve the factory ``build_factory`` makes as a board, over ``store`` and ``dispatcher``.
 
@@ -181,9 +184,30 @@ def board_app(
 
     auth: Authorizer = CheckpointAuthorizer() if authorizer is None else authorizer
     app = FastAPI(title=f"{factory.name} board", summary="Serve a factory as a board.")
-    _add_routes(app, reader, shape, resolve_actor, auth, sse_interval=sse_interval)
+    _add_routes(
+        app,
+        reader,
+        shape,
+        resolve_actor,
+        auth,
+        sse_interval=sse_interval,
+        redactor=redactor,
+    )
     _add_interface(app)
     return app
+
+
+_ModelT = TypeVar("_ModelT", bound=BaseModel)
+
+
+def _redact_response(model: _ModelT, redactor: SecretRedactor | None) -> _ModelT:
+    if redactor is None:
+        return model
+    dumped = model.model_dump(mode="json")
+    cleaned = redactor.redact_value(dumped)
+    if cleaned == dumped:
+        return model
+    return type(model).model_validate(cleaned)
 
 
 def _add_routes(
@@ -194,6 +218,7 @@ def _add_routes(
     authorizer: Authorizer,
     *,
     sse_interval: float = 1.0,
+    redactor: SecretRedactor | None = DEFAULT_REDACTOR,
 ) -> None:
     factory, store, dispatcher = reader.factory, reader.store, reader.dispatcher
     notifier = _BoardNotifier()
@@ -202,7 +227,7 @@ def _add_routes(
         found = await run_detail(reader, shape, run_id, utc_now())
         if found is None:
             raise HTTPException(404, f"There is no run {run_id!r}.")
-        return found
+        return _redact_response(found, redactor)
 
     async def conflict(message: str, run_id: str) -> JSONResponse:
         body = Conflict(detail=message, run=await detail(run_id))
@@ -239,10 +264,10 @@ def _add_routes(
         """The factory's shape, and every card that changed since ``since``."""
         now = utc_now()
         if since is None:
-            return await pages.full_board(reader, shape, now)
+            return _redact_response(await pages.full_board(reader, shape, now), redactor)
         if since.utcoffset() is None:
             raise HTTPException(422, "since must carry a time zone")
-        return await pages.board_since(reader, shape, since, now)
+        return _redact_response(await pages.board_since(reader, shape, since, now), redactor)
 
     @app.get("/api/board/events")
     async def board_events(
@@ -257,7 +282,7 @@ def _add_routes(
             sent = 0
             try:
                 now = utc_now()
-                initial = await pages.full_board(reader, shape, now)
+                initial = _redact_response(await pages.full_board(reader, shape, now), redactor)
                 since = initial.since
                 yield f"event: board\ndata: {initial.model_dump_json()}\n\n"
                 sent += 1
@@ -272,7 +297,9 @@ def _add_routes(
                     if await request.is_disconnected():
                         return
                     now = utc_now()
-                    delta = await pages.board_since(reader, shape, since, now)
+                    delta = _redact_response(
+                        await pages.board_since(reader, shape, since, now), redactor
+                    )
                     since = delta.since
                     if delta.cards:
                         yield f"event: board\ndata: {delta.model_dump_json()}\n\n"
@@ -305,10 +332,14 @@ def _add_routes(
             raise HTTPException(422, str(error)) from error
         now = utc_now()
         if column == "done":
-            return await pages.done_page(reader, cursor, pages.PAGE, now)
+            return _redact_response(
+                await pages.done_page(reader, cursor, pages.PAGE, now), redactor
+            )
         if column == "stopped":
-            return await pages.stopped_page(reader, cursor, pages.PAGE, now)
-        return await pages.all_page(reader, cursor, pages.PAGE, now)
+            return _redact_response(
+                await pages.stopped_page(reader, cursor, pages.PAGE, now), redactor
+            )
+        return _redact_response(await pages.all_page(reader, cursor, pages.PAGE, now), redactor)
 
     @app.get("/api/runs/{run_id}")
     async def get_run(run_id: str) -> RunDetail:
@@ -417,7 +448,7 @@ def _add_routes(
             job = await dispatcher.job(job_id)
         except JobNotFound as error:
             raise HTTPException(404, str(error)) from error
-        return job_view(job, utc_now())
+        return _redact_response(job_view(job, utc_now()), redactor)
 
 
 def _add_interface(app: FastAPI) -> None:

@@ -241,3 +241,44 @@ except ApprovalRefused as error:
 ```
 
 The old factory can still answer it, so keep it until its waiting runs are done.
+
+## Security hardening and secret redaction
+
+Credentials must not leak into logs, OpenTelemetry traces, stored artifacts, or Board API responses. The core provides `SecretRedactor` (`DEFAULT_REDACTOR`), `redact_text`, `redact_value`, `redact_artifact`, and `RedactingFilter`:
+
+```python
+from pydantic_ai_factory import (
+    Artifact,
+    install_log_redaction,
+    redact_artifact,
+    redact_text,
+)
+
+# Scrub credentials from every log record emitted under pydantic_ai_factory.
+install_log_redaction()
+
+clean = redact_text("Bearer eyJhbGciOiJIUzI1NiJ9.payload1234567890")
+print(clean)
+#> Bearer [REDACTED]
+
+artifact = Artifact.create({"note": "ok", "api_key": "plain-secret"})
+safe = redact_artifact(artifact)
+print(safe.payload["api_key"])
+#> [REDACTED]
+```
+
+- **OpenTelemetry spans** automatically redact string attributes and error messages through `DEFAULT_REDACTOR`.
+- **Board API responses** (`board_app`) redact credentials from `/api/board`, `/api/board/events`, `/api/runs`, `/api/runs/{run_id}`, and `/api/jobs/{job_id}` by default (pass `redactor=None` only for local raw debugging).
+- **Sandboxed workspaces** (`GitWorktreeWorkspace` + `worktree_permissions("auto")` locally, `DockerWorkspace(allow_internet_access=False)` in CI) confine file operations inside the ephemeral worktree or container and hold destructive or network commands for approval.
+- **Keep-out scanning** (`uv run python scripts/keep_out_scan.py`) catches credentials, private keys, personal home paths, and private terms before pushing.
+
+## Concurrent load testing
+
+Run the built-in load harness to verify store stability, per-run budget isolation, and optimistic CAS lock contention under concurrent traffic:
+
+```bash
+uv run python scripts/load_test.py --runs 100 --concurrency 25 --store sqlite
+```
+
+The harness runs 100 concurrent multi-station runs with approval checkpoints and resumes, runs sibling tight-budget runs to confirm zero cross-talk, and races 8 concurrent resumes against one waiting run to verify that exactly one succeeds and seven are cleanly rejected.
+

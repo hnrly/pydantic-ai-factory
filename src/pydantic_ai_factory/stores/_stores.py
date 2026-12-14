@@ -9,6 +9,7 @@ import json
 import os
 import sqlite3
 import tempfile
+import threading
 import time
 from collections.abc import Callable, Generator, Iterable, Sequence
 from dataclasses import dataclass
@@ -666,6 +667,7 @@ class SQLiteStore(SyncReads):
         self.busy_timeout = busy_timeout
         self._run_migrations = run_migrations
         self._artifact_migrations = artifact_migrations
+        self._init_lock = threading.Lock()
 
     def schema_version(self) -> int:
         """Return the SQLite ``user_version`` of ``path``, or ``0`` if the file is new."""
@@ -850,23 +852,26 @@ class SQLiteStore(SyncReads):
         """
         version = self._read_version(connection)
         if version == 0:
-            # WAL mode is kept in the file, so it is set once, outside any transaction.
-            connection.execute("PRAGMA journal_mode = WAL")
-            connection.execute("BEGIN IMMEDIATE")
-            try:
-                # Another process may have made the tables while this one waited.
+            with self._init_lock:
                 version = self._read_version(connection)
                 if version == 0:
-                    self._refuse_unversioned_tables(connection)
-                    for statement in _CREATE_TABLES.split(";"):
-                        if statement.strip():
-                            connection.execute(statement)
-                    connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
-                    version = _SCHEMA_VERSION
-                connection.execute("COMMIT")
-            except BaseException:
-                connection.execute("ROLLBACK")
-                raise
+                    # WAL mode is kept in the file, so it is set once, outside any transaction.
+                    connection.execute("PRAGMA journal_mode = WAL")
+                    connection.execute("BEGIN IMMEDIATE")
+                    try:
+                        # Another process may have made the tables while this one waited.
+                        version = self._read_version(connection)
+                        if version == 0:
+                            self._refuse_unversioned_tables(connection)
+                            for statement in _CREATE_TABLES.split(";"):
+                                if statement.strip():
+                                    connection.execute(statement)
+                            connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
+                            version = _SCHEMA_VERSION
+                        connection.execute("COMMIT")
+                    except BaseException:
+                        connection.execute("ROLLBACK")
+                        raise
         if version != _SCHEMA_VERSION:
             raise StoreSchemaMismatch(
                 f"the store at {str(self.path)!r} has schema version {version}, but this "

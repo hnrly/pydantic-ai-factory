@@ -10,11 +10,14 @@ content, and an attribute with no value is left off.
 
 from __future__ import annotations
 
+import traceback
 from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 
 from opentelemetry import trace
 from opentelemetry.trace import Span, Status, StatusCode
+
+from ._redaction import DEFAULT_REDACTOR
 
 __all__ = ["TRACER_NAME", "Span", "annotate", "mark_error", "span"]
 
@@ -32,19 +35,21 @@ def annotate(span: Span, attributes: Mapping[str, object]) -> None:
     for name, value in attributes.items():
         if value is None:
             continue
-        if isinstance(value, str | bool | int | float):
+        if isinstance(value, str):
+            span.set_attribute(name, DEFAULT_REDACTOR.redact_text(value))
+        elif isinstance(value, bool | int | float):
             span.set_attribute(name, value)
         elif isinstance(value, Sequence):
-            items = [str(item) for item in value]  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+            items = [DEFAULT_REDACTOR.redact_text(str(item)) for item in value]  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
             if items:
                 span.set_attribute(name, items)
         else:
-            span.set_attribute(name, str(value))
+            span.set_attribute(name, DEFAULT_REDACTOR.redact_text(str(value)))
 
 
 def mark_error(span: Span, message: str) -> None:
     """Mark ``span`` as an error, with a plain message saying what could not be done."""
-    span.set_status(Status(StatusCode.ERROR, message))
+    span.set_status(Status(StatusCode.ERROR, DEFAULT_REDACTOR.redact_text(message)))
 
 
 @contextmanager
@@ -63,6 +68,13 @@ def span(title: str, attributes: Mapping[str, object] | None = None) -> Generato
         try:
             yield current
         except Exception as error:
-            current.record_exception(error)
+            current.add_event(
+                "exception",
+                {
+                    "exception.type": type(error).__qualname__,
+                    "exception.message": DEFAULT_REDACTOR.redact_text(str(error)),
+                    "exception.stacktrace": DEFAULT_REDACTOR.redact_text(traceback.format_exc()),
+                },
+            )
             mark_error(current, f"{type(error).__name__}: {error}")
             raise

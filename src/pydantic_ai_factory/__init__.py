@@ -4,6 +4,17 @@ The public contract arrives layer by layer. Each layer is exported from here as 
 """
 
 from ._methodology import EvidenceRecorded, Methodology, MethodologyDefinitionError
+from ._redaction import (
+    DEFAULT_REDACTOR,
+    DEFAULT_SECRET_KEYS,
+    DEFAULT_SECRET_PATTERNS,
+    REDACTED,
+    RedactingFilter,
+    SecretRedactor,
+    install_log_redaction,
+    redact_text,
+    redact_value,
+)
 from .artifacts import (
     Artifact,
     ArtifactCorrupt,
@@ -14,6 +25,7 @@ from .artifacts import (
     OutputFormat,
     Producer,
     Untyped,
+    redact_artifact,
     to_markdown,
 )
 from .contracts import DefinitionError, FactoryError, MethodologyRef
@@ -126,8 +138,12 @@ __version__ = "0.2.0"
 __all__ = [
     "ARTIFACT_SCHEMA_VERSION",
     "DEFAULT_ARTIFACT_MIGRATIONS",
+    "DEFAULT_REDACTOR",
     "DEFAULT_RUN_MIGRATIONS",
+    "DEFAULT_SECRET_KEYS",
+    "DEFAULT_SECRET_PATTERNS",
     "POSTGRES_SCHEMA_VERSION",
+    "REDACTED",
     "RUN_SCHEMA_VERSION",
     "SQLITE_SCHEMA_VERSION",
     "Abandoned",
@@ -191,6 +207,7 @@ __all__ = [
     "PruneResult",
     "Question",
     "QuestionOption",
+    "RedactingFilter",
     "Reject",
     "Reply",
     "Rework",
@@ -204,6 +221,7 @@ __all__ = [
     "SQLiteStore",
     "SchemaMigration",
     "SchemaRegistry",
+    "SecretRedactor",
     "ShapeDiff",
     "Signal",
     "Station",
@@ -229,8 +247,12 @@ __all__ = [
     "escalate",
     "failed",
     "gate",
+    "install_log_redaction",
     "passed",
     "recover_run",
+    "redact_artifact",
+    "redact_text",
+    "redact_value",
     "runtime_dispatcher",
     "station",
     "to_markdown",
