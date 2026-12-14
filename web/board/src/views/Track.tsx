@@ -39,13 +39,13 @@ function Mark({ state }: { state: TrackStop['state'] }) {
 }
 
 /**
- * Where the work is: the mission, every station in the factory's order, then Done. The
+ * Where the work is: the goal, every station in the factory's order, then Done. The
  * station the work is at, or stopped at, is marked as the current step, with its attempt.
  */
 export function Track({ run }: { run: RunDetail }) {
   const finished = run.state === 'passed';
   const stops: { key: string; label: string; state: TrackStop['state']; colour: string; current: boolean }[] = [
-    { key: 'mission', label: 'Mission', state: 'done', colour: 'var(--strip-missions)', current: false },
+    { key: 'goal', label: 'Goal', state: 'done', colour: 'var(--strip-goals)', current: false },
     ...run.track.map((stop) => ({
       key: `station:${stop.station}`,
       label: words(stop, run),

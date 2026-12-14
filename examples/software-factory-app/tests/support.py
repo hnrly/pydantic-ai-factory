@@ -6,13 +6,13 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
-MISSION = "A to-do list web page where I can add tasks and tick them off."
+GOAL = "A to-do list web page where I can add tasks and tick them off."
 ADA = {"X-Factory-Name": "Ada"}
 
 
-def start(client: TestClient, mission: str = MISSION) -> str:
-    """Start a mission through the API, as Ada, and return its run's id."""
-    response = client.post("/api/runs", json={"mission": mission}, headers=ADA)
+def start(client: TestClient, goal: str = GOAL) -> str:
+    """Start a goal through the API, as Ada, and return its run's id."""
+    response = client.post("/api/runs", json={"goal": goal}, headers=ADA)
     assert response.status_code == 202, response.text
     return response.json()["run_id"]
 
@@ -36,7 +36,7 @@ def answer(client: TestClient, run_id: str, kind: str, **body: object) -> int:
 
 
 def column(client: TestClient, run_id: str) -> str | None:
-    """The column the board shows the run's card in: missions, a station's name, done or stopped."""
+    """The column the board shows the run's card in: goals, a station's name, done or stopped."""
     for card in client.get("/api/board").json()["cards"]:
         if card["run_id"] == run_id:
             return card["station"] if card["column"] == "station" else card["column"]

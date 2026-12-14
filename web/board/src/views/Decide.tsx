@@ -364,7 +364,7 @@ export function StalledBox({
       <p>{why}</p>
       <div className="caution">
         <p>
-          <strong>Start again</strong> ends this run and begins the mission from the first station. If the worker was
+          <strong>Start again</strong> ends this run and begins the goal from the first station. If the worker was
           only slow, anything it does from now on is thrown away.
         </p>
         <Restart run={run} name={name} className="amber" onRestarted={onRestarted}>
@@ -377,7 +377,7 @@ export function StalledBox({
   );
 }
 
-/** The "Start again" button: one press queues a new run of the same mission. */
+/** The "Start again" button: one press queues a new run of the same goal. */
 export function Restart({
   run,
   name,

@@ -84,7 +84,7 @@ class Artifact(Record, Generic[PayloadT]):
     produced_by: Producer | None = None
     inputs: tuple[ArtifactRef, ...] = ()
     supersedes: ArtifactRef | None = None
-    mission_id: Name | None = None
+    goal_id: Name | None = None
     methodologies: tuple[MethodologyRef, ...] = ()
     created_at: AwareDatetime
 
@@ -105,7 +105,7 @@ class Artifact(Record, Generic[PayloadT]):
         produced_by: Producer | None = None,
         inputs: Sequence[ArtifactRef] = (),
         supersedes: ArtifactRef | None = None,
-        mission_id: str | None = None,
+        goal_id: str | None = None,
         methodologies: Sequence[MethodologyRef] = (),
         created_at: datetime | None = None,
         schema_version: int = SCHEMA_VERSION,
@@ -136,7 +136,7 @@ class Artifact(Record, Generic[PayloadT]):
                     "produced_by": produced_by,
                     "inputs": tuple(inputs),
                     "supersedes": supersedes,
-                    "mission_id": mission_id,
+                    "goal_id": goal_id,
                     "methodologies": tuple(methodologies),
                     "created_at": (created_at or datetime.now(UTC)),
                 }
@@ -171,7 +171,7 @@ class Artifact(Record, Generic[PayloadT]):
     ) -> Artifact[PayloadT]:
         """Make the corrected artifact that replaces this one.
 
-        The new artifact keeps this one's type, inputs, mission and methodologies, and
+        The new artifact keeps this one's type, inputs, goal and methodologies, and
         records this one's ref in ``supersedes``. It does not inherit the producer:
         say who made the correction with ``produced_by``, or leave it empty.
         """
@@ -182,7 +182,7 @@ class Artifact(Record, Generic[PayloadT]):
             produced_by=produced_by,
             inputs=self.inputs,
             supersedes=self.ref,
-            mission_id=self.mission_id,
+            goal_id=self.goal_id,
             methodologies=self.methodologies,
             created_at=created_at,
             schema_version=self.schema_version,
@@ -315,7 +315,7 @@ def redact_artifact(
         produced_by=artifact.produced_by,
         inputs=artifact.inputs,
         supersedes=artifact.supersedes,
-        mission_id=artifact.mission_id,
+        goal_id=artifact.goal_id,
         methodologies=artifact.methodologies,
         created_at=artifact.created_at,
         schema_version=artifact.schema_version,

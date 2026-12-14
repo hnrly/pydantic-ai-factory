@@ -18,7 +18,7 @@ If you serve the factory as a [board](board.md), the board does this work for pe
 ```python
 from pydantic_ai import Agent
 
-from pydantic_ai_factory import Factory, Mission, SQLiteStore, station
+from pydantic_ai_factory import Factory, Goal, SQLiteStore, station
 
 designer = Agent("anthropic:claude-opus-5-5", name="designer", instructions="Write a short design.")
 software = Factory("software", [station(designer, approval=True)])
@@ -27,8 +27,8 @@ software.run_sync("A to-do list web page.", store=store)
 software.run_sync("A shopping list web page.", store=store)
 
 for run in store.list_runs_sync(outcome="waiting", order="oldest"):
-    mission = store.get_sync(run.mission_ref, Mission).payload
-    print(run.waiting.kind, run.waiting.station, mission.objective)
+    goal = store.get_sync(run.goal_ref, Goal).payload
+    print(run.waiting.kind, run.waiting.station, goal.objective)
     #> approval designer A to-do list web page.
     #> approval designer A shopping list web page.
 ```
@@ -202,13 +202,13 @@ The run is not stalled straight away: it looks like a live station for the first
 
 To end a stalled run whose worker has died, call [`factory.abandon`](factories.md#ending-a-run-that-is-stuck), as the loop above does. It saves the run as `"errored"` with your reason, and a worker that was only slow gets `RunConflict` on its next save, so nothing it does afterwards reaches the store.
 
-A stalled run cannot be resumed yet. `factory.resume` carries on only a run that is waiting for a person. Carrying on a run that stopped part-way needs [durable runs](roadmap.md#next), which are on the roadmap. Until then, start the mission again as a new run.
+A stalled run cannot be resumed yet. `factory.resume` carries on only a run that is waiting for a person. Carrying on a run that stopped part-way needs [durable runs](roadmap.md#next), which are on the roadmap. Until then, start the goal again as a new run.
 
 ### Stalled runs on the board
 
 A factory served as a [board](board.md) needs no threshold of yours. Its worker, `work`, renews its claim on the job in hand every quarter of its lease, which is two minutes by default. When a worker stops renewing, its claim lapses, and the board moves the card to Stopped, marked stalled. A worker that catches an error ends its own run with `factory.abandon` before it gives up the job, so that card goes to Stopped with the error as the reason.
 
-A person presses "Start again" on a stalled card. The board abandons the old run, with "Started again by" and their name as the reason, and queues a new run of the same mission. Three things follow:
+A person presses "Start again" on a stalled card. The board abandons the old run, with "Started again by" and their name as the reason, and queues a new run of the same goal. Three things follow:
 
 - **The new run starts at the first station.** It does not carry on where the old run stopped.
 - **Earlier answers stay on the old run.** If the worker died while applying an answer, that answer is recorded on the old run only. The new run waits for its answers again.

@@ -32,8 +32,8 @@ afterEach(() => {
 
 const at = (minute: number) => `2026-11-20T09:${String(minute).padStart(2, '0')}:00Z`;
 
-function inDesign(run_id: string, mission: string, minute: number, fields: Partial<Card> = {}): Card {
-  return card({ run_id, mission, column: 'station', station: 'design', state: 'running', updated_at: at(minute), ...fields });
+function inDesign(run_id: string, goal: string, minute: number, fields: Partial<Card> = {}): Card {
+  return card({ run_id, goal, column: 'station', station: 'design', state: 'running', updated_at: at(minute), ...fields });
 }
 
 /** A board that answers each poll with the next of `polls`, then with nothing new. */
@@ -113,9 +113,9 @@ test('a card the first load shows does not fade in, and one a later poll brings 
 });
 
 test('a card that leaves the board and comes back does not fade in again', async () => {
-  const slow = card({ run_id: 'slow', mission: 'Slow worker', column: 'stopped', state: 'stalled', updated_at: at(1) });
+  const slow = card({ run_id: 'slow', goal: 'Slow worker', column: 'stopped', state: 'stalled', updated_at: at(1) });
   const newer = Array.from({ length: 20 }, (_, index) =>
-    card({ run_id: `n${index}`, mission: `Newer ${index}`, column: 'stopped', state: 'failed', updated_at: at(10 + index) }),
+    card({ run_id: `n${index}`, goal: `Newer ${index}`, column: 'stopped', state: 'failed', updated_at: at(10 + index) }),
   );
   const api = polling([
     board({ cards: [slow], since: 'first' }),

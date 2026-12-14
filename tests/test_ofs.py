@@ -16,8 +16,8 @@ from pydantic_ai_factory import (
     Evidence,
     Factory,
     Gate,
+    Goal,
     MemoryStore,
-    Mission,
     OutputFormat,
     Rework,
     Verdict,
@@ -60,7 +60,7 @@ stations:
     version: "1"
     worker:
       name: drafter
-      instructions: Draft a short brief from the mission.
+      instructions: Draft a short brief from the goal.
     x-pydantic-factory:
       gate: non_empty
       methodology: custom_method
@@ -133,7 +133,7 @@ async def test_loads_ofs_compiles_with_agent_from_spec_and_runs_end_to_end() -> 
         methodologies={"custom_method": _NoopMethodology()},
     )
     store = MemoryStore()
-    run = await runnable.run(Mission("Write Q4 summary"), store=store)
+    run = await runnable.run(Goal("Write Q4 summary"), store=store)
     assert run.outcome == "waiting"
     assert run.waiting is not None and run.waiting.station == "review"
     done = await runnable.resume(run.approve(by="alice"), store=store)

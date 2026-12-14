@@ -29,7 +29,7 @@ from pydantic_ai_factory_software import (
     design_station,
 )
 
-MISSION = "Add a delete button to each task."
+GOAL = "Add a delete button to each task."
 RULE = "Every button has a visible label."
 TODO: dict[str, Any] = {
     "title": "Delete a task",
@@ -145,7 +145,7 @@ def grounded(repo: Path, designer: Designer, pond: Pond | None = None) -> Any:
     workspace = LocalWorkspace(repo)
     review = design_review(streaming(pond or Pond()), workspace=workspace)
     design = design_station(streaming(designer), method=review, workspace=workspace)
-    return design.run_sync(MISSION, store=MemoryStore())
+    return design.run_sync(GOAL, store=MemoryStore())
 
 
 def catalogue(instructions: str) -> list[str]:
@@ -194,10 +194,10 @@ def test_no_tool_can_write(repo: Path) -> None:
     before = sorted(path.name for path in repo.rglob("*"))
 
     design_station(streaming(designer), method=review, workspace=workspace).run_sync(
-        MISSION, store=MemoryStore()
+        GOAL, store=MemoryStore()
     )
     design_station(streaming(Designer()), method=designer_spy, workspace=workspace).run_sync(
-        MISSION, store=MemoryStore()
+        GOAL, store=MemoryStore()
     )
 
     assert not WRITERS & set(designer.tools[0])
@@ -249,7 +249,7 @@ def test_a_grounded_designer_can_still_wait_on_a_person(repo: Path) -> None:
     software = SoftwareFactory(streaming(designer), design=design)
     store = MemoryStore()
 
-    run = software.run_sync(MISSION, store=store)
+    run = software.run_sync(GOAL, store=store)
 
     assert run.waiting is not None and run.waiting.kind == "tool-calls"
     answered = software.resume_sync(
@@ -309,7 +309,7 @@ def test_without_a_workspace_there_are_no_repository_skills() -> None:
     designer = Designer(modify("src/app.js"))
 
     result = design_station(streaming(designer), method=ElephantGoldfish(goldfish=())).run_sync(
-        MISSION, store=MemoryStore()
+        GOAL, store=MemoryStore()
     )
 
     # With nothing to check against, the path check passes the design.
@@ -369,7 +369,7 @@ def test_software_factory_grounds_the_design_station_it_builds(repo: Path) -> No
         return (pond if fish else designer)(messages, info)
 
     software = SoftwareFactory(streaming(one_model), workspace=LocalWorkspace(repo))
-    run = software.run_sync(MISSION, store=MemoryStore())
+    run = software.run_sync(GOAL, store=MemoryStore())
 
     assert run.waiting is not None and run.waiting.kind == "approval"
     assert RULE in designer.instructions[0]
@@ -383,7 +383,7 @@ def test_software_factory_without_a_workspace_is_not_grounded() -> None:
     designer = Designer()
     design = design_station(streaming(designer), method=None)
 
-    SoftwareFactory(streaming(designer), design=design).run_sync(MISSION, store=MemoryStore())
+    SoftwareFactory(streaming(designer), design=design).run_sync(GOAL, store=MemoryStore())
     [review] = SoftwareFactory(streaming(designer)).methodologies()["design"]
 
     assert isinstance(review, ElephantGoldfish) and review.capabilities == ()

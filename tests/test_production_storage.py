@@ -19,9 +19,9 @@ from pydantic_ai_factory import (
     ArtifactNotFound,
     ArtifactStore,
     Factory,
+    Goal,
     LocalStore,
     MemoryStore,
-    Mission,
     ObjectArtifactStore,
     PruneResult,
     RunConflict,
@@ -89,7 +89,7 @@ class _FakePGConn:
                 outcome,
                 revision,
                 tenant,
-                mission_id,
+                goal_id,
                 tags_json,
                 created_at,
                 updated_at,
@@ -103,7 +103,7 @@ class _FakePGConn:
                 "outcome": str(outcome),
                 "revision": int(revision),
                 "tenant": tenant,
-                "mission_id": mission_id,
+                "goal_id": goal_id,
                 "tags": json.loads(tags_json),
                 "created_at": created_at,
                 "updated_at": updated_at,
@@ -117,7 +117,7 @@ class _FakePGConn:
                 outcome,
                 revision,
                 tenant,
-                mission_id,
+                goal_id,
                 tags_json,
                 updated_at,
                 data_text,
@@ -132,7 +132,7 @@ class _FakePGConn:
                     "outcome": str(outcome),
                     "revision": int(revision),
                     "tenant": tenant,
-                    "mission_id": mission_id,
+                    "goal_id": goal_id,
                     "tags": json.loads(tags_json),
                     "updated_at": updated_at,
                     "data": data_text,
@@ -165,10 +165,10 @@ class _FakePGConn:
                 t_val = args[arg_idx]
                 arg_idx += 1
                 rows = [r for r in rows if r["tenant"] == t_val]
-            if "mission_id = $" in sql:
+            if "goal_id = $" in sql:
                 m_val = args[arg_idx]
                 arg_idx += 1
-                rows = [r for r in rows if r["mission_id"] == m_val]
+                rows = [r for r in rows if r["goal_id"] == m_val]
             if "tags @>" in sql:
                 req_tags = set(json.loads(args[arg_idx]))
                 arg_idx += 1
@@ -214,7 +214,7 @@ class _FakePGPool:
 
 
 # ---------------------------------------------------------------------------
-# Rich list_runs filters (tenant, tags, mission_id) & prune() across stores
+# Rich list_runs filters (tenant, tags, goal_id) & prune() across stores
 # ---------------------------------------------------------------------------
 
 
@@ -247,8 +247,8 @@ async def test_rich_list_runs_filters_and_prune_across_all_stores(
     f_fast = Factory("fast", [echo])
     f_gate = Factory("gated", [gated])
 
-    m_alpha = Mission("ship alpha", id="m-alpha")
-    m_beta = Mission("ship beta", id="m-beta")
+    m_alpha = Goal("ship alpha", id="m-alpha")
+    m_beta = Goal("ship beta", id="m-beta")
 
     r1 = await f_fast.run(
         m_alpha, store=store, run_id="r1", tenant="acme", tags=("prod", "nightly")
@@ -260,7 +260,7 @@ async def test_rich_list_runs_filters_and_prune_across_all_stores(
 
     assert r1.tenant == "acme"
     assert r1.tags == ("prod", "nightly")
-    assert r1.mission_id == "m-alpha"
+    assert r1.goal_id == "m-alpha"
     assert r3.outcome == "waiting"
 
     # Filter by tenant
@@ -273,12 +273,12 @@ async def test_rich_list_runs_filters_and_prune_across_all_stores(
     nightly_prod = await store.list_runs(tags=["prod", "nightly"])
     assert [r.run_id for r in nightly_prod] == ["r1"]
 
-    # Filter by mission_id
-    alpha_runs = await store.list_runs(mission_id="m-alpha")
+    # Filter by goal_id
+    alpha_runs = await store.list_runs(goal_id="m-alpha")
     assert {r.run_id for r in alpha_runs} == {"r1", "r3"}
 
     # Combined filters
-    combo = await store.list_runs(tenant="acme", tags=["prod"], mission_id="m-alpha")
+    combo = await store.list_runs(tenant="acme", tags=["prod"], goal_id="m-alpha")
     assert [r.run_id for r in combo] == ["r1"]
 
     # Prune refuses active outcomes
@@ -301,8 +301,8 @@ async def test_rich_list_runs_filters_and_prune_across_all_stores(
     remaining = await store.list_runs()
     assert [r.run_id for r in remaining] == ["r3"]
     assert await store.exists(r3.input_ref)
-    assert r3.mission_ref is not None
-    assert await store.exists(r3.mission_ref)
+    assert r3.goal_ref is not None
+    assert await store.exists(r3.goal_ref)
     assert not await store.exists(r2.output_ref)  # type: ignore[arg-type]
 
 

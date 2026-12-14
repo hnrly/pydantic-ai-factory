@@ -75,7 +75,7 @@ def Parallel(
                 deps=ctx.deps,
                 run_id=f"{ctx.run_id}:{name}:{branch.name}",
                 attempt=ctx.attempt,
-                mission_id=session.mission_id,
+                goal_id=session.goal_id,
                 budget=session.budget,
                 prior_usage=session.prior_usage,
             )

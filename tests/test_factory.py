@@ -123,7 +123,7 @@ async def test_work_moves_through_every_station_in_order() -> None:
 
     assert (run.outcome, run.finished, run.stopped_at) == ("passed", True, None)
     assert (run.run_id, run.factory, run.factory_version) == ("run-1", "document", "0")
-    assert run.mission_id is None
+    assert run.goal_id is None
     assert outcomes(run) == [
         ("draft", 1, "not_judged"),
         ("check", 1, "passed"),

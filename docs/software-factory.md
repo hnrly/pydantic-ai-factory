@@ -1,6 +1,6 @@
 ---
 title: The software factory
-description: A ready-made factory that turns a mission into reviewed, approved software, one station at a time.
+description: A ready-made factory that turns a goal into reviewed, approved software, one station at a time.
 ---
 
 # The software factory
@@ -58,7 +58,7 @@ print(run.waiting.output.title)
 | `workspace` | none | The code to design against, read-only: a capability that supplies a workspace, such as `LocalWorkspace(path)`. It is passed to the Design station the factory builds; a `design` you pass keeps its own. See [Designing in an existing codebase](design-station.md#designing-in-an-existing-codebase). |
 | `design` | `design_station(model, workspace=workspace)` | The [Design](design-station.md) station. |
 | `repairs` | 2 | How many times a design that fails its gate, [`design_is_buildable`](design-station.md#the-gate), is sent back to the designer before a person decides. |
-| `accept` | none | A function that reads [signals](missions.md#signals) and returns a mission, as for any factory. |
+| `accept` | none | A function that reads [signals](goals.md#signals) and returns a goal, as for any factory. |
 
 The factory takes one keyword for each station, never a method. A method belongs to a station: a factory will have several, each with its own review or none. Build and Quality will add `build=` and `quality=` with their stations.
 
@@ -110,7 +110,7 @@ It prints the design in full first, so you decide on what you have read. Answer 
 
 | Option | Means |
 |---|---|
-| `--brief FILE` | Read the mission from a file instead. |
+| `--brief FILE` | Read the goal from a file instead. |
 | `--model NAME` | The model to use. The default is `FACTORY_MODEL`, or `anthropic:claude-opus-5-5`. |
 | `--approve`, `--changes NOTE`, `--reject NOTE` | Decide without being asked. |
 | `--answer TEXT` | Answer every question the designer asks with this text, without being asked. Asked in the terminal, type an option's number or your own words. When a question lets you pick several, type their numbers separated by commas, such as `1, 3`. |

@@ -19,7 +19,7 @@ A store keeps two things: the artifacts a factory makes, and the runs that made 
 
 An artifact is the record of what a station handed on: a design, a review report, an agent's conversation. It is never changed after it is written, and it is named by a digest of its content. That is what lets a person approve one exact design: change a word and it is a different artifact.
 
-Every artifact names what it was made from and which station, run and methodologies made it. So any output can be traced back to the mission that started it.
+Every artifact names what it was made from and which station, run and methodologies made it. So any output can be traced back to the goal that started it.
 
 ```python
 from pydantic_ai import Agent
@@ -71,7 +71,7 @@ Each save is a compare-and-swap. An answer is saved before any of the work it st
 | `factory` | Of the factory with this name. |
 | `tenant` | Tagged with this `tenant` when started. |
 | `tags` | Carrying every tag listed in `tags`. |
-| `mission_id` | Started for this mission id. |
+| `goal_id` | Started for this goal id. |
 | `updated_after` | Last saved strictly after this moment. |
 | `updated_before` | Last saved strictly before this moment. With `before_run_id`, a cursor that pages back exactly: see [paging back](#paging-back). |
 
@@ -159,8 +159,8 @@ from pydantic_ai_factory import Factory, MemoryStore, station
 designer = Agent("anthropic:claude-opus-5-5", name="designer", instructions="Write a short design.")
 software = Factory("software", [station(designer, approval=True)])
 store = MemoryStore()
-for mission in ("A to-do list.", "A shopping list.", "A reading list."):
-    software.run_sync(mission, store=store)
+for goal in ("A to-do list.", "A shopping list.", "A reading list."):
+    software.run_sync(goal, store=store)
 
 sizes = []
 page = store.list_runs_sync(limit=2)

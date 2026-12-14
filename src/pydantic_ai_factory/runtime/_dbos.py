@@ -17,7 +17,7 @@ from pydantic_ai.models import Model
 
 from ..factory._answer import Answer
 from ..factory._dispatch import AlreadyRestarted, Job, JobKind, JobNotFound, JobState
-from ..factory._mission import Mission
+from ..factory._goal import Goal
 from ..factory._runner import (
     ApprovalRefused,
     OnStep,
@@ -418,7 +418,7 @@ class _DBOSDispatcher:
 
     async def start(
         self,
-        mission: Mission,
+        goal: Goal,
         *,
         by: str,
         restart_of: str | None = None,
@@ -442,7 +442,7 @@ class _DBOSDispatcher:
         job_id = uuid.uuid4().hex
         await self.runtime.start_durable(
             self.factory,
-            mission,
+            goal,
             store=self.store,
             deps=self.deps,
             run_id=run_id,
@@ -455,7 +455,7 @@ class _DBOSDispatcher:
             kind="start",
             state="claimed",
             by=by,
-            mission=mission,
+            goal=goal,
             restart_of=restart_of,
             created_at=now,
             updated_at=now,

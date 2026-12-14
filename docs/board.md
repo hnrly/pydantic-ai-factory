@@ -5,7 +5,7 @@ description: How to serve any factory to other people from one short file, as a 
 
 # Serving a factory as a board
 
-The board is a web page that shows a factory's work. Each run is a card, in Missions, then one column per station, then Done and Stopped. People add missions straight into the Missions column, and answer the cards that wait for them. One short file serves it, for any factory that starts from a mission.
+The board is a web page that shows a factory's work. Each run is a card, in Goals, then one column per station, then Done and Stopped. People add goals straight into the Goals column, and answer the cards that wait for them. One short file serves it, for any factory that starts from a goal.
 
 This page shows that file, then explains what the board shows and what people can do on it. [Deploying a factory](deploying.md) explains why it is shaped as a web process and a separate worker. [Operating a factory](operating.md) covers the same work from code.
 
@@ -22,7 +22,7 @@ from pydantic_ai_factory.serve import SQLiteDispatcher, board_app, work
 
 
 def build_factory(model: Model | str) -> Factory:
-    drafter = Agent(model, name="drafter", instructions="Draft the report the mission asks for.")
+    drafter = Agent(model, name="drafter", instructions="Draft the report the goal asks for.")
     checker = Agent(model, name="checker", instructions="Check the draft's figures.")
     return Factory("reports", [station(drafter, name="draft", approval=True), station(checker, name="check")])
 
@@ -44,13 +44,13 @@ uvicorn board:app          # the web process, on port 8000
 python board.py            # the worker
 ```
 
-Open <http://localhost:8000>. The first screen asks for your name. Then the board shows five columns: Missions, Draft, Check, Done and Stopped.
+Open <http://localhost:8000>. The first screen asks for your name. Then the board shows five columns: Goals, Draft, Check, Done and Stopped.
 
 `build_factory` takes a model and returns the factory. The worker calls it once, with the real model. The web process calls it with a model that needs no key. The [software factory example](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/software-factory-app) is the same file, with `SoftwareFactory` as `build_factory`.
 
 ## Trying it in one process
 
-The board's API lives under `/api`. This sample drives it as the page would, through FastAPI's `TestClient`, and runs the worker until no job is queued. It starts one mission, approves the draft, and sees the card reach Done:
+The board's API lives under `/api`. This sample drives it as the page would, through FastAPI's `TestClient`, and runs the worker until no job is queued. It starts one goal, approves the draft, and sees the card reach Done:
 
 ```python
 from fastapi.testclient import TestClient
@@ -62,7 +62,7 @@ from pydantic_ai_factory.serve import SQLiteDispatcher, board_app, work
 
 
 def build_factory(model: Model | str) -> Factory:
-    drafter = Agent(model, name="drafter", instructions="Draft the report the mission asks for, in Markdown.")
+    drafter = Agent(model, name="drafter", instructions="Draft the report the goal asks for, in Markdown.")
     checker = Agent(model, name="checker", instructions="Check the draft's figures.")
     draft = station(drafter, name="draft", approval=True, output_format=OutputFormat.MARKDOWN)
     return Factory("reports", [draft, station(checker, name="check")])
@@ -78,11 +78,11 @@ with TestClient(app) as browser:
     print([station["name"] for station in board["shape"]["stations"]])
     #> ['draft', 'check']
 
-    mission = {"mission": "A weekly report on the support queue."}
-    run_id = browser.post("/api/runs", json=mission, headers=ada).json()["run_id"]
+    goal = {"goal": "A weekly report on the support queue."}
+    run_id = browser.post("/api/runs", json=goal, headers=ada).json()["run_id"]
     card = browser.get(f"/api/runs/{run_id}").json()
     print(card["column"], card["state"])
-    #> missions queued
+    #> goals queued
 
     work(build_factory, store, dispatcher, model="anthropic:claude-opus-5-5", until_idle=True)
     card = browser.get(f"/api/runs/{run_id}").json()
@@ -107,7 +107,7 @@ with TestClient(app) as browser:
     #> done passed
 ```
 
-The card is in Missions from the moment the mission is queued. Once the worker has saved the run, the card moves to Draft, and its `track` says the work is at the draft station, on its first attempt. The drafter writes Markdown, so its station asks for `OutputFormat.MARKDOWN`, and the board shows the draft as a document. Without it, a string output is shown as text, as written. A station whose output is a model is shown as Markdown the library writes from the model's fields, and any station can ask for JSON. [Stations](stations.md#how-a-stations-output-looks) says more.
+The card is in Goals from the moment the goal is queued. Once the worker has saved the run, the card moves to Draft, and its `track` says the work is at the draft station, on its first attempt. The drafter writes Markdown, so its station asks for `OutputFormat.MARKDOWN`, and the board shows the draft as a document. Without it, a string output is shown as text, as written. A station whose output is a model is shown as Markdown the library writes from the model's fields, and any station can ask for JSON. [Stations](stations.md#how-a-stations-output-looks) says more.
 
 ## The web process needs no model key
 
@@ -115,13 +115,13 @@ The card is in Missions from the moment the mission is queued. Once the worker h
 
 So `build_factory` must not need a key just to build the factory. Building an `Agent` on a model name does not call the model, so this holds for ordinary factories.
 
-`board_app` serves a factory whose first station takes a `Mission` or a `str`, because the board starts each run from a mission a person types. For any other factory it raises `BoardUnsupported`, naming the station.
+`board_app` serves a factory whose first station takes a `Goal` or a `str`, because the board starts each run from a goal a person types. For any other factory it raises `BoardUnsupported`, naming the station.
 
 ## The worker
 
 `work(build_factory, store, dispatcher, model=...)` is the worker. It is the only process that runs the factory, and so the only one that needs a model key. It builds the factory once, then takes the oldest queued job, does it, and takes the next:
 
-- **A start job** runs a mission, under the run id the web process chose when it queued the job.
+- **A start job** runs a goal, under the run id the web process chose when it queued the job.
 - **An answer job** carries a waiting run on with a person's answer.
 
 While a job runs, the worker renews its claim on it every quarter of the `lease`, two minutes by default. Pass `deps=` to give every run what a script would pass it. The first Ctrl+C or SIGTERM lets the job in hand finish, then stops the worker. `until_idle=True` stops it once no job is queued, as in the sample above.
@@ -130,9 +130,9 @@ You can run several workers on one file. `SQLiteDispatcher` hands each job to on
 
 ## The columns and the cards
 
-The board has a Missions column first, then one column for each station, in the factory's order, then Done and Stopped. Each column has a small grey dot beside its title; pink is kept for cards that need a person. Every run, and every mission queued but not yet started, is one card in exactly one column. A card glides only when it changes column, and keeps its place in a column however often it changes, unless the reader's system asks for less motion.
+The board has a Goals column first, then one column for each station, in the factory's order, then Done and Stopped. Each column has a small grey dot beside its title; pink is kept for cards that need a person. Every run, and every goal queued but not yet started, is one card in exactly one column. A card glides only when it changes column, and keeps its place in a column however often it changes, unless the reader's system asks for less motion.
 
-To add a mission, type it in the "Add a mission" box at the top of Missions and press Enter, or choose Add. Shift+Enter starts a new line. The card appears in Missions at once.
+To add a goal, type it in the "Add a goal" box at the top of Goals and press Enter, or choose Add. Shift+Enter starts a new line. The card appears in Goals at once.
 
 The run, once it is saved, decides where its card goes:
 
@@ -140,9 +140,9 @@ The run, once it is saved, decides where its card goes:
 - **A run made by an earlier version of the factory**, before a station or rework rule changed, is in Stopped, marked as an earlier version. Nobody can answer it, but if it is still running or waiting, it can be started again on the new shape.
 - **A run that waits for a person** is in the column of the station it waits at. The card says what it waits for and for how long.
 - **A run that failed, or did not run,** is in Stopped, with the reason.
-- **A mission whose run is not saved yet** is in Missions. It is marked queued while its start job waits for a worker, and starting once a worker has taken the job. When the worker saves the run, the card moves to that run's station.
+- **A goal whose run is not saved yet** is in Goals. It is marked queued while its start job waits for a worker, and starting once a worker has taken the job. When the worker saves the run, the card moves to that run's station.
 - **A running run** is in the column of the station it is at, and its icon turns while it works. If a rework rule sent the work back, the card says how many of the allowed reworks it has used, such as "Rework 1 of 2".
-- **A run or mission whose worker stopped** is in Stopped, marked stalled. That is a running run, or a mission with no saved run, whose job failed, or whose worker's claim lapsed because it stopped renewing it.
+- **A run or goal whose worker stopped** is in Stopped, marked stalled. That is a running run, or a goal with no saved run, whose job failed, or whose worker's claim lapsed because it stopped renewing it.
 
 Cards are never dragged. A person acts on a card only where the factory asks them to. Done and Stopped show their latest 20 cards, and "See all" pages back through the rest, as a list. It is the board's only list.
 
@@ -153,11 +153,11 @@ Choose a card to open its run. The run opens as a panel over the board, which st
 From the top, the panel shows:
 
 - **The run's state**, in words and a shape, such as "Needs your approval", "An agent asks you", "Stalled", "Running" or "Done", with how long it has waited, or when it ended, and who started it and when.
-- **The mission**, as the headline.
-- **The station track**: Mission, then every station of the factory in order, then Done. It marks the station the work is at, or stopped at, and which attempt it is on, such as "attempt 2" after a rework.
+- **The goal**, as the headline.
+- **The station track**: Goal, then every station of the factory in order, then Done. It marks the station the work is at, or stopped at, and which attempt it is on, such as "attempt 2" after a rework.
 - **The one thing to do**, if there is one. For work waiting for approval, that is Approve, Ask for changes or Reject; the last two each open a box for your note first. For an agent's questions, it is each question with its options, the recommended one first, to pick from, a box for your own answer instead, and any tool calls the agent needs signed off, with Allow and Deny; the reply and the sign-offs are sent together. For a stalled run, it says why the run stalled and offers Start again, with its warning, or Keep waiting, which closes the panel.
 - **The work itself**, as a readable document: the station's Markdown, or formatted JSON.
-- **The history**, beside the work, or below it on a phone, newest first. It lists the gate's decisions with their reasons, each review round its evidence shows, each answer with who gave it and when, each station attempt, who added the mission, and, for a run started again, who did it, with a link to the new run. A folded "Technical detail" holds the run's id, its revision and the factory's version.
+- **The history**, beside the work, or below it on a phone, newest first. It lists the gate's decisions with their reasons, each review round its evidence shows, each answer with who gave it and when, each station attempt, who added the goal, and, for a run started again, who did it, with a link to the new run. A folded "Technical detail" holds the run's id, its revision and the factory's version.
 
 A run that has ended shows the same panel, without a thing to do: its output, the track ending at Done or where it stopped, and its history. `GET /api/runs/{id}` returns everything the panel shows, `track` and `history` included. An event whose time the run's records do not hold has no time, rather than a guessed one.
 
@@ -175,7 +175,7 @@ If two people answer before the worker has applied either, both answers are queu
 
 ## Start again
 
-A card in Stopped offers "Start again", once. It queues a new run of the same mission, which appears in Missions as queued. The old card stays in Stopped, linking to the new run, with no actions.
+A card in Stopped offers "Start again", once. It queues a new run of the same goal, which appears in Goals as queued. The old card stays in Stopped, linking to the new run, with no actions.
 
 A stalled card's run may still be saved as running, because its worker died part-way through a station. Start again first ends that run with [`factory.abandon`](factories.md#ending-a-run-that-is-stuck), as `"errored"` with the reason "Started again by" and the person's name. The run's panel warns that the worker may only be slow, and offers Keep waiting instead. If it is, its next save fails, because the run has moved on, and nothing it does reaches the store.
 
@@ -229,7 +229,7 @@ dispatcher = InProcessRuntime().as_dispatcher(build_factory(TestModel()), store=
 app = board_app(build_factory, store, dispatcher)
 
 with TestClient(app) as browser:
-    started = browser.post("/api/runs", json={"mission": "Weekly brief"}, headers={"X-Factory-Name": "bob"}).json()
+    started = browser.post("/api/runs", json={"goal": "Weekly brief"}, headers={"X-Factory-Name": "bob"}).json()
     run_id = started["run_id"]
     rev = browser.get(f"/api/runs/{run_id}").json()["revision"]
     denied = browser.post(
@@ -269,7 +269,7 @@ from pydantic_ai_factory.serve import SQLiteDispatcher, board_app
 
 
 def build_factory(model: Model | str) -> Factory:
-    drafter = Agent(model, name="drafter", instructions="Draft the report the mission asks for.")
+    drafter = Agent(model, name="drafter", instructions="Draft the report the goal asks for.")
     return Factory("reports", [station(drafter, name="draft", approval=True)])
 
 
@@ -278,12 +278,12 @@ def signed_in(request: Request) -> str | None:
 
 
 app = board_app(build_factory, SQLiteStore("factory.db"), SQLiteDispatcher("factory.db"), who=signed_in)
-mission = {"mission": "A weekly report on the support queue."}
+goal = {"goal": "A weekly report on the support queue."}
 
 with TestClient(app) as browser:
-    print(browser.post("/api/runs", json=mission).status_code)
+    print(browser.post("/api/runs", json=goal).status_code)
     #> 400
-    print(browser.post("/api/runs", json=mission, headers={"X-Forwarded-User": "ada"}).status_code)
+    print(browser.post("/api/runs", json=goal, headers={"X-Forwarded-User": "ada"}).status_code)
     #> 202
 ```
 

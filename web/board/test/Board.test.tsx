@@ -10,29 +10,29 @@ import { board, card, fakeApi, renderWith, shape } from './fake';
 function waitingCards() {
   const wait = (since: string) => ({ kind: 'approval' as const, station: 'design', since });
   return [
-    card({ run_id: 'b', mission: 'Waiting an hour', column: 'station', station: 'design', state: 'waiting', needs_you: true, waiting: wait('2026-11-20T09:00:00Z'), updated_at: '2026-11-20T09:00:00Z' }),
-    card({ run_id: 'a', mission: 'Waiting two hours', column: 'station', station: 'design', state: 'waiting', needs_you: true, waiting: wait('2026-11-20T08:00:00Z'), updated_at: '2026-11-20T08:00:00Z' }),
-    card({ run_id: 'q', mission: 'Answer queued', column: 'station', station: 'design', state: 'waiting', queued: true, waiting: wait('2026-11-20T07:00:00Z'), updated_at: '2026-11-20T07:00:00Z' }),
-    card({ run_id: 'r', mission: 'Running', column: 'station', station: 'design', state: 'running' }),
+    card({ run_id: 'b', goal: 'Waiting an hour', column: 'station', station: 'design', state: 'waiting', needs_you: true, waiting: wait('2026-11-20T09:00:00Z'), updated_at: '2026-11-20T09:00:00Z' }),
+    card({ run_id: 'a', goal: 'Waiting two hours', column: 'station', station: 'design', state: 'waiting', needs_you: true, waiting: wait('2026-11-20T08:00:00Z'), updated_at: '2026-11-20T08:00:00Z' }),
+    card({ run_id: 'q', goal: 'Answer queued', column: 'station', station: 'design', state: 'waiting', queued: true, waiting: wait('2026-11-20T07:00:00Z'), updated_at: '2026-11-20T07:00:00Z' }),
+    card({ run_id: 'r', goal: 'Running', column: 'station', station: 'design', state: 'running' }),
   ];
 }
 
 const columnTitles = () =>
   screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.querySelector('.column-name')?.textContent?.trim());
 
-test('Missions comes first, with the add box at its top, then the stations in factory order', async () => {
+test('Goals comes first, with the add box at its top, then the stations in factory order', async () => {
   const api = fakeApi({ board: async () => board({ shape: shape(['draft', 'review', 'publish']) }) });
   renderWith(<BoardView name="Ada" />, api);
 
   await screen.findByRole('region', { name: 'draft' });
-  expect(columnTitles()).toEqual(['Missions', 'draft', 'review', 'publish', 'Done', 'Stopped']);
-  const missions = screen.getByRole('region', { name: 'Missions' });
-  expect(within(missions).getByLabelText('Add a mission').tagName).toBe('TEXTAREA');
+  expect(columnTitles()).toEqual(['Goals', 'draft', 'review', 'publish', 'Done', 'Stopped']);
+  const goals = screen.getByRole('region', { name: 'Goals' });
+  expect(within(goals).getByLabelText('Add a goal').tagName).toBe('TEXTAREA');
 });
 
 test('a card with an unchanged updated_at moves from running to stalled', async () => {
   const at = '2026-11-20T09:00:00Z';
-  const running = card({ run_id: 'r', mission: 'A weekly report.', column: 'station', station: 'design', state: 'running', updated_at: at });
+  const running = card({ run_id: 'r', goal: 'A weekly report.', column: 'station', station: 'design', state: 'running', updated_at: at });
   const stalled = { ...running, column: 'stopped' as const, station: null, state: 'stalled' as const, actions: ['start_again' as const] };
   const polls: Board[] = [board({ cards: [running], since: 'first' }), board({ cards: [stalled], since: 'second', more: null })];
   // The stalled card comes only once the test has seen the running one, so a fast poll
@@ -140,9 +140,9 @@ test('Start again on a stalled card asks first, warns the worker may be slow, th
 
 test('a card shows its badges: queued, rework, started again and earlier version', async () => {
   const cards = [
-    card({ run_id: 'w', mission: 'Queued answer', column: 'station', station: 'design', state: 'waiting', queued: true, waiting: { kind: 'approval', station: 'design', since: '2026-11-20T09:00:00Z' }, rework: { count: 1, limit: 2 } }),
-    card({ run_id: 'f', mission: 'A failed report', column: 'stopped', state: 'failed', restarted_as: 'new', actions: [] }),
-    card({ run_id: 'e', mission: 'Old shape', column: 'stopped', state: 'earlier_version' }),
+    card({ run_id: 'w', goal: 'Queued answer', column: 'station', station: 'design', state: 'waiting', queued: true, waiting: { kind: 'approval', station: 'design', since: '2026-11-20T09:00:00Z' }, rework: { count: 1, limit: 2 } }),
+    card({ run_id: 'f', goal: 'A failed report', column: 'stopped', state: 'failed', restarted_as: 'new', actions: [] }),
+    card({ run_id: 'e', goal: 'Old shape', column: 'stopped', state: 'earlier_version' }),
   ];
   renderWith(<BoardView name="Ada" />, fakeApi({ board: async () => board({ cards }) }));
 

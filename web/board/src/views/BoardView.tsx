@@ -1,23 +1,23 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { BOARD_EVENTS_URL, httpApi, type Board, type Card, type FactoryShape, type Queued } from '../api';
-import { enter, inMissions, inStation, latest, merge, needsYou, STATION, type Entries } from '../board';
+import { enter, inGoals, inStation, latest, merge, needsYou, STATION, type Entries } from '../board';
 import { useServices } from '../context';
 import { lessMotion, useGlide } from '../motion';
 import { useRepeat } from '../poll';
 import { reason } from '../words';
-import { AddMission } from './AddMission';
+import { AddGoal } from './AddGoal';
 import { CardView } from './CardView';
 import type { BoardSummary } from './Header';
 
 /** How long a card flashes after "needs you" scrolls to it, in milliseconds. */
 const FLASH = 1_800;
 
-/** A mission added here, shown in Missions until the board's next poll returns its card. */
-function added(queued: Queued, mission: string): Card {
+/** A goal added here, shown in Goals until the board's next poll returns its card. */
+function added(queued: Queued, goal: string): Card {
   return {
     run_id: queued.run_id,
-    mission: mission.split('\n')[0] ?? mission,
-    column: 'missions',
+    goal: goal.split('\n')[0] ?? goal,
+    column: 'goals',
     station: null,
     state: 'queued',
     queued: true,
@@ -33,7 +33,7 @@ function added(queued: Queued, mission: string): Card {
 }
 
 /**
- * The board: Missions, then one column per station, in the factory's order, then Done
+ * The board: Goals, then one column per station, in the factory's order, then Done
  * and Stopped.
  *
  * It loads every card once, then asks every few seconds, while the tab is visible, for
@@ -153,13 +153,13 @@ export function BoardView({
     );
   }
 
-  const missions = inMissions([...all, ...pending.filter((card) => !cards.has(card.run_id))], entries);
+  const goals = inGoals([...all, ...pending.filter((card) => !cards.has(card.run_id))], entries);
   return (
     <section className={under ? 'board board-under' : 'board'} aria-label={`The ${shape.name} board`}>
       {error && <p className="notice notice-error board-error">The board could not reload: {error}</p>}
       <div className="columns" ref={root}>
-        <Column title="Missions" strip="var(--strip-missions)" cards={missions} name={name}>
-          <AddMission name={name} onAdded={(queued, mission) => setPending((mine) => [...mine, added(queued, mission)])} />
+        <Column title="Goals" strip="var(--strip-goals)" cards={goals} name={name}>
+          <AddGoal name={name} onAdded={(queued, goal) => setPending((mine) => [...mine, added(queued, goal)])} />
         </Column>
         {shape.stations.map((station) => (
           <Column

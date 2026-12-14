@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from pydantic_ai_factory import (
     Factory,
-    Mission,
+    Goal,
     Run,
     SQLiteStore,
 )
@@ -18,8 +18,8 @@ from pydantic_ai_factory.serve import SQLiteDispatcher, board_app, utc_now
 from .support import (
     ADA,
     BEN,
+    GOAL,
     LEASE,
-    MISSION,
     NOW,
     Clock,
     built,
@@ -45,7 +45,7 @@ def test_a_poll_since_returns_a_card_whose_answer_job_failed_after_the_last_poll
     an_hour_ago = utc_now() - timedelta(hours=1)
     with monkeypatch.context() as patch:
         patch.setattr(NOW, lambda: an_hour_ago)
-        old = wait(reports(approval=False).run(MISSION, store=store, run_id="old"))
+        old = wait(reports(approval=False).run(GOAL, store=store, run_id="old"))
     run = waiting_run(client, factory, store, jobs)
     since = client.get("/api/board").json()["since"]
     queued = client.post(
@@ -76,7 +76,7 @@ def test_a_save_committed_during_a_poll_is_returned_by_the_next_poll(
     # did not see it, though it is dated before the poll began.
     during = before_the_poll - timedelta(seconds=1)
     monkeypatch.setattr(NOW, lambda: during)
-    wait(reports(approval=False).run(MISSION, store=store, run_id="during"))
+    wait(reports(approval=False).run(GOAL, store=store, run_id="during"))
 
     assert "during" in cards(client, since=since.isoformat())
 
@@ -88,7 +88,7 @@ def test_a_poll_returns_a_failed_run_started_again_elsewhere_without_start_again
     an_hour_ago = utc_now() - timedelta(hours=1)
     with monkeypatch.context() as patch:
         patch.setattr(NOW, lambda: an_hour_ago)
-        wait(factory.run(MISSION, store=store, run_id="first"))
+        wait(factory.run(GOAL, store=store, run_id="first"))
     with TestClient(board_app(built(factory), store, jobs)) as client:
         since = client.get("/api/board").json()["since"]
         response = client.post("/api/runs/first/restart", headers=BEN)
@@ -131,8 +131,8 @@ def test_a_board_load_with_many_finished_runs_never_reads_each_run(
 
     async def finish_many() -> None:
         for count in range(120):
-            job = await jobs.start(Mission(f"Mission {count}."), by="Ada")
-            await factory.run(MISSION, store=store, run_id=job.run_id)
+            job = await jobs.start(Goal(f"Goal {count}."), by="Ada")
+            await factory.run(GOAL, store=store, run_id=job.run_id)
             await jobs.claim(LEASE)
             await jobs.finish(job.job_id)
 
@@ -168,10 +168,10 @@ def test_see_all_on_stopped_pages_through_failed_runs_stalled_runs_and_failed_st
         three_hours_ago = now - timedelta(hours=3)
         patch.setattr(NOW, lambda: three_hours_ago)
         # Two failed runs saved at the same moment: the run id breaks the tie.
-        wait(failing.run(MISSION, store=store, run_id="failed-a"))
-        wait(failing.run(MISSION, store=store, run_id="failed-b"))
+        wait(failing.run(GOAL, store=store, run_id="failed-a"))
+        wait(failing.run(GOAL, store=store, run_id="failed-b"))
     clock.offset = -timedelta(hours=2, minutes=30)
-    wait(jobs.start(Mission(MISSION), by="Ada"))
+    wait(jobs.start(Goal(GOAL), by="Ada"))
     stalled_job = wait(jobs.claim(LEASE))
     assert stalled_job is not None
     with monkeypatch.context() as patch:
@@ -179,7 +179,7 @@ def test_see_all_on_stopped_pages_through_failed_runs_stalled_runs_and_failed_st
         patch.setattr(NOW, lambda: two_hours_ago)
         running_run(failing, store, stalled_job.run_id)
     clock.offset = -timedelta(hours=1)
-    wait(jobs.start(Mission("A failed start."), by="Ada"))
+    wait(jobs.start(Goal("A failed start."), by="Ada"))
     failed_start = wait(jobs.claim(LEASE))
     assert failed_start is not None
     wait(jobs.finish(failed_start.job_id, error="The store was busy for too long."))
@@ -205,7 +205,7 @@ def test_see_all_pages_back_through_done_50_at_a_time(
 ) -> None:
     passing = reports(approval=False)
     for number in range(51):
-        wait(passing.run(MISSION, store=store, run_id=f"run-{number:02}"))
+        wait(passing.run(GOAL, store=store, run_id=f"run-{number:02}"))
 
     first = client.get("/api/runs", params={"column": "done"}).json()
     second = client.get("/api/runs", params={"column": "done", "before": first["before"]}).json()

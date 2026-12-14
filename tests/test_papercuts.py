@@ -17,8 +17,8 @@ from pydantic_ai_factory_evals import (
 @pytest.mark.anyio
 async def test_paper_cut_collector_clusters_recurring_errors_and_requires_human_approval() -> None:
     @station
-    async def flaky_step(ctx: StationContext, mission: str) -> str:
-        raise RuntimeError(f"Tool timeout after 30s on request {mission}")
+    async def flaky_step(ctx: StationContext, goal: str) -> str:
+        raise RuntimeError(f"Tool timeout after 30s on request {goal}")
 
     factory = Factory(name="ops", stations=(flaky_step,))
     store = MemoryStore()
@@ -52,8 +52,8 @@ async def test_paper_cut_collector_respects_min_samples_and_supports_agent_propo
         return failed("Missing approval stamp")
 
     @station(gate=Gate(name="always_fail", version="1", check=_always_fail))
-    async def review(ctx: StationContext, mission: str) -> str:
-        return mission
+    async def review(ctx: StationContext, goal: str) -> str:
+        return goal
 
     factory = Factory(name="review-flow", stations=(review,))
     store = MemoryStore()
@@ -83,8 +83,8 @@ async def test_paper_cut_collector_extracts_resolved_escalation_waiting_steps() 
         return escalate("needs compliance officer sign-off")
 
     @station(gate=Gate(name="escalator", version="1", check=_always_escalate))
-    async def triage(ctx: StationContext, mission: str) -> str:
-        return mission
+    async def triage(ctx: StationContext, goal: str) -> str:
+        return goal
 
     factory = Factory(name="escalations", stations=(triage,))
     store = MemoryStore()
@@ -114,8 +114,8 @@ async def test_paper_cut_collector_extracts_resolved_escalation_waiting_steps() 
 @pytest.mark.anyio
 async def test_paper_cut_collector_does_not_merge_same_station_across_different_factories() -> None:
     @station
-    async def review(ctx: StationContext, mission: str) -> str:
-        raise RuntimeError(f"Tool timeout on {mission}")
+    async def review(ctx: StationContext, goal: str) -> str:
+        raise RuntimeError(f"Tool timeout on {goal}")
 
     factory_a = Factory(name="factory-a", stations=(review,))
     factory_b = Factory(name="factory-b", stations=(review,))

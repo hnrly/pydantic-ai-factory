@@ -1,4 +1,4 @@
-"""Factories: the ordered stations that work moves through, and the missions they take on."""
+"""Factories: the ordered stations that work moves through, and the goals they take on."""
 
 from ._answer import Answer, AnswerProblem, Approve, Changes, Reject, Reply
 from ._auth import (
@@ -10,7 +10,7 @@ from ._auth import (
 )
 from ._dispatch import AlreadyRestarted, Dispatcher, Job, JobNotFound, JobState
 from ._factory import Factory, FactoryDefinitionError, OnLimit, Rework, Route, RouteChooser
-from ._mission import Accept, Declined, IntakeError, Mission, Outcome, Signal
+from ._goal import Accept, Criterion, Declined, FeedbackUnit, Goal, IntakeError, Outcome, Signal
 from ._runner import (
     RUN_SCHEMA_VERSION,
     Abandoned,
@@ -48,6 +48,7 @@ __all__ = [
     "CannotAbandon",
     "Changes",
     "CheckpointAuthorizer",
+    "Criterion",
     "Declined",
     "Dispatcher",
     "DrainReport",
@@ -55,13 +56,14 @@ __all__ = [
     "FactoryDefinitionError",
     "FactoryRuntime",
     "FactoryShape",
+    "FeedbackUnit",
     "GateShape",
+    "Goal",
     "InProcessRuntime",
     "IntakeError",
     "Job",
     "JobNotFound",
     "JobState",
-    "Mission",
     "OnLimit",
     "OnStep",
     "Outcome",

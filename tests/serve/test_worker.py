@@ -17,8 +17,8 @@ from pydantic_ai.models.test import TestModel
 from pydantic_ai_factory import (
     ApprovalRefused,
     Factory,
+    Goal,
     Job,
-    Mission,
     Run,
     RunConflict,
     SQLiteStore,
@@ -29,7 +29,7 @@ from pydantic_ai_factory import (
 from pydantic_ai_factory.contracts import run_sync
 from pydantic_ai_factory.serve import SQLiteDispatcher, work
 
-MISSION = Mission("A to-do list web page where I can add tasks and tick them off.")
+GOAL = Goal("A to-do list web page where I can add tasks and tick them off.")
 
 
 @pytest.fixture
@@ -60,7 +60,7 @@ def serve(factory: Factory, store: SQLiteStore, jobs: SQLiteDispatcher, **option
 
 def one_station_factory(seen: list[Any] | None = None) -> Factory:
     @station
-    async def design(ctx: StationContext, mission: str) -> str:
+    async def design(ctx: StationContext, goal: str) -> str:
         if seen is not None:
             seen.append(ctx.deps)
         return "One page."
@@ -70,7 +70,7 @@ def one_station_factory(seen: list[Any] | None = None) -> Factory:
 
 def approval_factory(seen: list[Any] | None = None) -> Factory:
     @station(approval=True)
-    async def design(ctx: StationContext, mission: str) -> str:
+    async def design(ctx: StationContext, goal: str) -> str:
         if seen is not None:
             seen.append(ctx.deps)
         return "One page."
@@ -95,7 +95,7 @@ def get_job(jobs: SQLiteDispatcher, job_id: str) -> Job:
 def waiting_run(db: Path) -> tuple[Factory, SQLiteStore, SQLiteDispatcher, Run]:
     """Start a run of the approval factory, and return it waiting for a person."""
     factory, store, jobs = approval_factory(), SQLiteStore(db), SQLiteDispatcher(db)
-    started = run_sync(jobs.start(MISSION, by="Ada"))
+    started = run_sync(jobs.start(GOAL, by="Ada"))
     serve(factory, store, jobs)
     run = get_run(store, started.run_id)
     assert run.outcome == "waiting"
@@ -178,7 +178,7 @@ class CountingDispatcher(SQLiteDispatcher):
 
 def test_a_start_job_runs_its_mission_under_the_job_s_run_id(db: Path) -> None:
     store, jobs = SQLiteStore(db), SQLiteDispatcher(db)
-    job = run_sync(jobs.start(MISSION, by="Ada"))
+    job = run_sync(jobs.start(GOAL, by="Ada"))
 
     serve(one_station_factory(), store, jobs)
 
@@ -189,7 +189,7 @@ def test_a_start_job_runs_its_mission_under_the_job_s_run_id(db: Path) -> None:
 
 def test_a_busy_store_fails_the_job_with_its_own_message(db: Path) -> None:
     store, jobs = BusyStore(db), SQLiteDispatcher(db)
-    job = run_sync(jobs.start(MISSION, by="Ada"))
+    job = run_sync(jobs.start(GOAL, by="Ada"))
 
     serve(one_station_factory(), store, jobs)
 
@@ -203,15 +203,15 @@ def test_the_worker_finishes_the_job_in_hand_on_the_first_signal_then_stops(db: 
     sent: list[bool] = []
 
     @station
-    async def design(ctx: StationContext, mission: str) -> str:
+    async def design(ctx: StationContext, goal: str) -> str:
         if not sent:
             sent.append(True)
             signal.raise_signal(signal.SIGTERM)
         return "One page."
 
     store, jobs = SQLiteStore(db), SQLiteDispatcher(db)
-    first = run_sync(jobs.start(MISSION, by="Ada"))
-    second = run_sync(jobs.start(Mission("A shopping list web page."), by="Ada"))
+    first = run_sync(jobs.start(GOAL, by="Ada"))
+    second = run_sync(jobs.start(Goal("A shopping list web page."), by="Ada"))
     before = signal.getsignal(signal.SIGTERM)
 
     serve(Factory("software", [design]), store, jobs)
@@ -224,12 +224,12 @@ def test_the_worker_finishes_the_job_in_hand_on_the_first_signal_then_stops(db: 
 
 def test_the_worker_extends_its_claim_while_a_job_runs(db: Path) -> None:
     @station
-    async def design(ctx: StationContext, mission: str) -> str:
+    async def design(ctx: StationContext, goal: str) -> str:
         await asyncio.sleep(0.4)
         return "One page."
 
     store, jobs = SQLiteStore(db), CountingDispatcher(db)
-    job = run_sync(jobs.start(MISSION, by="Ada"))
+    job = run_sync(jobs.start(GOAL, by="Ada"))
 
     serve(Factory("software", [design]), store, jobs, lease=timedelta(milliseconds=200))
 
@@ -241,7 +241,7 @@ def test_the_worker_passes_deps_to_run_and_resume(db: Path) -> None:
     seen: list[Any] = []
     deps = {"repository": "todo"}
     factory, store, jobs = approval_factory(seen), SQLiteStore(db), SQLiteDispatcher(db)
-    started = run_sync(jobs.start(MISSION, by="Ada"))
+    started = run_sync(jobs.start(GOAL, by="Ada"))
     serve(factory, store, jobs, deps=deps)
     waiting = get_run(store, started.run_id)
 
@@ -268,7 +268,7 @@ def test_a_worker_that_catches_an_error_abandons_the_run_with_the_error_as_reaso
     db: Path,
 ) -> None:
     store, jobs = BreaksOnSecondSave(db), SQLiteDispatcher(db)
-    job = run_sync(jobs.start(MISSION, by="Ada"))
+    job = run_sync(jobs.start(GOAL, by="Ada"))
 
     serve(one_station_factory(), store, jobs)
 
@@ -311,7 +311,7 @@ def test_a_conflict_after_the_job_saved_its_run_fails_the_job_unrefused_and_leav
 ) -> None:
     store = FailsOnSecondSave(db, RunConflict("the stored run has moved on"))
     jobs = SQLiteDispatcher(db)
-    job = run_sync(jobs.start(MISSION, by="Ada"))
+    job = run_sync(jobs.start(GOAL, by="Ada"))
 
     serve(one_station_factory(), store, jobs)
 
@@ -331,7 +331,7 @@ def test_a_slow_worker_whose_run_was_abandoned_by_start_again_fails_its_job_unre
     made: list[Factory] = []
 
     @station
-    async def design(ctx: StationContext, mission: str) -> str:
+    async def design(ctx: StationContext, goal: str) -> str:
         # While this worker is slow, a person abandons the run, as Start again does.
         stuck = await store.get_run(ctx.run_id)
         await made[0].abandon(stuck, reason="Started again by Bo", by="Bo", store=store)
@@ -339,7 +339,7 @@ def test_a_slow_worker_whose_run_was_abandoned_by_start_again_fails_its_job_unre
 
     factory = Factory("software", [design])
     made.append(factory)
-    job = run_sync(jobs.start(MISSION, by="Ada"))
+    job = run_sync(jobs.start(GOAL, by="Ada"))
 
     serve(factory, store, jobs)
 
@@ -357,7 +357,7 @@ def test_an_approval_refused_after_the_job_saved_its_run_is_not_marked_refused(
 ) -> None:
     store = FailsOnSecondSave(db, ApprovalRefused("the run is not waiting"))
     jobs = SQLiteDispatcher(db)
-    job = run_sync(jobs.start(MISSION, by="Ada"))
+    job = run_sync(jobs.start(GOAL, by="Ada"))
 
     serve(one_station_factory(), store, jobs)
 
@@ -371,8 +371,8 @@ def test_an_approval_refused_after_the_job_saved_its_run_is_not_marked_refused(
 
 def test_a_busy_finish_is_tried_again_and_the_worker_carries_on(db: Path) -> None:
     store, jobs = SQLiteStore(db), BusyOnFirstFinish(db)
-    first = run_sync(jobs.start(MISSION, by="Ada"))
-    second = run_sync(jobs.start(Mission("A shopping list web page."), by="Ada"))
+    first = run_sync(jobs.start(GOAL, by="Ada"))
+    second = run_sync(jobs.start(Goal("A shopping list web page."), by="Ada"))
 
     serve(one_station_factory(), store, jobs)
 
@@ -383,7 +383,7 @@ def test_a_busy_finish_is_tried_again_and_the_worker_carries_on(db: Path) -> Non
 
 def test_an_error_in_one_turn_of_the_loop_does_not_stop_the_worker(db: Path) -> None:
     store, jobs = SQLiteStore(db), FailsOnFirstClaim(db, RuntimeError("the disk went away"))
-    job = run_sync(jobs.start(MISSION, by="Ada"))
+    job = run_sync(jobs.start(GOAL, by="Ada"))
 
     serve(one_station_factory(), store, jobs)
 
@@ -393,7 +393,7 @@ def test_an_error_in_one_turn_of_the_loop_does_not_stop_the_worker(db: Path) -> 
 
 def test_a_busy_claim_until_idle_waits_and_looks_again_instead_of_stopping(db: Path) -> None:
     store, jobs = SQLiteStore(db), FailsOnFirstClaim(db, StoreBusy("the jobs were busy"))
-    job = run_sync(jobs.start(MISSION, by="Ada"))
+    job = run_sync(jobs.start(GOAL, by="Ada"))
 
     serve(one_station_factory(), store, jobs)
 
@@ -425,13 +425,13 @@ def test_a_job_that_another_restart_closed_stays_closed_after_the_worker_finishe
     restarted: list[Job] = []
 
     @station
-    async def design(ctx: StationContext, mission: str) -> str:
+    async def design(ctx: StationContext, goal: str) -> str:
         if not restarted:
             [old] = await jobs.list_jobs(state="claimed")
-            restarted.append(await jobs.start(MISSION, by="Bo", restart_of=old.run_id))
+            restarted.append(await jobs.start(GOAL, by="Bo", restart_of=old.run_id))
         return "One page."
 
-    old = run_sync(jobs.start(MISSION, by="Ada"))
+    old = run_sync(jobs.start(GOAL, by="Ada"))
 
     serve(Factory("software", [design]), store, jobs)
 
@@ -444,8 +444,8 @@ def test_the_worker_and_the_store_s_sync_helpers_share_one_event_loop_in_one_pro
     db: Path,
 ) -> None:
     store, jobs = SQLiteStore(db), SQLiteDispatcher(db)
-    first = run_sync(jobs.start(MISSION, by="Ada"))
-    second = run_sync(jobs.start(Mission("A shopping list web page."), by="Ada"))
+    first = run_sync(jobs.start(GOAL, by="Ada"))
+    second = run_sync(jobs.start(Goal("A shopping list web page."), by="Ada"))
     runs: list[Run] = []
 
     with warnings.catch_warnings():

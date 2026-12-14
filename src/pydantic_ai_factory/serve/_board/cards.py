@@ -1,4 +1,4 @@
-"""The card rules: where a run, or a mission not yet started, sits on the board.
+"""The card rules: where a run, or a goal not yet started, sits on the board.
 
 These are pure functions of what was read: a run, its jobs and the time. Each card
 falls under the first rule that fits.
@@ -8,7 +8,7 @@ falls under the first rule that fits.
 3. The run waits for a person: at its station, waiting.
 4. The run failed or did not run: Stopped.
 5. A start job with no saved run ended or lapsed: Stopped, as stalled.
-6. A start job has no saved run yet: Missions, queued or starting.
+6. A start job has no saved run yet: Goals, queued or starting.
 7. The run is running, but the job driving it ended or lapsed: Stopped, as stalled.
 8. The run is running: at its station.
 
@@ -60,7 +60,7 @@ def cost_view(factory: Factory, run: Run) -> CostView | None:
 
 
 def first_line(text: str) -> str:
-    """The first line of ``text`` that is not blank, which a card shows as its mission."""
+    """The first line of ``text`` that is not blank, which a card shows as its goal."""
     return next((line.strip() for line in text.splitlines() if line.strip()), "")
 
 
@@ -88,7 +88,7 @@ def rework_count(factory: Factory, run: Run, at: str) -> ReworkCount | None:
     return None
 
 
-def run_card(factory: Factory, run: Run, mission: str, jobs: list[Job], now: datetime) -> Card:
+def run_card(factory: Factory, run: Run, goal: str, jobs: list[Job], now: datetime) -> Card:
     """Card a saved run, by rules 1 to 4, 7 and 8.
 
     ``jobs`` are the run's jobs that could be driving it or answering it.
@@ -100,7 +100,7 @@ def run_card(factory: Factory, run: Run, mission: str, jobs: list[Job], now: dat
     )
     base: dict[str, Any] = {
         "run_id": run.run_id,
-        "mission": mission,
+        "goal": goal,
         "revision": run.revision,
         "updated_at": run.updated_at,
         "cost": cost_view(factory, run),
@@ -172,8 +172,8 @@ def run_card(factory: Factory, run: Run, mission: str, jobs: list[Job], now: dat
 
 def start_card(job: Job, now: datetime) -> Card:
     """Card a start job whose run is not saved, by rules 5 and 6."""
-    mission = first_line(job.mission.objective) if job.mission else ""
-    base: dict[str, Any] = {"run_id": job.run_id, "mission": mission}
+    goal = first_line(job.goal.objective) if job.goal else ""
+    base: dict[str, Any] = {"run_id": job.run_id, "goal": goal}
     # 5. A start job with no saved run ended or lapsed.
     if job.state in ("done", "failed") or job.stalled(now):
         return Card(
@@ -184,13 +184,13 @@ def start_card(job: Job, now: datetime) -> Card:
             reason=job.error,
             actions=["start_again"],
         )
-    # 6. A start job has no saved run yet: the card is in Missions. It is "queued"
+    # 6. A start job has no saved run yet: the card is in Goals. It is "queued"
     # while the job waits for a worker, and "starting" once a worker has claimed it
     # but not yet saved the run. When the run is saved, rule 3, 7 or 8 cards it at
     # its station instead.
     return Card(
         **base,
-        column="missions",
+        column="goals",
         state="starting" if job.state == "claimed" else "queued",
         queued=True,
         updated_at=job.updated_at,

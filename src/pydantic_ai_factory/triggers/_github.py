@@ -11,8 +11,8 @@ from typing import Any, cast
 from pydantic import Field
 
 from ..contracts import Name, Record, check_name
-from ..factory import Accept, Dispatcher, Factory, FactoryRuntime, Mission, Signal, Store
-from ._base import EventToMission, TriggerError, TriggerResult, deliver_signal
+from ..factory import Accept, Dispatcher, Factory, FactoryRuntime, Goal, Signal, Store
+from ._base import EventToGoal, TriggerError, TriggerResult, deliver_signal
 from ._webhook import header_value, verify_hmac_sha256
 
 
@@ -32,11 +32,11 @@ class GitHubEvent(Record):
     payload: dict[str, Any] = Field(default_factory=dict)
 
 
-def github_mission(signal: Signal[Any]) -> Mission:
-    """Default mapper turning a ``Signal[GitHubEvent]`` into a :class:`Mission`."""
+def github_goal(signal: Signal[Any]) -> Goal:
+    """Default mapper turning a ``Signal[GitHubEvent]`` into a :class:`Goal`."""
     event = signal.payload
     if not isinstance(event, GitHubEvent):
-        raise TriggerError(f"github_mission expects a GitHubEvent, got {type(event).__name__}")
+        raise TriggerError(f"github_goal expects a GitHubEvent, got {type(event).__name__}")
     parts: list[str] = []
     header = f"GitHub {event.event}"
     if event.action:
@@ -52,7 +52,7 @@ def github_mission(signal: Signal[Any]) -> Mission:
         parts.append(event.body.strip())
     if event.url:
         parts.append(f"Reference: {event.url}")
-    return Mission("\n\n".join(parts))
+    return Goal("\n\n".join(parts))
 
 
 def _as_dict(value: Any) -> dict[str, Any] | None:
@@ -146,7 +146,7 @@ class GitHubTrigger:
     actions: tuple[str, ...] = ()
     labels: tuple[str, ...] = ()
     repositories: tuple[str, ...] = ()
-    to_mission: EventToMission | None = None
+    to_goal: EventToGoal | None = None
 
     def __post_init__(self) -> None:
         if problem := check_name(self.name):
@@ -220,7 +220,7 @@ class GitHubTrigger:
         dispatcher: Dispatcher | None = None,
         runtime: FactoryRuntime | None = None,
         accept: Accept | None = None,
-        to_mission: EventToMission | None = None,
+        to_goal: EventToGoal | None = None,
         by: str | None = None,
         start_run: bool = False,
         deps: Any = None,
@@ -240,7 +240,7 @@ class GitHubTrigger:
             dispatcher=dispatcher,
             runtime=runtime,
             accept=accept,
-            to_mission=to_mission or self.to_mission,
+            to_goal=to_goal or self.to_goal,
             by=by,
             start_run=start_run,
             deps=deps,

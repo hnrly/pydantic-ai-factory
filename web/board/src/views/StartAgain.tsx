@@ -38,7 +38,7 @@ export function StartAgain({ card, name }: { card: Card; name: string }) {
   }
   return (
     <div className="confirm" role="group" aria-label="Start again?">
-      <p>Start this mission again as a new run? This card stays in Stopped, linked to the new run.</p>
+      <p>Start this goal again as a new run? This card stays in Stopped, linked to the new run.</p>
       {card.state === 'stalled' && <p className="warning">{STALLED_WARNING}</p>}
       {error && <p className="notice notice-error">{error}</p>}
       <div className="actions">

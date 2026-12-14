@@ -31,7 +31,7 @@ export const NEEDS_NAME = 'Give your name first: choose Change name at the top.'
 export const BANNER = 'This is a name, not a sign-in. Anyone can type any name.';
 
 export const STALLED_WARNING =
-  'The worker may only be slow. If it is, anything it does from now on is discarded, and a new run of the same mission starts.';
+  'The worker may only be slow. If it is, anything it does from now on is discarded, and a new run of the same goal starts.';
 
 /** A time in the reader's own zone, written the British way. */
 export function when(iso: string): string {

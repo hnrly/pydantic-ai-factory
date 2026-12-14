@@ -4,10 +4,10 @@ import { useServices } from '../context';
 import { reason } from '../words';
 
 /**
- * The box at the top of Missions. Enter adds the mission, Shift+Enter starts a new line,
+ * The box at the top of Goals. Enter adds the goal, Shift+Enter starts a new line,
  * and the box grows with what is typed. The new card stays on the board.
  */
-export function AddMission({ name, onAdded }: { name: string; onAdded: (queued: Queued, mission: string) => void }) {
+export function AddGoal({ name, onAdded }: { name: string; onAdded: (queued: Queued, goal: string) => void }) {
   const { api } = useServices();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -25,13 +25,13 @@ export function AddMission({ name, onAdded }: { name: string; onAdded: (queued: 
   async function add(event?: { preventDefault(): void }) {
     event?.preventDefault();
     if (!ready) return;
-    const mission = text.trim();
+    const goal = text.trim();
     setBusy(true);
     setError(null);
     try {
-      const queued = await api.startRun(mission, name.trim());
+      const queued = await api.startRun(goal, name.trim());
       setText('');
-      onAdded(queued, mission);
+      onAdded(queued, goal);
     } catch (caught) {
       setError(reason(caught));
     } finally {
@@ -42,9 +42,9 @@ export function AddMission({ name, onAdded }: { name: string; onAdded: (queued: 
 
   return (
     <form className="add" onSubmit={add}>
-      <label htmlFor="mission">Add a mission</label>
+      <label htmlFor="goal">Add a goal</label>
       <textarea
-        id="mission"
+        id="goal"
         ref={box}
         rows={1}
         value={text}
@@ -60,7 +60,7 @@ export function AddMission({ name, onAdded }: { name: string; onAdded: (queued: 
           Add
         </button>
       </div>
-      {error && <p className="notice notice-error">The mission was not added: {error}</p>}
+      {error && <p className="notice notice-error">The goal was not added: {error}</p>}
     </form>
   );
 }

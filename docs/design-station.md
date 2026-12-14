@@ -5,7 +5,7 @@ description: The first station of the software factory. It drafts a design, has 
 
 # Design
 
-The Design station turns a mission into a design a person can approve and a builder can follow. A designer agent drafts it. Fresh reviewers read each draft, and the designer revises in the same conversation until two rounds of review in a row are clean. Then a person approves.
+The Design station turns a goal into a design a person can approve and a builder can follow. A designer agent drafts it. Fresh reviewers read each draft, and the designer revises in the same conversation until two rounds of review in a row are clean. Then a person approves.
 
 `design_station(model)` builds the station, and `SoftwareFactory(model)` runs it. Its review is `design_review()`, [Elephant Goldfish](elephant-goldfish.md) tuned for software designs; pass `method=` another, or `None` for a designer with no review at all. See [the software factory](software-factory.md#your-own-design-station). Pass `workspace=` to design against code that exists: see [Designing in an existing codebase](#designing-in-an-existing-codebase).
 
@@ -19,7 +19,7 @@ A `Design` takes the shape of a design document: what will be built and why, how
 | `summary` | What, why and what next | Keep track of tasks in a browser. | The paragraph under the title |
 | `problem` | The pain, and how it is handled today | Tasks live on paper and get lost. | `## The Problem` |
 | `goals`, `non_goals` | Sentences | Add and tick tasks; accounts are out | `## Goals`, `## Non-Goals` |
-| `open_questions` | Sentences | Anything the mission left undecided | `## Open Questions` |
+| `open_questions` | Sentences | Anything the goal left undecided | `## Open Questions` |
 | `assumptions` | Sentences | One person uses the page. | `## Assumptions` |
 | `journeys` | `Journey`: `title`, `given`, `when`, `then` | Given an empty list, when Ada types a task and presses Enter, then it appears | `## Critical User Journeys` |
 | `behaviour` | Sentences, at least one | Pressing Enter on a blank task adds nothing. | `## Behaviour` |
@@ -51,7 +51,7 @@ The designer's method is written as [Agent Skills](https://agentskills.io/specif
 
 The designer's instructions say "Load design-read-code before you ask anything, and design-doc before you draft. Load a skill from the repository's own library when its description fits the work." With no review, `design_station(model, method=ElephantGoldfish(goldfish=()))`, the designer is offered the same four. A third skill in this package, `goldfish-readiness`, is a goldfish's, not the designer's.
 
-Before drafting, and during review, the designer may ask you what the mission leaves open. Elephant Goldfish brings [`AskPerson`](approvals.md#asking-a-person), so it asks with up to ten questions in one call, each with options and the recommended one first. It may ask three rounds; the run waits once for each.
+Before drafting, and during review, the designer may ask you what the goal leaves open. Elephant Goldfish brings [`AskPerson`](approvals.md#asking-a-person), so it asks with up to ten questions in one call, each with options and the recommended one first. It may ask three rounds; the run waits once for each.
 
 ## Designing in an existing codebase
 
@@ -118,9 +118,9 @@ Three goldfish read every draft, as Markdown from `render_markdown`. Each one's 
 
 | Goldfish | Sees | Kinds of finding | Standard | Ported from |
 |---|---|---|---|---|
-| `comprehension` | The design only | `unclear` | `clear`: someone who has never seen the mission can explain it back without guessing | Google's comprehension agent; coship-dev's `check-comprehension` |
-| `critique` | The design, the mission and the explain-back | `gap`, `yagni`, `failure_mode`, `contradiction`, `risk`, `missing_alternative`, `unjustified_decision`; at most seven | `faithful`: everything the mission needs and nothing it does not, with a rejected alternative | Google's design critic and feature specification standard; coship-dev's `critique-design` |
-| `readiness` | The design and the mission | `missing_path`, `contradicts_code` (always a Blocker), `nonexistent_reference`, `ambiguous_interface`, `decision_left_to_builder`, `no_oracle`, `order_conflict` | `buildable`, the Zero-Decision Rule: a builder could make the right change the first time without asking | Google's implementation readiness and codebase details agents; coship-dev's `check-readiness` |
+| `comprehension` | The design only | `unclear` | `clear`: someone who has never seen the goal can explain it back without guessing | Google's comprehension agent; coship-dev's `check-comprehension` |
+| `critique` | The design, the goal and the explain-back | `gap`, `yagni`, `failure_mode`, `contradiction`, `risk`, `missing_alternative`, `unjustified_decision`; at most seven | `faithful`: everything the goal needs and nothing it does not, with a rejected alternative | Google's design critic and feature specification standard; coship-dev's `critique-design` |
+| `readiness` | The design and the goal | `missing_path`, `contradicts_code` (always a Blocker), `nonexistent_reference`, `ambiguous_interface`, `decision_left_to_builder`, `no_oracle`, `order_conflict` | `buildable`, the Zero-Decision Rule: a builder could make the right change the first time without asking | Google's implementation readiness and codebase details agents; coship-dev's `check-readiness` |
 
 Comprehension and critique are [Elephant Goldfish's own](elephant-goldfish.md#the-method-as-skills). Readiness is built from this package's `goldfish-readiness` skill with `Goldfish.from_skill`.
 
@@ -147,7 +147,7 @@ run = software.run_sync("A to-do list page. Keep it to one file.", store=store)
 print(run.waiting.kind)
 #> escalation
 print(run.waiting.reasons)
-#> ('clean_final_round: r1-readiness-1 contested: The design does not say where the styles go. (The mission asks for one file, so there is no separate stylesheet.)',)
+#> ('clean_final_round: r1-readiness-1 contested: The design does not say where the styles go. (The goal asks for one file, so there is no separate stylesheet.)',)
 
 done = software.resume_sync(run.approve(by="ada", note="One file is right."), store=store)
 print(done.outcome, done.answers[-1].overrode)

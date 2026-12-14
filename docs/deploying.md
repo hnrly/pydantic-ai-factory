@@ -5,7 +5,7 @@ description: How to run a factory as a service, with a web process that holds no
 
 # Deploying a factory
 
-Deploying a factory means running it for other people, not from your own Python session. People start missions and answer waiting runs from a web page, and the work happens somewhere else. This page explains how that work is split between two processes, which store to choose, how the queue between them works, who the person answering is, and what to watch when you change the factory.
+Deploying a factory means running it for other people, not from your own Python session. People start goals and answer waiting runs from a web page, and the work happens somewhere else. This page explains how that work is split between two processes, which store to choose, how the queue between them works, who the person answering is, and what to watch when you change the factory.
 
 The library does the serving for you. `board_app` and `work`, in `pydantic_ai_factory.serve`, give you the web process, its API, the board and the worker, from [one short file](board.md#one-file-serves-a-factory). [The software factory example](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/software-factory-app) is that file for the software factory. [Operating a factory](operating.md) covers the day-to-day work once it runs.
 
@@ -18,7 +18,7 @@ A served factory runs as two processes that share one store:
 
 A run makes several model requests and can take minutes. A web request should not wait that long. Work started inside the web process, as a background task, is also lost when the web process restarts, which happens on every deploy. A separate worker keeps both problems away from the web page.
 
-Answers go through the queue too, not only new missions. Asking for changes sends a design back to the designer, so an answer can start model work as well.
+Answers go through the queue too, not only new goals. Asking for changes sends a design back to the designer, so an answer can start model work as well.
 
 ## Which process holds the model key
 
@@ -60,11 +60,11 @@ Both processes must open the same store. A run keeps nothing in the process that
 
 The web process puts work on a queue, and the worker takes it off. `SQLiteDispatcher` is the queue that ships with the library. It keeps a `factory_jobs` table in the same SQLite file as `SQLiteStore`, and leaves the store's own tables alone.
 
-- **A job** is `start`, to run a mission, or `answer`, to carry a waiting run on with a person's answer. It ends `done`, or `failed` with a reason a person can read.
+- **A job** is `start`, to run a goal, or `answer`, to carry a waiting run on with a person's answer. It ends `done`, or `failed` with a reason a person can read.
 - **The worker claims** the oldest queued job, so two workers never take the same one. It renews its claim while the job runs. A claim that lapses is shown as stalled, and the job is never handed to another worker.
 - **The run's id** is chosen when a start job is queued. So the board shows the card at once, before the worker has saved anything. The worker passes that id to `factory.run`.
 
-Here a mission is queued with no web process at all, and a worker does it:
+Here a goal is queued with no web process at all, and a worker does it:
 
 ```python
 import asyncio
@@ -72,7 +72,7 @@ import asyncio
 from pydantic_ai import Agent
 from pydantic_ai.models import Model
 
-from pydantic_ai_factory import Factory, Mission, RunNotFound, SQLiteStore, station
+from pydantic_ai_factory import Factory, Goal, RunNotFound, SQLiteStore, station
 from pydantic_ai_factory.serve import SQLiteDispatcher, work
 
 
@@ -84,7 +84,7 @@ def build_factory(model: Model | str) -> Factory:
 store = SQLiteStore("factory.db")
 dispatcher = SQLiteDispatcher("factory.db")
 
-job = asyncio.run(dispatcher.start(Mission("A to-do list web page."), by="ada"))
+job = asyncio.run(dispatcher.start(Goal("A to-do list web page."), by="ada"))
 print(job.kind, job.state)
 #> start queued
 try:
@@ -127,7 +127,7 @@ The run keeps that name for good, so the record says who approved the work.
 
 ## Your own factory
 
-The board serves any factory whose first station takes a `Mission` or a `str`. Pass your own `build_factory` to `board_app` and `work`, in place of the example's `SoftwareFactory`.
+The board serves any factory whose first station takes a `Goal` or a `str`. Pass your own `build_factory` to `board_app` and `work`, in place of the example's `SoftwareFactory`.
 
 The board shows each station's output in the run's panel, when a person opens its card. A station whose output is a string shows it as text, and any other output as Markdown, which the library writes from the output's shape. Pass `output_format=` to choose: here the designer writes Markdown itself, so the station asks for `MARKDOWN`:
 
@@ -175,10 +175,10 @@ print(len(stranded))
 #> 1
 ```
 
-Answer those with the factory that is running now, then deploy. The board shows any run left behind in Stopped, marked as an earlier version, with no answers to give. If such a run is still running or waiting, the board offers "Start again", which begins its mission again on the new shape. [Operating a factory](operating.md#before-changing-a-factorys-shape) shows the refusal.
+Answer those with the factory that is running now, then deploy. The board shows any run left behind in Stopped, marked as an earlier version, with no answers to give. If such a run is still running or waiting, the board offers "Start again", which begins its goal again on the new shape. [Operating a factory](operating.md#before-changing-a-factorys-shape) shows the refusal.
 
 ## Stalled runs
 
 A run is saved between stations, not during one. If the worker dies part-way through a station, the run stays saved as `"running"` and stops changing. The worker's claim on its job then lapses, two minutes after its last renewal by default, and the board shows the card in Stopped, marked stalled.
 
-A stalled run cannot be carried on yet. Carrying on a run that stopped part-way needs [durable runs](roadmap.md#next), which are on the roadmap. Until then, a person presses "Start again" on the card. The board ends the old run with `factory.abandon` and starts the mission again as a new run. [Stalled runs on the board](operating.md#stalled-runs-on-the-board) says what that keeps and what it loses.
+A stalled run cannot be carried on yet. Carrying on a run that stopped part-way needs [durable runs](roadmap.md#next), which are on the roadmap. Until then, a person presses "Start again" on the card. The board ends the old run with `factory.abandon` and starts the goal again as a new run. [Stalled runs on the board](operating.md#stalled-runs-on-the-board) says what that keeps and what it loses.

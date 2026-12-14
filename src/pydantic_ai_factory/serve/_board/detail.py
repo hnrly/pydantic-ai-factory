@@ -106,7 +106,7 @@ def _output(reader: BoardReader, run: Run) -> tuple[str | None, OutputFormat | N
 async def run_detail(
     reader: BoardReader, shape: FactoryShape, run_id: str, now: datetime
 ) -> RunDetail | None:
-    """The card ``run_id`` in full, or ``None`` when there is no such run or mission."""
+    """The card ``run_id`` in full, or ``None`` when there is no such run or goal."""
     found = await reader.card_of(run_id, now)
     if found is None:
         return None

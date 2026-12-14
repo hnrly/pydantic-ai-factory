@@ -333,7 +333,7 @@ class _Session:
     producer: Producer
     input: Artifact[Any]
     store: ArtifactStore
-    mission_id: str | None
+    goal_id: str | None
     feedback: Feedback | None
     previous: Mapping[str, ArtifactRef]
     replay: tuple[AgentCall, ...] = ()
@@ -368,7 +368,7 @@ class _Session:
         return Artifact.create(
             payload,
             produced_by=self.producer,
-            mission_id=self.mission_id,
+            goal_id=self.goal_id,
             methodologies=self.stamps,
             **more,
         )
@@ -790,7 +790,7 @@ class Station(Generic[InT, OutT]):
         deps: Any = None,
         run_id: str | None = None,
         attempt: int = 1,
-        mission_id: str | None = None,
+        goal_id: str | None = None,
         feedback: Feedback | None = None,
         conversations: Mapping[str, ArtifactRef] | None = None,
         resume: StationResult | None = None,
@@ -838,7 +838,7 @@ class Station(Generic[InT, OutT]):
                 deps=deps,
                 run_id=run_id,
                 attempt=attempt,
-                mission_id=mission_id,
+                goal_id=goal_id,
                 feedback=feedback,
                 previous=conversations or {},
                 resume=resume,
@@ -1223,7 +1223,7 @@ async def _attempt(
     deps: Any,
     run_id: str | None,
     attempt: int,
-    mission_id: str | None,
+    goal_id: str | None,
     feedback: Feedback | None,
     previous: Mapping[str, ArtifactRef],
     resume: StationResult | None,
@@ -1240,8 +1240,8 @@ async def _attempt(
         payload = coerce(station.input_type, payload)
     except ValueError as error:
         raise StationInputInvalid(f"station {station.name!r} {error}") from error
-    if mission_id is not None and (problem := check_name(mission_id)):
-        raise StationInputInvalid(f"station {station.name!r}: mission_id {problem}")
+    if goal_id is not None and (problem := check_name(goal_id)):
+        raise StationInputInvalid(f"station {station.name!r}: goal_id {problem}")
     if (resume is None) != (answer is None):
         raise StationInputInvalid(f"station {station.name!r}: resume and answer go together")
     if resume is not None and (resume.waiting is None or resume.waiting.kind != "tool-calls"):
@@ -1263,7 +1263,7 @@ async def _attempt(
         incoming = Artifact.create(
             payload,
             payload_type=recorded_as(station.input_type, payload),
-            mission_id=mission_id,
+            goal_id=goal_id,
         )
     await store.put(incoming)
 
@@ -1281,7 +1281,7 @@ async def _attempt(
         producer=producer,
         input=incoming,
         store=store,
-        mission_id=mission_id,
+        goal_id=goal_id,
         feedback=feedback,
         previous=previous,
         replay=resume.calls if resume is not None else (),

@@ -50,7 +50,7 @@ def work(
 
     It builds the factory once, with ``build_factory(model)``. It then claims the oldest
     queued job, does it, finishes it as done or failed, and claims the next. A start
-    job runs its mission under the job's run id; an answer job resumes its run with the
+    job runs its goal under the job's run id; an answer job resumes its run with the
     answer. ``deps`` goes to every run and resume, as a script would pass it.
 
     While a job runs, the claim is extended every ``lease / 4``. A claim that lapses is
@@ -189,8 +189,8 @@ async def _do(
     refused = False
     abandon = True
     try:
-        if job.mission is not None:
-            await factory.run(job.mission, store=store, run_id=job.run_id, deps=deps, on_step=saved)
+        if job.goal is not None:
+            await factory.run(job.goal, store=store, run_id=job.run_id, deps=deps, on_step=saved)
         elif job.answer is not None:
             await factory.resume(job.answer, store=store, deps=deps, on_step=saved)
     except StoreBusy:

@@ -18,7 +18,7 @@ The core remains Python-first. Every station worker in `factory.yaml` is Pydanti
 ```python
 from pydantic_ai.models.test import TestModel
 
-from pydantic_ai_factory import Gate, MemoryStore, Mission, Verdict
+from pydantic_ai_factory import Gate, MemoryStore, Goal, Verdict
 from pydantic_ai_factory.ofs import loads_ofs
 
 SPEC = """
@@ -42,7 +42,7 @@ non_empty = Gate(
     else Verdict(judgement="failed", reasons=("Empty.",)),
 )
 factory = loads_ofs(SPEC, model=TestModel(custom_output_text="Ready."), gates={"non_empty": non_empty})
-run = factory.run_sync(Mission("Summarise Q4"), store=MemoryStore())
+run = factory.run_sync(Goal("Summarise Q4"), store=MemoryStore())
 print(run.outcome)
 #> passed
 ```

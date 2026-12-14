@@ -160,7 +160,7 @@ def _listed(content: Any) -> list[Any]:
 
 
 def _mission(messages: list[ModelMessage]) -> str:
-    """The first prompt the designer was sent: the mission."""
+    """The first prompt the designer was sent: the goal."""
     for message in messages:
         if isinstance(message, ModelRequest):
             for part in message.parts:
@@ -170,11 +170,11 @@ def _mission(messages: list[ModelMessage]) -> str:
 
 
 def _design(
-    mission: str, said: list[str], sheet: FactSheet, page: str, unknown: list[str]
+    goal: str, said: list[str], sheet: FactSheet, page: str, unknown: list[str]
 ) -> dict[str, Any]:
     """A design that passes the factory's gate unless it lists an open question."""
     behaviour = [
-        " ".join(mission.split()) or "Do what the request asks.",
+        " ".join(goal.split()) or "Do what the request asks.",
         *said,
         *(item.item for item in sheet.checklist),
     ]

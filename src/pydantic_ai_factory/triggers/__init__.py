@@ -10,7 +10,7 @@ optionally queueing a :class:`~pydantic_ai_factory.Job` on a
 from __future__ import annotations
 
 from ._base import (
-    EventToMission,
+    EventToGoal,
     Trigger,
     TriggerError,
     TriggerResult,
@@ -20,12 +20,12 @@ from ._base import (
 )
 from ._cron import CronEvent, CronSchedule, CronTrigger
 from ._fastapi import HTTPTrigger, trigger_router
-from ._github import GitHubEvent, GitHubTrigger, github_mission
+from ._github import GitHubEvent, GitHubTrigger, github_goal
 from ._slack import (
     SlackChallenge,
     SlackEvent,
     SlackTrigger,
-    slack_mission,
+    slack_goal,
     verify_slack_signature,
 )
 from ._webhook import WebhookEvent, WebhookTrigger, verify_hmac_sha256
@@ -34,7 +34,7 @@ __all__ = [
     "CronEvent",
     "CronSchedule",
     "CronTrigger",
-    "EventToMission",
+    "EventToGoal",
     "GitHubEvent",
     "GitHubTrigger",
     "HTTPTrigger",
@@ -49,8 +49,8 @@ __all__ = [
     "WebhookEvent",
     "WebhookTrigger",
     "deliver_signal",
-    "github_mission",
-    "slack_mission",
+    "github_goal",
+    "slack_goal",
     "trigger_router",
     "verify_hmac_sha256",
     "verify_slack_signature",

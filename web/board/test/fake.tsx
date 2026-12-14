@@ -47,7 +47,7 @@ export function shape(stations: string[] = ['design']): FactoryShape {
 export function card(fields: Partial<Card> = {}): Card {
   return {
     run_id: 'run-1',
-    mission: 'A to-do list web page.',
+    goal: 'A to-do list web page.',
     column: 'done',
     station: null,
     state: 'passed',
@@ -146,5 +146,5 @@ export function waitingRun(wait: Waiting): RunDetail {
 }
 
 export function event(fields: Partial<HistoryEvent> = {}): HistoryEvent {
-  return { kind: 'mission', title: 'Mission added by Ada', detail: null, station: null, attempt: null, by: 'Ada', at: AT, run_id: null, ...fields };
+  return { kind: 'goal', title: 'Goal added by Ada', detail: null, station: null, attempt: null, by: 'Ada', at: AT, run_id: null, ...fields };
 }

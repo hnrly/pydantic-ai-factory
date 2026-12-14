@@ -19,7 +19,7 @@ def test_you_can_serve_a_factory_as_a_board_with_its_work_done_by_a_separate_wor
 ) -> None:
     client = served.client
     run_id = start(client)
-    assert column(client, run_id) == "missions"
+    assert column(client, run_id) == "goals"
     assert run(client, run_id)["state"] == "queued"
 
     work(SoftwareFactory, served.store, served.dispatcher, model=offline_model(), until_idle=True)

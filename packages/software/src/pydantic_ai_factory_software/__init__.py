@@ -1,6 +1,6 @@
 """The software factory for Pydantic AI Factory.
 
-``SoftwareFactory()`` turns a mission into a verified, AI-reviewed pull request across
+``SoftwareFactory()`` turns a goal into a verified, AI-reviewed pull request across
 Design, Build, Quality, and Release stations.
 """
 

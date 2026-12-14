@@ -37,8 +37,8 @@ from ...factory import (
     Dispatcher,
     Factory,
     FactoryShape,
+    Goal,
     JobNotFound,
-    Mission,
     Run,
     RunConflict,
     Store,
@@ -139,13 +139,13 @@ def _missing_page() -> HTMLResponse:
 
 
 def _checked(build_factory: Callable[[Model | str], Factory]) -> Factory:
-    """Build the factory on a test model, and refuse one that takes no mission."""
+    """Build the factory on a test model, and refuse one that takes no goal."""
     factory = build_factory(TestModel())
     first = factory.stations[0]
-    if first.input_type is not Mission and first.input_type is not str:
+    if first.input_type is not Goal and first.input_type is not str:
         raise BoardUnsupported(
-            f"the board starts runs from a mission, but factory {factory.name!r} starts at "
-            f"station {first.name!r}, which takes neither a Mission nor a str"
+            f"the board starts runs from a goal, but factory {factory.name!r} starts at "
+            f"station {first.name!r}, which takes neither a Goal nor a str"
         )
     return factory
 
@@ -348,10 +348,10 @@ def _add_routes(
 
     @app.post("/api/runs", status_code=202)
     async def start_run(new: NewRun, request: Request) -> Queued:
-        """Queue a new run of a mission. Its run id is known at once."""
+        """Queue a new run of a goal. Its run id is known at once."""
         actor = caller(request)
         await require_authorized(actor, "start")
-        job = await dispatcher.start(Mission(new.mission), by=actor.id)
+        job = await dispatcher.start(Goal(new.goal), by=actor.id)
         notifier.notify()
         return Queued(run_id=job.run_id, job_id=job.job_id)
 
@@ -410,7 +410,7 @@ def _add_routes(
         responses={403: {"description": "Not authorized"}, 409: {"model": Conflict}},
     )
     async def restart_run(run_id: str, request: Request) -> Queued | JSONResponse:
-        """Start a stopped card's mission again, abandoning its run first if it is stuck."""
+        """Start a stopped card's goal again, abandoning its run first if it is stuck."""
         actor = caller(request)
         by = actor.id
         found = await reader.card_of(run_id, utc_now())
@@ -424,18 +424,18 @@ def _add_routes(
             )
         if "start_again" not in card.actions:
             return await conflict("This card cannot be started again.", run_id)
-        mission = start.mission if start is not None else None
+        goal = start.goal if start is not None else None
         if run is not None:
-            mission = await reader.mission_of(run)
-        if mission is None:
-            raise HTTPException(422, "This run has no mission to start again.")
+            goal = await reader.goal_of(run)
+        if goal is None:
+            raise HTTPException(422, "This run has no goal to start again.")
         if run is not None and run.outcome in ("running", "waiting"):
             try:
                 await factory.abandon(run, reason=f"Started again by {by}", by=by, store=store)
             except (RunConflict, CannotAbandon):
                 return await conflict("The run has moved on. This is the run as it is now.", run_id)
         try:
-            job = await dispatcher.start(mission, by=by, restart_of=run_id)
+            job = await dispatcher.start(goal, by=by, restart_of=run_id)
         except AlreadyRestarted as error:
             return await conflict(str(error), run_id)
         notifier.notify()

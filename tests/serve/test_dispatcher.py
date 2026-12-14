@@ -13,9 +13,9 @@ from pydantic_ai_factory import (
     AlreadyRestarted,
     Approve,
     Dispatcher,
+    Goal,
     Job,
     JobNotFound,
-    Mission,
     SQLiteStore,
 )
 from pydantic_ai_factory.serve import STARTED_AGAIN, SQLiteDispatcher, SQLiteTooOld
@@ -63,7 +63,7 @@ def approve(run_id: str, by: str = "Ada") -> Approve:
 
 
 async def test_jobs_are_claimed_oldest_first_and_each_only_once(jobs: SQLiteDispatcher) -> None:
-    first = await jobs.start(Mission("A to-do list web page."), by="Ada")
+    first = await jobs.start(Goal("A to-do list web page."), by="Ada")
     second = await jobs.answer(approve("run-1"))
 
     claimed = [await jobs.claim(LEASE), await jobs.claim(LEASE), await jobs.claim(LEASE)]
@@ -73,8 +73,8 @@ async def test_jobs_are_claimed_oldest_first_and_each_only_once(jobs: SQLiteDisp
 
 
 async def test_a_finished_job_is_done_or_failed_with_its_reason(jobs: SQLiteDispatcher) -> None:
-    good = await jobs.start(Mission("A to-do list web page."), by="Ada")
-    bad = await jobs.start(Mission("A shopping list web page."), by="Ada")
+    good = await jobs.start(Goal("A to-do list web page."), by="Ada")
+    bad = await jobs.start(Goal("A shopping list web page."), by="Ada")
     await jobs.claim(LEASE)
     await jobs.claim(LEASE)
 
@@ -96,12 +96,12 @@ async def test_reading_a_job_that_does_not_exist_raises_job_not_found(
 async def test_a_queued_job_reads_back_with_its_mission_or_its_answer(
     jobs: SQLiteDispatcher,
 ) -> None:
-    mission = Mission("A to-do list web page.", success_criteria=["Tasks can be ticked off."])
-    start = await jobs.start(mission, by="Ada")
+    goal = Goal("A to-do list web page.", criteria=["Tasks can be ticked off."])
+    start = await jobs.start(goal, by="Ada")
     answer = await jobs.answer(approve("run-1", by="Bo"))
 
     assert await jobs.job(start.job_id) == start
-    assert (await jobs.job(start.job_id)).mission == mission
+    assert (await jobs.job(start.job_id)).goal == goal
     assert await jobs.job(answer.job_id) == answer
     assert (answer.run_id, answer.by) == ("run-1", "Bo")
 
@@ -113,7 +113,7 @@ async def test_a_sqlite_dispatcher_is_a_dispatcher(jobs: SQLiteDispatcher) -> No
 async def test_a_running_job_keeps_its_claim_with_a_heartbeat(
     jobs: SQLiteDispatcher, clock: Clock
 ) -> None:
-    await jobs.start(Mission("A to-do list web page."), by="Ada")
+    await jobs.start(Goal("A to-do list web page."), by="Ada")
     job = await jobs.claim(LEASE)
     assert job is not None
 
@@ -130,8 +130,8 @@ async def test_a_running_job_keeps_its_claim_with_a_heartbeat(
 async def test_a_lapsed_claim_is_reported_and_never_claimed_again(
     jobs: SQLiteDispatcher, clock: Clock
 ) -> None:
-    first = await jobs.start(Mission("A to-do list web page."), by="Ada")
-    second = await jobs.start(Mission("A shopping list web page."), by="Ada")
+    first = await jobs.start(Goal("A to-do list web page."), by="Ada")
+    second = await jobs.start(Goal("A shopping list web page."), by="Ada")
     await jobs.claim(LEASE)
 
     now = clock.advance(LEASE + timedelta(seconds=1))
@@ -147,7 +147,7 @@ async def test_a_lapsed_claim_is_reported_and_never_claimed_again(
 async def test_a_worker_whose_claim_lapsed_may_still_finish_its_job(
     jobs: SQLiteDispatcher, clock: Clock
 ) -> None:
-    job = await jobs.start(Mission("A to-do list web page."), by="Ada")
+    job = await jobs.start(Goal("A to-do list web page."), by="Ada")
     await jobs.claim(LEASE)
     clock.advance(LEASE * 3)
 
@@ -160,7 +160,7 @@ async def test_a_worker_whose_claim_lapsed_may_still_finish_its_job(
 async def test_every_change_to_a_job_moves_its_updated_at(
     jobs: SQLiteDispatcher, clock: Clock
 ) -> None:
-    queued = await jobs.start(Mission("A to-do list web page."), by="Ada")
+    queued = await jobs.start(Goal("A to-do list web page."), by="Ada")
     seen = [queued.updated_at]
 
     clock.advance(timedelta(seconds=1))
@@ -181,10 +181,10 @@ async def test_every_change_to_a_job_moves_its_updated_at(
 async def test_a_restart_moves_the_updated_at_of_the_job_it_closes(
     jobs: SQLiteDispatcher, clock: Clock
 ) -> None:
-    old = await jobs.start(Mission("A to-do list web page."), by="Ada")
+    old = await jobs.start(Goal("A to-do list web page."), by="Ada")
     later = clock.advance(timedelta(minutes=5))
 
-    await jobs.start(Mission("A to-do list web page."), by="Bo", restart_of=old.run_id)
+    await jobs.start(Goal("A to-do list web page."), by="Bo", restart_of=old.run_id)
 
     assert (await jobs.job(old.job_id)).updated_at == later
 
@@ -193,15 +193,15 @@ async def test_a_job_holds_a_mission_or_an_answer_to_match_its_kind() -> None:
     now = datetime(2026, 11, 20, tzinfo=UTC)
     common = {"job_id": "j1", "run_id": "run-1", "state": "queued", "by": "Ada"}
     times = {"created_at": now, "updated_at": now}
-    mission = Mission("A to-do list web page.")
+    goal = Goal("A to-do list web page.")
 
-    Job.model_validate({**common, **times, "kind": "start", "mission": mission})
+    Job.model_validate({**common, **times, "kind": "start", "goal": goal})
     Job.model_validate({**common, **times, "kind": "answer", "answer": approve("run-1")})
     for wrong in (
         {"kind": "start"},
         {"kind": "answer"},
-        {"kind": "start", "mission": mission, "answer": approve("run-1")},
-        {"kind": "answer", "mission": mission},
+        {"kind": "start", "goal": goal, "answer": approve("run-1")},
+        {"kind": "answer", "goal": goal},
         {"kind": "answer", "answer": approve("another-run")},
     ):
         with pytest.raises(ValidationError):
@@ -211,7 +211,7 @@ async def test_a_job_holds_a_mission_or_an_answer_to_match_its_kind() -> None:
 async def test_extend_after_a_lapse_returns_false_and_leaves_the_job_stalled(
     jobs: SQLiteDispatcher, clock: Clock
 ) -> None:
-    job = await jobs.start(Mission("A to-do list web page."), by="Ada")
+    job = await jobs.start(Goal("A to-do list web page."), by="Ada")
     claimed = await jobs.claim(LEASE)
     assert claimed is not None
     now = clock.advance(LEASE)
@@ -226,17 +226,17 @@ async def test_extend_after_a_lapse_returns_false_and_leaves_the_job_stalled(
 async def test_a_restart_closes_the_old_job_and_a_second_restart_is_refused(
     jobs: SQLiteDispatcher,
 ) -> None:
-    old = await jobs.start(Mission("A to-do list web page."), by="Ada")
+    old = await jobs.start(Goal("A to-do list web page."), by="Ada")
     await jobs.claim(LEASE)
 
-    new = await jobs.start(Mission("A to-do list web page."), by="Bo", restart_of=old.run_id)
+    new = await jobs.start(Goal("A to-do list web page."), by="Bo", restart_of=old.run_id)
 
     closed = await jobs.job(old.job_id)
     assert (closed.state, closed.error, closed.refused) == ("failed", STARTED_AGAIN, False)
     assert (new.state, new.restart_of) == ("queued", old.run_id)
     assert new.run_id != old.run_id
     with pytest.raises(AlreadyRestarted):
-        await jobs.start(Mission("A to-do list web page."), by="Cy", restart_of=old.run_id)
+        await jobs.start(Goal("A to-do list web page."), by="Cy", restart_of=old.run_id)
     assert [job.job_id for job in await jobs.list_jobs(kind="start")] == [
         new.job_id,
         old.job_id,
@@ -246,7 +246,7 @@ async def test_a_restart_closes_the_old_job_and_a_second_restart_is_refused(
 async def test_a_run_that_was_never_queued_can_still_be_started_again(
     jobs: SQLiteDispatcher,
 ) -> None:
-    new = await jobs.start(Mission("A to-do list web page."), by="Bo", restart_of="lost-run")
+    new = await jobs.start(Goal("A to-do list web page."), by="Bo", restart_of="lost-run")
 
     assert [job.job_id for job in await jobs.list_jobs(restart_of="lost-run")] == [new.job_id]
 
@@ -254,9 +254,9 @@ async def test_a_run_that_was_never_queued_can_still_be_started_again(
 async def test_finishing_a_job_that_a_restart_closed_keeps_the_restart_link(
     jobs: SQLiteDispatcher,
 ) -> None:
-    old = await jobs.start(Mission("A to-do list web page."), by="Ada")
+    old = await jobs.start(Goal("A to-do list web page."), by="Ada")
     await jobs.claim(LEASE)
-    new = await jobs.start(Mission("A to-do list web page."), by="Bo", restart_of=old.run_id)
+    new = await jobs.start(Goal("A to-do list web page."), by="Bo", restart_of=old.run_id)
 
     finished = await jobs.finish(old.job_id)
 
@@ -268,9 +268,9 @@ async def test_finishing_a_job_that_a_restart_closed_keeps_the_restart_link(
 async def test_jobs_are_listed_newest_change_first_and_filtered(
     jobs: SQLiteDispatcher, clock: Clock
 ) -> None:
-    first = await jobs.start(Mission("A to-do list web page."), by="Ada")
+    first = await jobs.start(Goal("A to-do list web page."), by="Ada")
     clock.advance(timedelta(seconds=1))
-    second = await jobs.start(Mission("A shopping list web page."), by="Ada")
+    second = await jobs.start(Goal("A shopping list web page."), by="Ada")
     clock.advance(timedelta(seconds=1))
     answer = await jobs.answer(approve(first.run_id))
     middle = clock.advance(timedelta(seconds=1))
@@ -296,11 +296,11 @@ async def test_jobs_are_listed_newest_change_first_and_filtered(
 async def test_latest_per_run_filters_each_runs_newest_job(
     jobs: SQLiteDispatcher, clock: Clock
 ) -> None:
-    start = await jobs.start(Mission("A to-do list web page."), by="Ada")
+    start = await jobs.start(Goal("A to-do list web page."), by="Ada")
     clock.advance(timedelta(seconds=1))
     answer = await jobs.answer(approve(start.run_id))
     clock.advance(timedelta(seconds=1))
-    other = await jobs.start(Mission("A shopping list web page."), by="Ada")
+    other = await jobs.start(Goal("A shopping list web page."), by="Ada")
     clock.advance(timedelta(seconds=1))
     await jobs.claim(LEASE)  # the start job is claimed, but its run's newest job is queued
 
@@ -312,7 +312,7 @@ async def test_latest_per_run_filters_each_runs_newest_job(
 async def test_latest_per_run_skips_refused_jobs_to_find_the_job_driving_the_run(
     jobs: SQLiteDispatcher, clock: Clock
 ) -> None:
-    start = await jobs.start(Mission("A to-do list web page."), by="Ada")
+    start = await jobs.start(Goal("A to-do list web page."), by="Ada")
     await jobs.claim(LEASE)
     await jobs.finish(start.job_id)
     clock.advance(SECOND)
@@ -340,7 +340,7 @@ async def test_list_jobs_reads_the_jobs_of_the_runs_named_however_many_are_named
 ) -> None:
     starts: list[Job] = []
     for count in range(600):
-        starts.append(await jobs.start(Mission(f"Mission {count}."), by="Ada"))
+        starts.append(await jobs.start(Goal(f"Goal {count}."), by="Ada"))
         clock.advance(SECOND)
     answer = await jobs.answer(approve(starts[0].run_id))
 
@@ -364,7 +364,7 @@ async def test_the_jobs_share_a_file_with_the_store_and_leave_its_version_alone(
 ) -> None:
     path = tmp_path / "factory.db"
     jobs = SQLiteDispatcher(path)
-    await jobs.start(Mission("A to-do list web page."), by="Ada")
+    await jobs.start(Goal("A to-do list web page."), by="Ada")
     store = SQLiteStore(path)
 
     assert await store.list_runs() == []

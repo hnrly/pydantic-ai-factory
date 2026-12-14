@@ -5,7 +5,7 @@ description: Google's method for design-driven development. The author keeps the
 
 # Elephant Goldfish
 
-Elephant Goldfish is Google's [method](https://github.com/google/elephant-goldfish-model) for design-driven development. The author, the elephant, remembers everything: the mission, the conversation, every decision. The reviewers, the goldfish, remember nothing. Each is a fresh agent that sees only the finished work and one standard. A goldfish cannot read what the author meant, only what the author wrote, so what it finds is what a real reader would find.
+Elephant Goldfish is Google's [method](https://github.com/google/elephant-goldfish-model) for design-driven development. The author, the elephant, remembers everything: the goal, the conversation, every decision. The reviewers, the goldfish, remember nothing. Each is a fresh agent that sees only the finished work and one standard. A goldfish cannot read what the author meant, only what the author wrote, so what it finds is what a real reader would find.
 
 ```python
 from pydantic_ai import Agent
@@ -22,8 +22,8 @@ designer = Agent(
 )
 
 store = MemoryStore()
-mission = "A to-do list web page where I can add tasks and tick them off."
-result = station(designer).run_sync(mission, store=store)
+goal = "A to-do list web page where I can add tasks and tick them off."
+result = station(designer).run_sync(goal, store=store)
 print(result.outcome, result.decision.reasons)
 #> passed ('round 2 was clean: 3 goldfish found nothing blocking',)
 
@@ -227,7 +227,7 @@ A goldfish that fails or times out did not run, and nor did the station. Its sil
 
 ## Scoping questions
 
-Elephant Goldfish brings [`AskPerson`](approvals.md#asking-a-person), so you need not remember it: before drafting, the author may ask a person what the mission leaves open, such as whether ticked tasks should survive a reload, and the run waits for the answers. A question asked mid-review keeps the review as it was: the round count, and any finding already contested or escalated, carry on once the person answers.
+Elephant Goldfish brings [`AskPerson`](approvals.md#asking-a-person), so you need not remember it: before drafting, the author may ask a person what the goal leaves open, such as whether ticked tasks should survive a reload, and the run waits for the answers. A question asked mid-review keeps the review as it was: the round count, and any finding already contested or escalated, carry on once the person answers.
 
 To change how the author asks, pass your own: `ElephantGoldfish(goldfish=..., ask=AskPerson(max_rounds=1))`. For review with no asking, pass `ask=None`. An `AskPerson` you list on the agent itself wins over the one Elephant Goldfish brings, so `capabilities=[ElephantGoldfish(goldfish=...), AskPerson(max_rounds=1)]` asks once. An author with no review can still ask: give it `AskPerson()` alone.
 

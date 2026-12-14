@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from ..factory import Accept, Dispatcher, Factory, FactoryRuntime, Store
-from ._base import EventToMission, TriggerError, TriggerSignatureError
+from ._base import EventToGoal, TriggerError, TriggerSignatureError
 from ._github import GitHubTrigger
 from ._slack import SlackTrigger
 from ._webhook import WebhookTrigger
@@ -26,7 +26,7 @@ def trigger_router(
     dispatcher: Dispatcher | None = None,
     runtime: FactoryRuntime | None = None,
     accept: Accept | None = None,
-    to_mission: EventToMission | None = None,
+    to_goal: EventToGoal | None = None,
     start_run: bool = False,
     prefix: str = "/triggers",
     max_body_bytes: int = 1_048_576,
@@ -81,7 +81,7 @@ def trigger_router(
                 dispatcher=dispatcher,
                 runtime=runtime,
                 accept=accept,
-                to_mission=to_mission,
+                to_goal=to_goal,
                 start_run=start_run,
             )
         except TriggerSignatureError as error:

@@ -58,7 +58,7 @@ class RunStore(Protocol):
         factory: str | None = None,
         tenant: str | None = None,
         tags: Sequence[str] | None = None,
-        mission_id: str | None = None,
+        goal_id: str | None = None,
         order: Literal["newest", "oldest"] = "newest",
         limit: int = 50,
         updated_after: datetime | None = None,

@@ -145,7 +145,7 @@ class Listing:
     factory: str | None
     tenant: str | None
     tags: frozenset[str] | None
-    mission_id: str | None
+    goal_id: str | None
     order: Literal["newest", "oldest"]
     limit: int
     updated_after: datetime | None
@@ -157,7 +157,7 @@ class Listing:
             (self.outcomes is None or run.outcome in self.outcomes)
             and (self.factory is None or run.factory == self.factory)
             and (self.tenant is None or run.tenant == self.tenant)
-            and (self.mission_id is None or run.mission_id == self.mission_id)
+            and (self.goal_id is None or run.goal_id == self.goal_id)
             and (self.tags is None or self.tags.issubset(run.tags))
             and (self.updated_after is None or run.updated_at > self.updated_after)
             and self._before(run)
@@ -178,7 +178,7 @@ def parse_listing(
     factory: str | None,
     tenant: str | None = None,
     tags: Sequence[str] | None = None,
-    mission_id: str | None = None,
+    goal_id: str | None = None,
     order: Literal["newest", "oldest"],
     limit: int,
     updated_after: datetime | None,
@@ -206,7 +206,7 @@ def parse_listing(
         factory,
         tenant,
         required_tags,
-        mission_id,
+        goal_id,
         order,
         limit,
         updated_after,
@@ -238,7 +238,7 @@ class SyncReads:
         factory: str | None = None,
         tenant: str | None = None,
         tags: Sequence[str] | None = None,
-        mission_id: str | None = None,
+        goal_id: str | None = None,
         order: Literal["newest", "oldest"] = "newest",
         limit: int = 50,
         updated_after: datetime | None = None,
@@ -261,7 +261,7 @@ class SyncReads:
         factory: str | None = None,
         tenant: str | None = None,
         tags: Sequence[str] | None = None,
-        mission_id: str | None = None,
+        goal_id: str | None = None,
         order: Literal["newest", "oldest"] = "newest",
         limit: int = 50,
         updated_after: datetime | None = None,
@@ -275,7 +275,7 @@ class SyncReads:
                 factory=factory,
                 tenant=tenant,
                 tags=tags,
-                mission_id=mission_id,
+                goal_id=goal_id,
                 order=order,
                 limit=limit,
                 updated_after=updated_after,
@@ -335,7 +335,7 @@ class MemoryStore(SyncReads):
         factory: str | None = None,
         tenant: str | None = None,
         tags: Sequence[str] | None = None,
-        mission_id: str | None = None,
+        goal_id: str | None = None,
         order: Literal["newest", "oldest"] = "newest",
         limit: int = 50,
         updated_after: datetime | None = None,
@@ -348,7 +348,7 @@ class MemoryStore(SyncReads):
             factory=factory,
             tenant=tenant,
             tags=tags,
-            mission_id=mission_id,
+            goal_id=goal_id,
             order=order,
             limit=limit,
             updated_after=updated_after,
@@ -460,7 +460,7 @@ class LocalStore(SyncReads):
         factory: str | None = None,
         tenant: str | None = None,
         tags: Sequence[str] | None = None,
-        mission_id: str | None = None,
+        goal_id: str | None = None,
         order: Literal["newest", "oldest"] = "newest",
         limit: int = 50,
         updated_after: datetime | None = None,
@@ -477,7 +477,7 @@ class LocalStore(SyncReads):
             factory=factory,
             tenant=tenant,
             tags=tags,
-            mission_id=mission_id,
+            goal_id=goal_id,
             order=order,
             limit=limit,
             updated_after=updated_after,
@@ -727,7 +727,7 @@ class SQLiteStore(SyncReads):
         factory: str | None = None,
         tenant: str | None = None,
         tags: Sequence[str] | None = None,
-        mission_id: str | None = None,
+        goal_id: str | None = None,
         order: Literal["newest", "oldest"] = "newest",
         limit: int = 50,
         updated_after: datetime | None = None,
@@ -744,7 +744,7 @@ class SQLiteStore(SyncReads):
             factory=factory,
             tenant=tenant,
             tags=tags,
-            mission_id=mission_id,
+            goal_id=goal_id,
             order=order,
             limit=limit,
             updated_after=updated_after,
@@ -753,7 +753,7 @@ class SQLiteStore(SyncReads):
         )
         rows = await asyncio.to_thread(self._select_runs, listing)
         decoded = [decode_run(data, registry=self._run_migrations) for data in rows]
-        if listing.tenant is not None or listing.tags is not None or listing.mission_id is not None:
+        if listing.tenant is not None or listing.tags is not None or listing.goal_id is not None:
             decoded = [run for run in decoded if listing.matches(run)][: listing.limit]
         return decoded
 
@@ -940,7 +940,7 @@ class SQLiteStore(SyncReads):
         where = f" WHERE {' AND '.join(conditions)}" if conditions else ""
         # Runs changed at the same moment sort by run_id the same way, as in the other stores.
         post_filter = (
-            listing.tenant is not None or listing.tags is not None or listing.mission_id is not None
+            listing.tenant is not None or listing.tags is not None or listing.goal_id is not None
         )
         limit_clause = "" if post_filter else " LIMIT :limit"
         query = (

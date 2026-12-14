@@ -256,8 +256,8 @@ class _LengthScoreEvaluator(Evaluator[Any, Any, Any]):
 @pytest.mark.anyio
 async def test_production_scorer_samples_runs_and_detects_trend_alerts() -> None:
     @station
-    async def draft(ctx: StationContext, mission: str) -> str:
-        return mission
+    async def draft(ctx: StationContext, goal: str) -> str:
+        return goal
 
     factory = Factory(name="notes", stations=(draft,))
     store = MemoryStore()

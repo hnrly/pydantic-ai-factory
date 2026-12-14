@@ -91,8 +91,8 @@ def _parser() -> argparse.ArgumentParser:
         )
 
     run = commands.add_parser("run", help="start a run")
-    run.add_argument("mission", nargs="?", help="the mission, as text")
-    run.add_argument("--brief", type=Path, help="a text file holding the mission")
+    run.add_argument("goal", nargs="?", help="the goal, as text")
+    run.add_argument("--brief", type=Path, help="a text file holding the goal")
     shared(run)
 
     resume = commands.add_parser("resume", help="answer a run that is waiting")
@@ -114,18 +114,18 @@ def _factory(args: argparse.Namespace) -> SoftwareFactory:
 
 
 def _mission(args: argparse.Namespace) -> str:
-    if args.brief is not None and args.mission is not None:
-        raise CommandError("give the mission as text or with --brief, not both")
+    if args.brief is not None and args.goal is not None:
+        raise CommandError("give the goal as text or with --brief, not both")
     if args.brief is not None:
         if not args.brief.is_file():
             raise CommandError(f"there is no brief at {args.brief}")
         text = args.brief.read_text(encoding="utf-8")
-    elif args.mission is not None:
-        text = str(args.mission)
+    elif args.goal is not None:
+        text = str(args.goal)
     else:
-        raise CommandError('give a mission, such as factory run "A to-do list web page"')
+        raise CommandError('give a goal, such as factory run "A to-do list web page"')
     if not text.strip():
-        raise CommandError("the mission is empty")
+        raise CommandError("the goal is empty")
     return text.strip()
 
 
@@ -312,10 +312,10 @@ def _carry_on(
 
 
 def _run(args: argparse.Namespace, ask: Ask, say: Say) -> int:
-    mission = _mission(args)
+    goal = _mission(args)
     factory = _factory(args)
     store = LocalStore(args.store)
-    run = factory.run_sync(mission, store=store)
+    run = factory.run_sync(goal, store=store)
     return _carry_on(args, factory, run, store, ask, say)
 
 

@@ -35,7 +35,7 @@ export function merge(
   return next;
 }
 
-/** Which column a card is in, as one key: "missions", "station:design", "done" or "stopped". */
+/** Which column a card is in, as one key: "goals", "station:design", "done" or "stopped". */
 export function columnOf(card: Card): string {
   return card.column === 'station' ? `station:${card.station ?? ''}` : card.column;
 }
@@ -69,9 +69,9 @@ function firstIn(entries: Entries) {
   return (a: Card, b: Card) => entered(entries, a) - entered(entries, b) || (a.run_id < b.run_id ? -1 : 1);
 }
 
-/** The missions whose run is not saved yet, the first added first: the order a worker takes them. */
-export function inMissions(cards: Iterable<Card>, entries: Entries = NONE): Card[] {
-  return [...cards].filter((card) => card.column === 'missions').sort(firstIn(entries));
+/** The goals whose run is not saved yet, the first added first: the order a worker takes them. */
+export function inGoals(cards: Iterable<Card>, entries: Entries = NONE): Card[] {
+  return [...cards].filter((card) => card.column === 'goals').sort(firstIn(entries));
 }
 
 /** The cards in one station's column, in the order they reached it. */

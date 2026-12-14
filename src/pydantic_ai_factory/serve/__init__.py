@@ -40,10 +40,10 @@ WEB_EXTRA = 'pip install "pydantic-ai-factory[web]"'
 
 
 class BoardUnsupported(FactoryError):
-    """The board cannot serve this factory, because its first station takes no mission.
+    """The board cannot serve this factory, because its first station takes no goal.
 
-    The board starts runs from a mission a person types, so the factory's first station
-    must take a ``Mission`` or a ``str``.
+    The board starts runs from a goal a person types, so the factory's first station
+    must take a ``Goal`` or a ``str``.
     """
 
 
@@ -72,7 +72,7 @@ def board_app(
     ``GET /api/board/events`` streams live board updates over Server-Sent Events.
 
     Raises :class:`BoardUnsupported` when the factory's first station takes neither a
-    ``Mission`` nor a ``str``, and ``ImportError`` without the ``[web]`` extra.
+    ``Goal`` nor a ``str``, and ``ImportError`` without the ``[web]`` extra.
     """
     try:
         from ._board import app as board

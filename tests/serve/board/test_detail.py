@@ -20,7 +20,7 @@ from pydantic_ai_factory.serve import SQLiteDispatcher, board_app
 
 from .support import (
     BEN,
-    MISSION,
+    GOAL,
     Clock,
     Review,
     built,
@@ -41,7 +41,7 @@ def test_a_runs_output_is_shown_in_its_stations_format(
     run = waiting_run(client, factory, store, jobs)
     waiting = client.get(f"/api/runs/{run.run_id}").json()
     assert (waiting["output"], waiting["output_format"]) == (
-        f"First draft of {MISSION}",
+        f"First draft of {GOAL}",
         "markdown",
     )
 
@@ -99,7 +99,7 @@ def test_a_queued_mission_has_every_station_ahead_and_says_who_added_it(
 
     assert [stop["state"] for stop in shown["track"]] == ["ahead", "ahead"]
     assert shown["started_by"] == "Ada"
-    assert [event["title"] for event in shown["history"]] == ["Mission added by Ada"]
+    assert [event["title"] for event in shown["history"]] == ["Goal added by Ada"]
 
 
 def test_a_reworked_run_shows_its_second_attempt_on_the_track_and_in_its_history(
@@ -120,7 +120,7 @@ def test_a_reworked_run_shows_its_second_attempt_on_the_track_and_in_its_history
     assert titles[0] == "Escalated to a person"
     assert "draft started, attempt 2" in titles
     assert "Gate failed" in titles
-    assert titles[-1] == "Mission added by Ada"
+    assert titles[-1] == "Goal added by Ada"
 
 
 def test_a_passed_run_has_every_station_done_and_its_history_ends_in_done(
@@ -143,7 +143,7 @@ def test_a_passed_run_has_every_station_done_and_its_history_ends_in_done(
         "attempt",
         "answer",
         "attempt",
-        "mission",
+        "goal",
     ]
     approved = history[3]
     assert (approved["title"], approved["detail"], approved["by"]) == (
@@ -160,8 +160,8 @@ def test_an_answer_to_an_escalation_after_rework_ran_out_sits_before_the_next_st
     store: SQLiteStore, jobs: SQLiteDispatcher
 ) -> None:
     @station()
-    async def draft(ctx: StationContext, mission: str) -> str:
-        return f"Draft of {mission}"
+    async def draft(ctx: StationContext, goal: str) -> str:
+        return f"Draft of {goal}"
 
     @station(gate=good)
     async def review(ctx: StationContext, text: str) -> Review:
@@ -192,7 +192,7 @@ def test_an_answer_to_an_escalation_after_rework_ran_out_sits_before_the_next_st
 
     titles = [event["title"] for event in reversed(history)]
     assert titles == [
-        "Mission added by Ada",
+        "Goal added by Ada",
         "draft started, attempt 1",
         "review started, attempt 1",
         "Gate failed",
@@ -228,11 +228,11 @@ def test_the_history_shows_each_review_round_from_the_runs_evidence_and_counts_t
     nit = blank.model_copy(update={"id": "r1-critique-2", "severity": "Nit", "issue": "Typo."})
 
     @station(approval=True)
-    async def design(ctx: StationContext, mission: str) -> str:
+    async def design(ctx: StationContext, goal: str) -> str:
         await ctx.record(report(1, blank, nit))
         await ctx.record(report(2))
         await ctx.record({"checked": True}, type="Checklist")
-        return mission
+        return goal
 
     factory = Factory("reviewed", [design])
     with TestClient(board_app(built(factory), store, jobs)) as client:
@@ -248,7 +248,7 @@ def test_the_history_shows_each_review_round_from_the_runs_evidence_and_counts_t
         ("review", "Goldfish round 2: clean"),
         ("review", "Goldfish round 1: 2 findings"),
         ("attempt", "design started, attempt 1"),
-        ("mission", "Mission added by Ada"),
+        ("goal", "Goal added by Ada"),
     ]
     assert history[3]["detail"] == "Major: A blank task is not covered. Nit: Typo."
     assert history[3]["at"] is not None
@@ -270,7 +270,7 @@ def test_a_stalled_run_started_again_shows_the_lapse_and_who_started_it_again_wi
     assert [event["title"] for event in stalled["history"]] == [
         "Claim lapsed. No word from the worker.",
         "draft started, attempt 1",
-        "Mission added by Ada",
+        "Goal added by Ada",
     ]
     assert stalled["history"][0]["at"] == stalled["job"]["claimed_until"]
 

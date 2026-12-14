@@ -1,6 +1,6 @@
 ---
 title: Triggers
-description: Convert external webhooks, cron schedules, GitHub events, and Slack events into typed Signals and Missions.
+description: Convert external webhooks, cron schedules, GitHub events, and Slack events into typed Signals and Goals.
 ---
 
 # Triggers
@@ -16,7 +16,7 @@ Every trigger is a frozen definition in `pydantic_ai_factory.triggers`:
 
 ## Handling a GitHub webhook
 
-This example verifies a signed GitHub `issues` webhook, turns it into a `Signal[GitHubEvent]`, maps it to a `Mission`, and runs a one-station factory:
+This example verifies a signed GitHub `issues` webhook, turns it into a `Signal[GitHubEvent]`, maps it to a `Goal`, and runs a one-station factory:
 
 ```python
 import asyncio
@@ -24,13 +24,13 @@ import hashlib
 import hmac
 import json
 
-from pydantic_ai_factory import Factory, MemoryStore, Mission, StationContext, station
-from pydantic_ai_factory.triggers import GitHubTrigger, github_mission
+from pydantic_ai_factory import Factory, MemoryStore, Goal, StationContext, station
+from pydantic_ai_factory.triggers import GitHubTrigger, github_goal
 
 
 @station
-async def summarise(ctx: StationContext, mission: Mission) -> str:
-    return f"Queued: {mission.objective.splitlines()[0]}"
+async def summarise(ctx: StationContext, goal: Goal) -> str:
+    return f"Queued: {goal.objective.splitlines()[0]}"
 
 
 factory = Factory("triage", [summarise])
@@ -39,7 +39,7 @@ trigger = GitHubTrigger(
     secret="webhook-secret",
     events=("issues",),
     actions=("opened",),
-    to_mission=github_mission,
+    to_goal=github_goal,
 )
 
 payload = {
@@ -75,7 +75,7 @@ print(next_tick.isoformat())
 
 ## Mounting HTTP triggers in FastAPI
 
-With the `[web]` extra installed, `trigger_router` exposes each HTTP trigger at `POST /triggers/{trigger.name}` and queues accepted missions onto a `Dispatcher` so the web process never holds model keys:
+With the `[web]` extra installed, `trigger_router` exposes each HTTP trigger at `POST /triggers/{trigger.name}` and queues accepted goals onto a `Dispatcher` so the web process never holds model keys:
 
 ```python test="skip"
 from fastapi import FastAPI

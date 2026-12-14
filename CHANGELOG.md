@@ -6,6 +6,7 @@ Every change a user can see is listed here, newest first.
 
 ### Breaking changes
 
+- **Breaking:** Rename `Mission` to `Goal` (`mission_id` → `goal_id`, `mission_ref` → `goal_ref`, `success_criteria` → `criteria`, `to_mission` → `to_goal`, `github_mission` → `github_goal`, `slack_mission` → `slack_goal`, and board API/UI `mission`/`missions` → `goal`/`goals`). `Goal` now supports structured `Criterion` records alongside plain strings, `out_of_scope`, `owner`, `scope_key`, and `goal.as_capability(verify=...)` composing natively with `pydantic_ai_harness.Goal`. Human `Checkpoint` answers (`Approve`, `Changes`, `Reject`) are recorded as structured `FeedbackUnit`s on `Run.feedback_units`.
 - **Breaking:** Rename `RunOutcome` (and `Outcome.outcome` / board `CardState`) `"did_not_run"` to `"errored"` so a multi-station run that stopped on a station error or was abandoned is reported accurately, while keeping `"did_not_run"` on `StationOutcome`. Legacy `v0` stored runs with `"did_not_run"` are automatically upcast to `"errored"` on read by `DEFAULT_RUN_MIGRATIONS`.
 
 ### Core, control flow & durable runtimes

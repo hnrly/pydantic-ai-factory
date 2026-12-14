@@ -206,7 +206,7 @@ class AskPerson(WrapperCapability[Any]):
         rounds = self.max_rounds
         own = (
             f"You may ask the person {rounds} round{'s' if rounds != 1 else ''} of questions "
-            f"with `{TOOL_NAME}`. Ask only what the mission leaves open and the work depends "
+            f"with `{TOOL_NAME}`. Ask only what the goal leaves open and the work depends "
             "on. Put every question you have in one call. In each question, say why it "
             "matters: what you would do differently with each answer. Offer the option you "
             'recommend first, with " (Recommended)" at the end of its label.'

@@ -1,6 +1,6 @@
 """A scripted model, so the software factory can be tried with no model key.
 
-It is not clever. The designer turns the mission into a design, and its first draft says
+It is not clever. The designer turns the goal into a design, and its first draft says
 nothing about blank input. The critique goldfish objects to exactly that, so one run
 shows a draft, a Major finding, a revision in the same conversation and a clean round.
 A person's request for changes is written into the next draft as it was given.
@@ -47,35 +47,35 @@ def _sentences(text: str) -> list[str]:
     return [part.strip() for part in re.split(r"(?<=[.!?])\s+", flat) if part.strip()]
 
 
-def title_of(mission: str) -> str:
-    """A short name for the software, from the first clause of the mission."""
-    clause = _CLAUSE.split(" ".join(mission.split()), maxsplit=1)[0]
+def title_of(goal: str) -> str:
+    """A short name for the software, from the first clause of the goal."""
+    clause = _CLAUSE.split(" ".join(goal.split()), maxsplit=1)[0]
     name = _KIND.sub("", _ARTICLE.sub("", clause)).strip()
     words = name.split()[:6] or ["Design"]
     title = " ".join(words)
     return title[:1].upper() + title[1:]
 
 
-def _design(mission: str, *, revised: bool, notes: list[str]) -> dict[str, Any]:
+def _design(goal: str, *, revised: bool, notes: list[str]) -> dict[str, Any]:
     """A design that passes the gate: every criterion proved, every change in a step."""
-    objective = mission.split("\n\n", 1)[0]
-    sentences = _sentences(objective) or ["Do what the mission asks."]
+    objective = goal.split("\n\n", 1)[0]
+    sentences = _sentences(objective) or ["Do what the goal asks."]
     behaviour = [*sentences, *([BLANK_RULE] if revised else []), *notes]
     criteria = [f"A person can check this works: {line}" for line in behaviour]
     return {
         "title": title_of(objective),
         "summary": sentences[0],
-        "problem": "The mission asks for this, and nothing does it yet.",
+        "problem": "The goal asks for this, and nothing does it yet.",
         "goals": sentences,
-        "non_goals": ["Anything the mission does not ask for."],
+        "non_goals": ["Anything the goal does not ask for."],
         "behaviour": behaviour,
         "acceptance_criteria": criteria,
         "architecture": "One page, index.html, that opens in a browser with nothing to install.",
         "decisions": [
             {
                 "topic": "Scope",
-                "choice": "Only what the mission asks for.",
-                "reason": "The mission says what is wanted, and nothing more is needed.",
+                "choice": "Only what the goal asks for.",
+                "reason": "The goal says what is wanted, and nothing more is needed.",
                 "source": "request",
             }
         ],
@@ -84,7 +84,7 @@ def _design(mission: str, *, revised: bool, notes: list[str]) -> dict[str, Any]:
                 "title": "A server with a database",
                 "pros": "Data could be shared between devices.",
                 "cons": "Something to install and run.",
-                "rejected_because": "The mission does not ask for it.",
+                "rejected_because": "The goal does not ask for it.",
                 "rejected_by": "drafting",
             }
         ],
@@ -93,7 +93,7 @@ def _design(mission: str, *, revised: bool, notes: list[str]) -> dict[str, Any]:
                 "path": "index.html",
                 "action": "create",
                 "what": "The whole page.",
-                "why": "It is all the mission needs.",
+                "why": "It is all the goal needs.",
             }
         ],
         "steps": [
@@ -116,7 +116,7 @@ def _design(mission: str, *, revised: bool, notes: list[str]) -> dict[str, Any]:
 
 def _designer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
     said = _texts(messages)
-    mission = said[0] if said else ""
+    goal = said[0] if said else ""
     revised = any("Goldfish review" in text for text in said[1:])
     notes = [
         line.split(": ", 1)[-1]
@@ -125,7 +125,7 @@ def _designer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         for line in text.splitlines()[1:]
         if line.strip()
     ]
-    design = _design(mission, revised=revised, notes=notes)
+    design = _design(goal, revised=revised, notes=notes)
     return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, design)])
 
 
@@ -138,9 +138,9 @@ def _goldfish(messages: list[ModelMessage], info: AgentInfo, fields: set[str]) -
     reply: dict[str, Any] = {"findings": findings}
     if "explain_back" in fields:
         reply["explain_back"] = {
-            "problem": "What the mission asks for.",
-            "who": "The person who wrote the mission.",
-            "approach": "A design for what the mission asks, explained back in brief.",
+            "problem": "What the goal asks for.",
+            "who": "The person who wrote the goal.",
+            "approach": "A design for what the goal asks, explained back in brief.",
         }
     return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, reply)])
 

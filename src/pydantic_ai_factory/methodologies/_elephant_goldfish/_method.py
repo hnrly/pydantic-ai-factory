@@ -639,7 +639,7 @@ class ElephantGoldfish(Methodology):
     with a method skill's name never replaces it.
 
     It brings :class:`~pydantic_ai_factory.AskPerson` by default, so the author may ask a
-    person what the mission leaves open. Pass ``ask=AskPerson(max_rounds=...)`` to change
+    person what the goal leaves open. Pass ``ask=AskPerson(max_rounds=...)`` to change
     how, or ``ask=None`` for no asking. An ``AskPerson`` the agent lists
     itself wins over this one. A question asked mid-review keeps the review, because the
     review is saved in each response's metadata.

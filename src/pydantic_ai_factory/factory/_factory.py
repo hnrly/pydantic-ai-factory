@@ -16,7 +16,7 @@ from ..gates import Evidence, Gate
 from ..stations import Budget, Checkpoint, Escalate, Station, StationContext
 from ..stations._station import type_name
 from ._answer import Answer, AnswerProblem, Approve, Reply, reply_problem
-from ._mission import Accept, Declined, IntakeError, Mission, Signal, signal_artifact
+from ._goal import Accept, Declined, Goal, IntakeError, Signal, signal_artifact
 from ._runner import (
     OnStep,
     Run,
@@ -88,7 +88,7 @@ class Factory:
     types must line up. A badly formed factory is refused when it is declared, with
     every finding at once.
 
-    ``accept`` reads signals and returns a :class:`Mission`, or :class:`Declined`.
+    ``accept`` reads signals and returns a :class:`Goal`, or :class:`Declined`.
     :meth:`intake` calls it.
 
     A factory is a declaration. It holds no runs, no store and no other live state:
@@ -247,10 +247,10 @@ class Factory:
         """Run ``input`` through the stations until the work finishes or has to stop.
 
         ``input`` is the first station's input. When that station takes a
-        :class:`Mission` or a string, a plain string becomes a mission, and a station that
-        takes a string is given ``mission.as_prompt()``. The mission is stored, named by
-        ``run.mission_ref``, and every artifact the run makes carries its id. When a run
-        of a mission made by :meth:`intake` ends, the factory stores an outcome signal and
+        :class:`Goal` or a string, a plain string becomes a goal, and a station that
+        takes a string is given ``goal.as_prompt()``. The goal is stored, named by
+        ``run.goal_ref``, and every artifact the run makes carries its id. When a run
+        of a goal made by :meth:`intake` ends, the factory stores an outcome signal and
         names it in ``run.outcome_signal``.
 
         The run stops early when a station did not run, when a station fails with no
@@ -429,15 +429,15 @@ class Factory:
 
     async def intake(
         self, signals: Sequence[Signal[Any]], *, store: ArtifactStore
-    ) -> Mission | Declined:
+    ) -> Goal | Declined:
         """Show ``signals`` to the factory's ``accept`` function and return what it decided.
 
-        Each signal is stored first, whatever is decided. A mission that comes back
+        Each signal is stored first, whatever is decided. A goal that comes back
         records the refs of those signals in ``signals``, and so does a ``Declined``.
-        Intake does not start a run: pass the mission to :meth:`run`.
+        Intake does not start a run: pass the goal to :meth:`run`.
 
         Raises :class:`IntakeError` if there are no signals, the factory has no
-        ``accept`` function, or it returns something other than a mission or ``Declined``.
+        ``accept`` function, or it returns something other than a goal or ``Declined``.
         An error raised by ``accept`` itself is passed on, and the signals stay stored.
         """
         if self.accept is None:
@@ -457,18 +457,18 @@ class Factory:
         decision: object = self.accept(received)
         if inspect.isawaitable(decision):
             decision = await decision
-        if isinstance(decision, Mission):
+        if isinstance(decision, Goal):
             return decision.model_copy(update={"signals": refs})
         if isinstance(decision, Declined):  # pyright: ignore[reportUnnecessaryIsInstance]
             return decision.model_copy(update={"signals": refs})
         raise IntakeError(
             f"factory {self.name!r}: accept returned {type(decision).__name__}, "
-            "not a Mission or Declined"
+            "not a Goal or Declined"
         )
 
     def intake_sync(
         self, signals: Sequence[Signal[Any]], *, store: ArtifactStore
-    ) -> Mission | Declined:
+    ) -> Goal | Declined:
         """Show signals to the factory, from code that is not async. See :meth:`intake`."""
         return run_sync(self.intake(signals, store=store))
 

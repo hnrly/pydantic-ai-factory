@@ -33,7 +33,7 @@ export default defineConfig({
       // One entry per page. A pull request that adds a page adds its entry here.
       sidebar: [
         { label: 'Start here', items: [{ label: 'Overview', slug: '' }, 'getting-started'] },
-        { label: 'Concepts', items: ['factories', 'stations', 'agents', 'gates', 'approvals', 'stores', 'runtime', 'missions', 'methodologies'] },
+        { label: 'Concepts', items: ['factories', 'stations', 'agents', 'gates', 'approvals', 'stores', 'runtime', 'goals', 'methodologies'] },
         {
           label: 'Software Factory',
           items: [
