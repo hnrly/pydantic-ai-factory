@@ -55,6 +55,29 @@ run = await factory.run("Build feature X", store=SQLiteStore("factory.db"), runt
 - Every `ctx.run_agent(...)` call automatically receives Pydantic AI's `DBOSDurability` unless the agent already carries a durability capability.
 - `await runtime.start_durable(...)` launches a workflow that suspends on `DBOS.recv_async()` when a station waits for a human and wakes immediately when `await runtime.resume(...)` delivers the `Answer` via `DBOS.send_async()`.
 
+## `TemporalRuntime` (`[temporal]` extra)
+
+Install the `[temporal]` extra for durable execution backed by Temporal, composing natively with Pydantic AI's `TemporalDurability`, `PydanticAIPlugin`, and `AgentPlugin`:
+
+```bash
+pip install "pydantic-ai-factory[temporal]"
+```
+
+```python test="skip"
+from temporalio.client import Client
+from pydantic_ai_factory import SQLiteStore
+from pydantic_ai_factory.runtime import TemporalRuntime
+
+client = await Client.connect("localhost:7233")
+runtime = TemporalRuntime(client=client)
+async with runtime.worker(agents=[my_durable_agent]):
+    run = await factory.run("Build feature X", store=SQLiteStore("factory.db"), runtime=runtime)
+```
+
+- Each factory run maps to one Temporal workflow (`factory:<name>:<run_id>`) executing station orchestration inside Temporal activities.
+- `await runtime.start_durable(...)` suspends on human `Waiting` pauses and accepts answers via Temporal signals (`answer` / `runtime.signal_answer(...)`) or synchronous updates (`submit_answer` / `runtime.resume(...)`), with live workflow state queryable via `status`.
+- Agents carrying `TemporalDurability` register their activities on the worker automatically through `TemporalRuntime.worker_plugins(*agents)` (`PydanticAIPlugin` + `AgentPlugin`).
+
 ## Durable capability checks
 
 Durable runtimes call `check_durable_capabilities(factory)` before starting work so any agent capability declaring `durable_unsupported_reason` fails fast with `DurableCapabilityError` rather than mid-workflow.
