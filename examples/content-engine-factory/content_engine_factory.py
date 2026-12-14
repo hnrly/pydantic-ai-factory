@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Literal
@@ -93,9 +94,31 @@ def _brand_skills() -> Skills[Any]:
     return Skills(".", include=("brand-voice",), workspace=ws, read_files=True)
 
 
+def _candidate_values_text(candidate: str) -> str:
+    """Extract string values from JSON candidates so schema keys never satisfy content checks."""
+    try:
+        parsed = json.loads(candidate)
+    except ValueError:
+        return candidate.lower()
+    parts: list[str] = []
+
+    def _walk(node: Any) -> None:
+        if isinstance(node, str):
+            parts.append(node)
+        elif isinstance(node, dict):
+            for value in node.values():  # pyright: ignore[reportUnknownVariableType]
+                _walk(value)
+        elif isinstance(node, list):
+            for item in node:  # pyright: ignore[reportUnknownVariableType]
+                _walk(item)
+
+    _walk(parsed)
+    return " ".join(parts).lower()
+
+
 def _brand_adversary(candidate: str, case_content: str) -> bool:
     """Blind check: does candidate satisfy positive proof markers without off-brand hype?"""
-    text = candidate.lower()
+    text = _candidate_values_text(candidate)
     marker = case_content.lower()
     if marker.startswith("must_include:"):
         return marker.removeprefix("must_include:").strip() in text
