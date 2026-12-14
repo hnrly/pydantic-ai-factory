@@ -1,4 +1,4 @@
-import type { Card } from '../api';
+import type { Card, CostView } from '../api';
 import { columnOf } from '../board';
 import { ago, lasting, pillOf, WAITING_LABEL } from '../words';
 import { StartAgain } from './StartAgain';
@@ -7,6 +7,19 @@ import { StateIcon } from './StatePill';
 
 /** A run id short enough to read on a card: the first eight characters. */
 export const shortId = (runId: string) => runId.slice(0, 8);
+
+function formatUsd(amount: number): string {
+  if (amount > 0 && amount < 0.01) return `$${amount.toFixed(4)}`;
+  return `$${amount.toFixed(2)}`;
+}
+
+function costLabel(cost: CostView): string {
+  const spent = formatUsd(cost.cost_usd);
+  if (cost.budget_usd !== null) {
+    return `${spent} / ${formatUsd(cost.budget_usd)}`;
+  }
+  return spent;
+}
 
 /**
  * One card: its state's shape beside the mission, its badges as chips, then when it
@@ -30,6 +43,14 @@ export function CardView({ card, name }: { card: Card; name: string }) {
         {card.rework && (
           <span className="badge badge-rework">
             Rework {card.rework.count} of {card.rework.limit}
+          </span>
+        )}
+        {card.cost && (
+          <span
+            className={card.cost.over_budget ? 'badge badge-cost badge-budget-over' : 'badge badge-cost'}
+            title={`${card.cost.requests} requests · ${card.cost.input_tokens} in / ${card.cost.output_tokens} out tokens`}
+          >
+            {costLabel(card.cost)}
           </span>
         )}
         {card.restarted_as && (

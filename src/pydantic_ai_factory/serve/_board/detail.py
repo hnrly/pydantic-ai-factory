@@ -12,6 +12,7 @@ from pydantic_ai.messages import ToolCallPart
 from ...artifacts import OutputFormat
 from ...factory import FactoryShape, Reply, Run
 from ...stations import Question, Station
+from .cards import station_approvers
 from .history import history, track
 from .reading import BoardReader
 from .views import (
@@ -64,7 +65,7 @@ def _calls(
     return views
 
 
-def _wait_view(run: Run) -> WaitingView | None:
+def _wait_view(reader: BoardReader, run: Run) -> WaitingView | None:
     waiting = run.waiting
     if waiting is None:
         return None
@@ -75,6 +76,7 @@ def _wait_view(run: Run) -> WaitingView | None:
         agent=waiting.agent,
         reasons=list(waiting.reasons),
         offers_work=waiting.artifact is not None,
+        approvers=station_approvers(reader.factory, waiting.station),
         questions=_calls(requests.calls, requests.metadata, waiting.questions) if requests else [],
         sign_offs=_calls(requests.approvals, requests.metadata, ()) if requests else [],
     )
@@ -124,7 +126,7 @@ async def run_detail(
     output, output_format = _output(reader, run)
     return RunDetail(
         **dict(card),
-        wait=_wait_view(run),
+        wait=_wait_view(reader, run),
         output=output,
         output_format=output_format,
         steps=[

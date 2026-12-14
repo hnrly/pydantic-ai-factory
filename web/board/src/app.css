@@ -235,6 +235,14 @@ legend {
 .badge-rework {
   --dot: var(--amber);
 }
+.badge-cost {
+  color: var(--hn-gray-2);
+  font-variant-numeric: tabular-nums;
+}
+.badge-budget-over {
+  --dot: var(--strip-stopped);
+  color: var(--strip-stopped);
+}
 .badge-link {
   text-decoration: none;
 }

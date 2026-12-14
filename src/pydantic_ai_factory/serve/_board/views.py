@@ -94,6 +94,18 @@ class WaitingSummary(BaseModel):
     kind: Literal["approval", "escalation", "tool-calls"]
     station: str
     since: datetime
+    approvers: list[str] = Field(default_factory=list)
+
+
+class CostView(BaseModel):
+    """Spend and token usage on a run, alongside any configured factory cost budget."""
+
+    cost_usd: float = 0.0
+    budget_usd: float | None = None
+    input_tokens: int = 0
+    output_tokens: int = 0
+    requests: int = 0
+    over_budget: bool = False
 
 
 class ReworkCount(BaseModel):
@@ -121,6 +133,7 @@ class Card(BaseModel):
     needs_you: bool = False
     waiting: WaitingSummary | None = None
     rework: ReworkCount | None = None
+    cost: CostView | None = None
     revision: int | None = None
     updated_at: datetime
     restarted_as: str | None = None
@@ -187,6 +200,7 @@ class WaitingView(BaseModel):
     agent: str | None = None
     reasons: list[str]
     offers_work: bool
+    approvers: list[str] = Field(default_factory=list)
     questions: list[ToolCallView] = []
     sign_offs: list[ToolCallView] = []
 

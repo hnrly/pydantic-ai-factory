@@ -53,6 +53,9 @@ export function DecisionBox({
         <h2 id="decide-title">{heading}</h2>
         {review && <span className="quiet">{review}</span>}
       </div>
+      {wait && wait.approvers && wait.approvers.length > 0 && (
+        <p className="quiet small">Approvers: {wait.approvers.join(', ')}</p>
+      )}
       {wait && wait.reasons.length > 0 && (
         <ul className="reasons">
           {wait.reasons.map((text, index) => (

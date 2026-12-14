@@ -4,6 +4,7 @@ Every change a user can see is listed here, newest first.
 
 ## Unreleased
 
+- Add Board 1.0 (`[web]`): live SSE updates (`GET /api/board/events`), RBAC with `Actor(id, roles)`, `Authorizer`, `CheckpointAuthorizer`, and `UnauthorizedAnswerError` (HTTP 403 on unauthorized checkpoint answers), cost and budget badges on board cards, and runtime-backed `RuntimeDispatcher` (`InProcessRuntime.as_dispatcher()` / `runtime_dispatcher()`).
 - Add `pydantic_ai_factory.triggers` with `WebhookTrigger`, `CronTrigger` (`CronSchedule`), `GitHubTrigger`, `SlackTrigger`, typed event records (`WebhookEvent`, `CronEvent`, `GitHubEvent`, `SlackEvent`), `TriggerResult`, `TriggerError`, `TriggerSignatureError`, and optional FastAPI `trigger_router` for typed `Signal` / `Mission` intake.
 - Add `release_station`, `GitHubForge`, `Forge`, `StackedPRs`, `StackSlice`, `ReleaseReport`, `PullRequestRef`, `CICheckStatus`, `CIHealingAttempt`, `release_is_ready`, and `make_release_gate` to `pydantic-ai-factory-software`, with bounded 2-round CI self-healing and no auto-merge by default.
 - Add simplified 3-tier `SoftwareFactory` front-door: zero-config `SoftwareFactory()`, `SoftwareFactory.from_preset("standard" | "tdd-strict" | "fast-fix" | "minimal", ...)`, methodology keyword arguments (`design_method`, `build_methodologies`, `quality_review`, `quality_holdout`), and full station overrides including `release=`.
