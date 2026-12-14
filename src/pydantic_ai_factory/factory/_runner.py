@@ -19,6 +19,8 @@ from ..contracts import Digest, FactoryError, Name, Record, check_name
 from ..gates import Evidence
 from ..stations import (
     Action,
+    AgentCapabilityHook,
+    AgentHistoryHook,
     Budget,
     Feedback,
     Question,
@@ -59,6 +61,10 @@ class CannotAbandon(FactoryError):
     Only a run that is still ``"running"`` can be abandoned, or a waiting run that a
     factory of the same name but another shape made, since nobody can answer it here.
     """
+
+
+class CannotRecover(FactoryError):
+    """A run could not be recovered from its last saved state."""
 
 
 class Abandoned(Record):
@@ -411,6 +417,8 @@ class _Progress:
     steps: list[StationResult] = field(default_factory=lambda: [])
     answers: list[Answer] = field(default_factory=lambda: [])
     reworked: Counter[str] = field(default_factory=lambda: Counter[str]())
+    capability_hook: AgentCapabilityHook | None = None
+    history_hook: AgentHistoryHook | None = None
 
     @property
     def usage(self) -> UsageSummary:
@@ -598,6 +606,8 @@ async def run_factory(
     run_id: str | None = None,
     on_step: OnStep | None = None,
     budget: Budget | None = None,
+    capability_hook: AgentCapabilityHook | None = None,
+    history_hook: AgentHistoryHook | None = None,
 ) -> Run:
     """Do the work of :meth:`Factory.run`, traced as one span."""
     with _trace_factory(factory) as span:
@@ -611,6 +621,8 @@ async def run_factory(
                 run_id=run_id,
                 on_step=on_step,
                 budget=budget,
+                capability_hook=capability_hook,
+                history_hook=history_hook,
                 span=span,
             ),
         )
@@ -625,6 +637,8 @@ async def _run_factory(
     run_id: str | None,
     on_step: OnStep | None,
     budget: Budget | None,
+    capability_hook: AgentCapabilityHook | None,
+    history_hook: AgentHistoryHook | None,
     span: tracing.Span,
 ) -> Run:
     """Start a run: record its input and mission, then drive it."""
@@ -687,6 +701,8 @@ async def _run_factory(
         mission_ref=None if recorded is None else recorded.ref,
         on_step=on_step,
         budget=budget or factory.budget,
+        capability_hook=capability_hook,
+        history_hook=history_hook,
     )
     await progress.save(progress.record("running", station=first.name))
     return await _drive(progress, index=0, input=incoming)
@@ -700,6 +716,8 @@ async def resume_factory(
     deps: Any = None,
     on_step: OnStep | None = None,
     budget: Budget | None = None,
+    capability_hook: AgentCapabilityHook | None = None,
+    history_hook: AgentHistoryHook | None = None,
 ) -> Run:
     """Do the work of :meth:`Factory.resume`, traced as one span of its own."""
     with _trace_factory(factory, resumed=True) as span:
@@ -708,7 +726,15 @@ async def resume_factory(
         return _trace_run(
             span,
             await _resume_factory(
-                factory, answer, store=store, deps=deps, on_step=on_step, budget=budget, span=span
+                factory,
+                answer,
+                store=store,
+                deps=deps,
+                on_step=on_step,
+                budget=budget,
+                capability_hook=capability_hook,
+                history_hook=history_hook,
+                span=span,
             ),
         )
 
@@ -721,6 +747,8 @@ async def _resume_factory(
     deps: Any,
     on_step: OnStep | None,
     budget: Budget | None,
+    capability_hook: AgentCapabilityHook | None,
+    history_hook: AgentHistoryHook | None,
     span: tracing.Span,
 ) -> Run:
     """Load the answer's run, check the answer fits it, then carry the run on."""
@@ -752,6 +780,8 @@ async def _resume_factory(
         steps=list(run.steps),
         answers=list(run.answers),
         reworked=Counter(run.reworked),
+        capability_hook=capability_hook,
+        history_hook=history_hook,
     )
     _trace_mission(span, run.run_id, progress.mission)
     station_input = await store.get(step.input_ref, station.input_type)
@@ -822,6 +852,175 @@ async def abandon_run(factory: Factory, run: Run, *, reason: str, by: str, store
     return ended
 
 
+async def recover_factory(
+    factory: Factory,
+    run_id: str,
+    *,
+    store: Store,
+    deps: Any = None,
+    on_step: OnStep | None = None,
+    budget: Budget | None = None,
+    capability_hook: AgentCapabilityHook | None = None,
+    history_hook: AgentHistoryHook | None = None,
+) -> Run:
+    """Resume a ``"running"`` run after an unexpected process crash from its saved station."""
+    with _trace_factory(factory, resumed=True) as span:
+        tracing.annotate(span, {"factory.run.id": run_id})
+        return _trace_run(
+            span,
+            await _recover_factory(
+                factory,
+                run_id,
+                store=store,
+                deps=deps,
+                on_step=on_step,
+                budget=budget,
+                capability_hook=capability_hook,
+                history_hook=history_hook,
+                span=span,
+            ),
+        )
+
+
+async def _recover_factory(
+    factory: Factory,
+    run_id: str,
+    *,
+    store: Store,
+    deps: Any,
+    on_step: OnStep | None,
+    budget: Budget | None,
+    capability_hook: AgentCapabilityHook | None,
+    history_hook: AgentHistoryHook | None,
+    span: tracing.Span,
+) -> Run:
+    run = await store.get_run(run_id)
+    tracing.annotate(span, {"factory.mission.id": run.mission_id})
+    if run.outcome != "running" or run.station is None:
+        raise CannotRecover(
+            f"run {run.run_id!r} is not running, so it cannot be recovered; "
+            f"its outcome is {run.outcome!r}"
+        )
+    if run.factory != factory.name:
+        raise CannotRecover(
+            f"run {run.run_id!r} belongs to factory {run.factory!r}, not {factory.name!r}"
+        )
+    if run.factory_digest != factory.digest:
+        raise CannotRecover(
+            f"run {run.run_id!r} was started under a different shape of factory {factory.name!r}"
+        )
+    index = factory.index_of(run.station)
+    station = factory.stations[index]
+    first = factory.stations[0]
+    incoming = await store.get(run.input_ref, first.input_type)
+    progress = _Progress(
+        factory=factory,
+        store=store,
+        deps=deps,
+        run_id=run.run_id,
+        incoming=incoming,
+        mission=(
+            None if run.mission_ref is None else (await store.get(run.mission_ref, Mission)).payload
+        ),
+        mission_ref=run.mission_ref,
+        on_step=on_step,
+        budget=budget or factory.budget,
+        saved=run,
+        steps=list(run.steps),
+        answers=list(run.answers),
+        reworked=Counter(run.reworked),
+        capability_hook=capability_hook,
+        history_hook=history_hook,
+    )
+    feedback: Feedback | None = None
+    resume_step: StationResult | None = None
+    deferred_answer: DeferredToolResults | None = None
+    if not run.steps:
+        station_input = incoming
+    else:
+        last = run.steps[-1]
+        if (
+            last.outcome == "waiting"
+            and last.station == station.name
+            and last.waiting is not None
+            and last.waiting.kind == "tool-calls"
+            and run.answers
+            and isinstance(run.answers[-1], Reply)
+            and run.answers[-1].station == station.name
+            and run.answers[-1].waiting == last.waiting.kind
+        ):
+            station_input = await store.get(last.input_ref, station.input_type)
+            resume_step = last
+            deferred_answer = run.answers[-1].results
+        elif (
+            last.outcome == "waiting"
+            and last.station == station.name
+            and run.answers
+            and isinstance(run.answers[-1], Changes)
+            and run.answers[-1].station == station.name
+        ):
+            station_input = await store.get(last.input_ref, station.input_type)
+            feedback = Feedback(reasons=(run.answers[-1].note,), by=run.answers[-1].by)
+        elif last.outcome == "failed":
+            rule = factory.rework_for(last.station)
+            if rule is not None and rule.target.name == station.name:
+                progress.reworked[last.station] += 1
+                try:
+                    target_input_ref = _input_of(progress, index)
+                except StopIteration as error:
+                    raise CannotRecover(
+                        f"run {run.run_id!r} has no saved input artifact "
+                        f"for station {station.name!r}"
+                    ) from error
+                station_input = await store.get(target_input_ref, station.input_type)
+                if last.decision is not None and last.decision.reasons:
+                    feedback = Feedback(reasons=last.decision.reasons, by=last.station)
+            elif last.station == station.name:
+                station_input = await store.get(last.input_ref, station.input_type)
+                if last.decision is not None and last.decision.reasons:
+                    feedback = Feedback(reasons=last.decision.reasons, by=last.station)
+            elif last.output_ref is not None:
+                station_input = await store.get(last.output_ref, station.input_type)
+            elif index == 0:
+                station_input = incoming
+            else:
+                raise CannotRecover(
+                    f"run {run.run_id!r} has no saved input artifact for station {station.name!r}"
+                )
+        elif last.output_ref is not None:
+            last_index = factory.index_of(last.station)
+            last_station = factory.stations[last_index]
+            last_output = await store.get(last.output_ref, last_station.output_type)
+            routed_index = await _resolve_route(factory, store, last_index, last_output, last)
+            if routed_index is None:
+                raise CannotRecover(
+                    f"run {run.run_id!r} could not resolve the route after station {last.station!r}"
+                )
+            index = routed_index
+            station_input = last_output
+        elif index == 0:
+            station_input = incoming
+        else:
+            prior = next(
+                (step for step in reversed(run.steps) if step.output_ref is not None), None
+            )
+            if prior is None or prior.output_ref is None:
+                raise CannotRecover(
+                    f"run {run.run_id!r} has no saved input artifact for station {station.name!r}"
+                )
+            station_input = await store.get(prior.output_ref, station.input_type)
+
+    _trace_mission(span, run.run_id, progress.mission)
+    return await _drive(
+        progress,
+        index=index,
+        input=station_input,
+        feedback=feedback,
+        resume=resume_step,
+        answer=deferred_answer,
+    )
+
+
 async def _claim(progress: _Progress, station: str) -> None:
     """Save the answer, and the run as running at ``station``, before any resumed work starts.
 
@@ -860,6 +1059,8 @@ async def _drive(
             answer=answer,
             budget=progress.budget,
             prior_usage=progress.usage,
+            capability_hook=progress.capability_hook,
+            history_hook=progress.history_hook,
         )
         feedback, resume, answer = None, None, None
         progress.steps.append(result)

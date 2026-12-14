@@ -1,0 +1,36 @@
+---
+title: Runtimes
+description: Run factories in-process with StepPersistence, or durably with DBOSRuntime or TemporalRuntime.
+---
+
+# Runtimes & Local Crash Recovery
+
+A `Factory` is frozen declaration data: it never imports a workflow engine or holds live worker state. How a factory executes is chosen at call time through a `FactoryRuntime`.
+
+## `InProcessRuntime` and `StepPersistence`
+
+By default, `Factory.run(...)` uses `InProcessRuntime()`, which runs stations in the current process and saves the `Run` record after every station boundary.
+
+For zero-engine local crash recovery — surviving a killed process mid-station without running DBOS or Temporal — pass a Pydantic AI Harness `StepStore` (`FileStepStore` or `SqliteStepStore`) to `InProcessRuntime`:
+
+```python test="skip"
+from pydantic_ai_harness.step_persistence import SqliteStepStore
+from pydantic_ai_factory import InProcessRuntime, SQLiteStore
+
+store = SQLiteStore("factory.db")
+runtime = InProcessRuntime(step_store=SqliteStepStore(database="steps.db"))
+
+run = await factory.run("Build feature X", store=store, runtime=runtime)
+```
+
+Every `ctx.run_agent(...)` call receives a native `StepPersistence` capability from `pydantic_ai_harness.step_persistence`, keyed deterministically by `(run_id, station, attempt, call_index, agent_name)`.
+
+If the process dies mid-station, call `await runtime.recover(factory, run_id, store=store)` after restart:
+
+1. Completed stations are never re-run — execution resumes at the saved `run.station`.
+2. Settled agent turns persisted in `step_store` are restored via `continue_run()` before the interrupted agent call continues.
+3. If an interrupted tool call left an unresolved tool effect, recovery raises `UnresolvedToolEffectsError` unless you explicitly opt in with `allow_interrupted=True` (for idempotent tools).
+
+## Durable capability checks
+
+Durable runtimes call `check_durable_capabilities(factory)` before starting work so any agent capability declaring `durable_unsupported_reason` fails fast with `DurableCapabilityError` rather than mid-workflow.
