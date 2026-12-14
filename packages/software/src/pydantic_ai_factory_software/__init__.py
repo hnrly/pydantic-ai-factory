@@ -1,8 +1,7 @@
 """The software factory for Pydantic AI Factory.
 
-``SoftwareFactory(model)`` turns a mission into a reviewed design that a person approves.
-Its first station is Design, which ``design_station`` builds for a factory of your own.
-Build, Quality and Release follow.
+``SoftwareFactory()`` turns a mission into a verified, AI-reviewed pull request across
+Design, Build, Quality, and Release stations.
 """
 
 from ._build import (
@@ -31,7 +30,7 @@ from ._design import (
     design_is_buildable,
     render_markdown,
 )
-from ._factory import SoftwareFactory
+from ._factory import DEFAULT_SOFTWARE_MODEL, SoftwareFactory, SoftwarePreset
 from ._offline import offline_model
 from ._quality import (
     DEFAULT_HIGH_RISK_PATTERNS,
@@ -42,6 +41,23 @@ from ._quality import (
     quality_is_verified,
     quality_station,
     render_quality_markdown,
+)
+from ._release import (
+    DEFAULT_MAX_CI_HEAL_ROUNDS,
+    CICheckStatus,
+    CIHealer,
+    CIHealingAttempt,
+    CIStatus,
+    Forge,
+    GitHubForge,
+    PullRequestRef,
+    ReleaseReport,
+    StackedPRs,
+    StackSlice,
+    make_release_gate,
+    release_is_ready,
+    release_station,
+    render_release_markdown,
 )
 from ._station import (
     DESIGN_GOLDFISH,
@@ -66,12 +82,18 @@ __all__ = [
     "BUILDER_INSTRUCTIONS",
     "DEFAULT_FORBIDDEN_PATHS",
     "DEFAULT_HIGH_RISK_PATTERNS",
+    "DEFAULT_MAX_CI_HEAL_ROUNDS",
+    "DEFAULT_SOFTWARE_MODEL",
     "DESIGNER_INSTRUCTIONS",
     "DESIGN_GOLDFISH",
     "DESIGN_STANDARDS",
     "Alternative",
     "BuildBundle",
     "BuildSummary",
+    "CICheckStatus",
+    "CIHealer",
+    "CIHealingAttempt",
+    "CIStatus",
     "Change",
     "Check",
     "CheckResult",
@@ -80,13 +102,20 @@ __all__ = [
     "Decision",
     "Design",
     "DockerWorkspace",
+    "Forge",
+    "GitHubForge",
     "GitWorktreeWorkspace",
     "Journey",
+    "PullRequestRef",
     "QualityReport",
+    "ReleaseReport",
     "Risk",
     "RiskPolicy",
     "SnapshotCapture",
     "SoftwareFactory",
+    "SoftwarePreset",
+    "StackSlice",
+    "StackedPRs",
     "Step",
     "ValidationReport",
     "WorkspaceIsolationError",
@@ -101,11 +130,15 @@ __all__ = [
     "is_workspace_capability",
     "make_build_gate",
     "make_quality_gate",
+    "make_release_gate",
     "offline_model",
     "quality_is_verified",
     "quality_station",
+    "release_is_ready",
+    "release_station",
     "render_build_markdown",
     "render_markdown",
     "render_quality_markdown",
+    "render_release_markdown",
     "worktree_permissions",
 ]
