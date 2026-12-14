@@ -93,10 +93,8 @@ print(result.outcome, report.ci_passed, report.auto_merged)
 - **`GitHubForge(repo="owner/name")`**: production `Forge` implementation backed by
   isolated temporary git worktrees and `gh pr create` / `gh pr checks`.
 
-## Three-tier `SoftwareFactory` front-door
+## Composable `SoftwareFactory` configuration
 
-1. **Zero-config & presets**: `SoftwareFactory()` or
-   `SoftwareFactory.from_preset("standard" | "tdd-strict" | "fast-fix" | "minimal", ...)`.
-2. **Methodology kwargs**: `design_method=`, `build_methodologies=`,
-   `quality_review=`, `quality_holdout=`.
-3. **Full station overrides**: `design=`, `build=`, `quality=`, `release=`.
+1. **Lightweight default & packs**: `SoftwareFactory(model, workspace=...)` ships a fast default (`default_methodologies()`), or pass `methodologies=` with `|`-composable `SoftwareMethodologies` packs (`bare()`, `superpowers()`, `spec_kit(...)`, `compound()`, `bug_fix()`, `rigorous()`).
+2. **Uniform station `methods=`**: pass any sequence of Pydantic AI capabilities to `design_station`, `build_station`, `quality_station`, or `release_station`.
+3. **Full station overrides**: supply custom `design=`, `build=`, `quality=`, and `release=` stations directly to `SoftwareFactory(...)`.

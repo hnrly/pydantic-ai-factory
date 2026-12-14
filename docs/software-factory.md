@@ -78,7 +78,9 @@ print(stripped.methodologies()["design"])
 #> ()
 ```
 
-Available packs: `bare()`, `default_methodologies()`, `superpowers()`, `spec_kit(constitution=..., delta_mode=...)`, `compound()`, `bug_fix()`, and `rigorous()`. Every station builder (`design_station`, `build_station`, `quality_station`, `release_station`) also accepts a uniform `methods=` sequence of Pydantic AI capabilities, and `SoftwareFactory.from_preset("standard" | "tdd-strict" | "fast-fix" | "minimal", ...)` remains available for named presets.
+Available packs: `bare()`, `default_methodologies()`, `superpowers()`, `spec_kit(constitution=..., delta_mode=...)`, `compound()`, `bug_fix()`, and `rigorous()`. Every station builder (`design_station`, `build_station`, `quality_station`, `release_station`) also accepts a uniform `methods=` sequence of Pydantic AI capabilities.
+
+Runnable examples: [Bug Factory](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/bug-factory), [Feature Factory](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/feature-factory), [Spec Kit Factory](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/spec-kit-factory), and [Autonomous Fix Loop](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/autonomous-fix-loop).
 
 ## Options
 

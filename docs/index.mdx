@@ -39,8 +39,9 @@ Install the generic core with `pip install pydantic-ai-factory`. The public API 
   </Card>
   <Card title="A methodology is not a prompt" icon="open-book">
     A methodology is a Pydantic AI <code>AbstractCapability</code> with bundled
-    default skills, recorded evidence, and a plain-code gate — zero
-    <code>skills_dir</code> setup required.
+    <code>SKILL.md</code> + progressive <code>references/</code>
+    (<code>read_files=True</code>, layered <code>skills_dir</code> overrides),
+    recorded evidence, and a plain-code gate.
   </Card>
   <Card title="Goals and signals" icon="email">
     Commit to structured <code>Goal</code>s (composable with Pydantic AI Harness
@@ -55,7 +56,7 @@ Install the generic core with `pip install pydantic-ai-factory`. The public API 
 
 ## What ships in 0.4.0
 
-- **Generic core (`pydantic-ai-factory`)**: [Getting started](getting-started.md) builds a two-station factory in a few lines, with optional extras for `[dbos]`, `[temporal]`, `[postgres]`, `[s3]`, `[web]`, `[ofs]`, and `[coder]`.
-- **Software Factory (`pydantic-ai-factory-software`, experimental)**: a ready-made four-station factory ([Design](design-station.md), [Build](build-station.md), [Quality](quality-station.md), [Release](release-station.md)) with presets and isolated workspaces. See [The software factory](software-factory.md).
+- **Generic core (`pydantic-ai-factory`)**: [Getting started](getting-started.md) builds a two-station factory in a few lines, with seven zero-config [methodologies](methodologies.md) (`ElephantGoldfish`, `CompartmentalizedReview`, `HoldoutVerification`, `AdversarialRefinement`, `VerificationBeforeCompletion`, `CompoundLearning`, `FreshContextLoop`) and optional extras for `[dbos]`, `[temporal]`, `[postgres]`, `[s3]`, `[web]`, `[ofs]`, and `[coder]`.
+- **Software Factory (`pydantic-ai-factory-software`, experimental)**: a composable four-station factory ([Design](design-station.md), [Build](build-station.md), [Quality](quality-station.md), [Release](release-station.md)) with `|`-composable `SoftwareMethodologies` packs, isolated workspaces, and four runnable software examples (`bug-factory`, `feature-factory`, `spec-kit-factory`, `autonomous-fix-loop`). See [The software factory](software-factory.md).
 - **Evaluation framework (`pydantic-ai-factory-evals`)**: three-port evaluation harness, Git-SHA replay benchmarks, Pareto frontiers, and continuous production scorers. See [Measuring factories and stations](evals.md).
-- **Non-software reference**: the [Compliance Review reference factory](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/compliance-review) builds a complete domain factory on the generic core alone. See the [roadmap](roadmap.md) for what comes next.
+- **Non-software AI factories**: runnable offline factories built solely on the generic core and custom `SKILL.md` skills — [Investment Memo](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/investment-memo-factory), [Incident Response](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/incident-response-factory), [Content Engine](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/content-engine-factory), [Support Escalation](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/support-escalation-factory), and [Compliance Review](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/compliance-review). See the [roadmap](roadmap.md) for what comes next.

@@ -129,20 +129,31 @@ Each round in which the methodology raises `ModelRetry` uses one of the agent's 
 
 One methodology object serves every run. If yours keeps state during a run, return a fresh copy from `for_run()`, as for any Pydantic AI capability.
 
-## Built-in review and verification methodologies
+## Built-in methodologies and bundled skills
 
-Alongside [Elephant Goldfish](elephant-goldfish.md), `pydantic_ai_factory.methodologies` ships two domain-agnostic methodologies with bundled default skills via `importlib.resources` (no `skills_dir` required):
+Every built-in methodology ships with a deepened `SKILL.md` (with `when_to_use` frontmatter, Iron Laws, and anti-rationalization tables) plus progressive `references/` guides loaded on demand via `importlib.resources` and `read_files=True` — no `skills_dir` setup required. Pass `skills_dir=...` to any methodology (or call `load_layered_skills`) to layer your own project overrides on top of the packaged defaults.
+
+Alongside [Elephant Goldfish](elephant-goldfish.md), `pydantic_ai_factory.methodologies` ships six more domain-agnostic methodologies:
 
 - **`CompartmentalizedReview`** runs three isolated, read-only review stages sequentially (`general`, `domain_skills`, `team_rules`) with a fixed `Budget` enforced by `BudgetGuard`, then applies deterministic scope filtering, deduplication, and severity ranking. Its plain-code gate passes only when all stages complete and zero blocking (`critical` or `high`) findings remain.
 - **`HoldoutVerification`** runs hidden `HoldoutScenario` checks outside the worker agent's context after output validation, records a `HoldoutReport`, and rejects failed or flaky scenarios in plain code without leaking scenario details to the producer.
+- **`AdversarialRefinement`** runs blind Generator-Adversary replay trials over positive and negative `AdversarialCase` fixtures and gates on clean adversarial verdicts.
+- **`VerificationBeforeCompletion`** requires fresh verification evidence before a station can finish, automatically invalidating prior checks whenever a mutating tool runs (`DEFAULT_MUTATING_TOOL_PATTERNS`).
+- **`CompoundLearning`** captures structured `LearningEntry` records and indexes them into a cross-run Markdown archive so later runs benefit from verified lessons.
+- **`FreshContextLoop`** runs bounded fresh-context iterations separated by structured `HandoffNote` state so long-running repair loops do not accumulate stale context.
+
+The experimental software package (`pydantic_ai_factory_software.methodologies`) re-exports all seven core methodologies and adds five SDLC methodologies — `InnerLoopValidation`, `TestDriven`, `SpecDriven(constitution=..., delta_mode=...)`, `SystematicDebugging`, and `CodeSimplification` — composable via `SoftwareMethodologies` packs. See [The software factory](software-factory.md) and [Build station](build-station.md).
 
 ```python
 from pydantic_ai_factory.methodologies import (
     AdversarialCase,
     AdversarialRefinement,
     CompartmentalizedReview,
+    CompoundLearning,
+    FreshContextLoop,
     HoldoutScenario,
     HoldoutVerification,
+    VerificationBeforeCompletion,
     list_methodologies,
 )
 
@@ -157,6 +168,9 @@ refine = AdversarialRefinement(
     positive_cases=(AdversarialCase(name="missing_source", content="Claim without citation."),),
     adversary=lambda rule, case: "citation" in rule and "without citation" in case,
 )
-print(review.name, holdout.name, refine.name)
-#> compartmentalized_review holdout_verification adversarial_refinement
+verify = VerificationBeforeCompletion()
+learn = CompoundLearning()
+loop = FreshContextLoop(max_iterations=3)
+print(review.name, holdout.name, refine.name, verify.name, learn.name, loop.name)
+#> compartmentalized_review holdout_verification adversarial_refinement verification_before_completion compound_learning fresh_context_loop
 ```
