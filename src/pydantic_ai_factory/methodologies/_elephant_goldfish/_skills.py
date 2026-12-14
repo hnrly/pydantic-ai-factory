@@ -30,6 +30,8 @@ from pydantic_ai.workspaces import (
 )
 from pydantic_ai_harness.skills import DuplicateNames, Skills
 
+from .._resources import resolve_contained_realpath
+
 METHOD_SKILLS = Path(__file__).parent / "skills"
 """The folder of the method's own skills."""
 
@@ -236,6 +238,10 @@ class PackageFolder:
     async def working_dir(self) -> str:
         return "/"
 
+    async def realpath(self, path: str) -> str:
+        """Resolve ``path`` within this package folder for ``SupportsRealpath``."""
+        return resolve_contained_realpath(self._folder, path)
+
     def _file(self, path: str) -> Path:
         """The file at a workspace path. ``..`` cannot climb out of the folder."""
         if not posixpath.isabs(path):
@@ -285,16 +291,27 @@ class PackageFolder:
 
 
 def packaged_skills(
-    folder: Path, *, include: Collection[str], duplicate_names: DuplicateNames = "error"
+    folder: Path,
+    *,
+    include: Collection[str],
+    duplicate_names: DuplicateNames = "error",
+    read_files: bool = True,
 ) -> Skills[Any]:
     """A catalogue of the named skills in ``folder``, a skill library shipped in a package.
 
     The folder is read through a read-only workspace of its own, a :class:`PackageFolder`,
     so it works on every platform, and whether the run's workspace is the person's files,
-    a sandbox or none.
+    a sandbox or none. ``read_files=True`` is enabled by default so models can read
+    bundled ``references/`` files progressively.
     """
     workspace = ReadOnlyWorkspace(Workspace(PackageFolder(folder)))
-    return Skills(".", include=include, duplicate_names=duplicate_names, workspace=workspace)
+    return Skills(
+        ".",
+        include=include,
+        duplicate_names=duplicate_names,
+        workspace=workspace,
+        read_files=read_files,
+    )
 
 
 def author_skills() -> Skills[Any]:

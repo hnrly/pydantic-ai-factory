@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import time
 from collections.abc import Callable, Sequence
 from contextvars import ContextVar
@@ -13,13 +12,18 @@ from typing import Any, ClassVar, cast
 import yaml
 from pydantic import Field
 from pydantic_ai import ModelRetry, RunContext
-from pydantic_ai.capabilities import AbstractCapability, CombinedCapability, OutputContext
+from pydantic_ai.capabilities import AbstractCapability, OutputContext
 from pydantic_ai.workspaces import Workspace
 from pydantic_ai_harness.skills import Skills
 
 from pydantic_ai_factory import Artifact, Evidence, Methodology, Verdict, failed, passed
 from pydantic_ai_factory.contracts import Record
-from pydantic_ai_factory.methodologies import load_packaged_skills
+from pydantic_ai_factory.methodologies import (
+    apply_with_skills,
+    attach_skills,
+    load_layered_skills,
+    visit_and_replace_skills,
+)
 
 from .._build import CheckResult, ValidationReport
 
@@ -105,18 +109,14 @@ def discover_validation_config(root: Path | str) -> ValidationConfig | None:
 
 
 def bundled_software_skill(skill_name: str, skills_dir: str | Path | None = None) -> Skills[Any]:
-    """Load a bundled software methodology skill via ``importlib.resources``."""
-    if skills_dir is not None:
-        return Skills(
-            [str(Path(skills_dir))],
-            missing_directories="skip",
-            duplicate_names="keep_first",
-        )
-    return load_packaged_skills(
+    """Load a bundled software methodology skill with optional layered ``skills_dir`` overrides."""
+    return load_layered_skills(
         "pydantic_ai_factory_software",
         subdir="skills",
         include=(skill_name,),
+        skills_dir=skills_dir,
         duplicate_names="keep_first",
+        read_files=True,
     )
 
 
@@ -168,22 +168,12 @@ class InnerLoopValidation(Methodology):
         return self._last_report
 
     def apply(self, visitor: Callable[[AbstractCapability[Any]], None]) -> None:
-        visitor(self)
-        if self._skills is not None:
-            self._skills.apply(visitor)
+        apply_with_skills(self, self._skills, visitor)
 
     def visit_and_replace(
         self, visitor: Callable[[AbstractCapability[Any]], AbstractCapability[Any] | None]
     ) -> AbstractCapability[Any] | None:
-        replaced = visitor(self)
-        if replaced is not self:
-            return replaced
-        skills = self._skills.visit_and_replace(visitor) if self._skills is not None else None
-        if skills is self._skills:
-            return self
-        changed = copy.copy(self)
-        changed._skills = skills
-        return changed
+        return visit_and_replace_skills(self, self._skills, visitor)
 
     async def for_run(self, ctx: RunContext[Any]) -> AbstractCapability[Any]:
         reset_validation_report()
@@ -194,10 +184,7 @@ class InnerLoopValidation(Methodology):
             id=self.id,
         )
         fresh._skills = None
-        if self._skills is None:
-            return fresh
-        loaded_skills = await self._skills.for_run(ctx)
-        return CombinedCapability([fresh, loaded_skills])
+        return await attach_skills(fresh, self._skills, ctx)
 
     async def _resolve_config(self, workspace: Workspace) -> ValidationConfig:
         if self.checks:

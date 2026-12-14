@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import json
 import re
 import shlex
@@ -15,7 +14,6 @@ from pydantic import Field
 from pydantic_ai import ModelRetry, RunContext
 from pydantic_ai.capabilities import (
     AbstractCapability,
-    CombinedCapability,
     OutputContext,
     ValidatedToolArgs,
 )
@@ -24,6 +22,11 @@ from pydantic_ai.tools import ToolDefinition
 
 from pydantic_ai_factory import Artifact, Evidence, Methodology, Verdict, failed, passed
 from pydantic_ai_factory.contracts import Record
+from pydantic_ai_factory.methodologies import (
+    apply_with_skills,
+    attach_skills,
+    visit_and_replace_skills,
+)
 
 from ._validation import bundled_software_skill
 
@@ -220,22 +223,12 @@ class TestDriven(Methodology):
         self._skills = bundled_software_skill("test-driven", self.skills_dir)
 
     def apply(self, visitor: Callable[[AbstractCapability[Any]], None]) -> None:
-        visitor(self)
-        if self._skills is not None:
-            self._skills.apply(visitor)
+        apply_with_skills(self, self._skills, visitor)
 
     def visit_and_replace(
         self, visitor: Callable[[AbstractCapability[Any]], AbstractCapability[Any] | None]
     ) -> AbstractCapability[Any] | None:
-        replaced = visitor(self)
-        if replaced is not self:
-            return replaced
-        skills = self._skills.visit_and_replace(visitor) if self._skills is not None else None
-        if skills is self._skills:
-            return self
-        changed = copy.copy(self)
-        changed._skills = skills
-        return changed
+        return visit_and_replace_skills(self, self._skills, visitor)
 
     async def for_run(self, ctx: RunContext[Any]) -> AbstractCapability[Any]:
         fresh = type(self)(
@@ -245,10 +238,7 @@ class TestDriven(Methodology):
             id=self.id,
         )
         fresh._skills = None
-        if self._skills is None:
-            return fresh
-        loaded_skills = await self._skills.for_run(ctx)
-        return CombinedCapability([fresh, loaded_skills])
+        return await attach_skills(fresh, self._skills, ctx)
 
     async def after_tool_execute(
         self,

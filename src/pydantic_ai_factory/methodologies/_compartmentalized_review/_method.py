@@ -19,7 +19,7 @@ from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent, DeferredToolRequests, ModelRetry, RunContext
-from pydantic_ai.capabilities import AbstractCapability, CombinedCapability, WrapperCapability
+from pydantic_ai.capabilities import AbstractCapability, WrapperCapability
 from pydantic_ai.models import Model
 from pydantic_ai.output import OutputContext
 from pydantic_ai.usage import RunUsage, UsageLimits
@@ -36,7 +36,12 @@ from ...artifacts import Artifact, to_markdown
 from ...contracts import Record, check_name
 from ...gates import Evidence, Verdict, failed, passed
 from ...stations._budget import Budget, BudgetGuard, BudgetPhase, UsageSummary
-from .._resources import load_directory_skills, load_packaged_skills
+from .._resources import (
+    apply_with_skills,
+    attach_skills,
+    load_layered_skills,
+    visit_and_replace_skills,
+)
 
 ReviewSeverity = Literal["critical", "high", "medium", "low", "info"]
 """Severity rank for a finding emitted by a compartmentalized review stage."""
@@ -314,14 +319,14 @@ def _render_subject(output: Any, to_text: Callable[[Any], str] | None) -> str:
     return to_markdown(output)
 
 
-def _bundled_review_skill(skills_dir: str | Path | None = None) -> Skills[Any] | None:
-    if skills_dir is not None:
-        return load_directory_skills(skills_dir, duplicate_names="keep_first")
-    return load_packaged_skills(
+def _bundled_review_skill(skills_dir: str | Path | None = None) -> Skills[Any]:
+    return load_layered_skills(
         "pydantic_ai_factory.methodologies._compartmentalized_review",
         subdir="skills",
         include=("compartmentalized-review",),
+        skills_dir=skills_dir,
         duplicate_names="keep_first",
+        read_files=True,
     )
 
 
@@ -382,7 +387,7 @@ class CompartmentalizedReview(Methodology):
     """Stable capability ID."""
 
     _revisions: int = field(default=0, init=False, repr=False, compare=False)
-    _skills: Skills[Any] | None = field(init=False, repr=False, compare=False)
+    _skills: AbstractCapability[Any] | None = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -412,6 +417,14 @@ class CompartmentalizedReview(Methodology):
         setattr(self, "output_retries", self.max_revisions)  # noqa: B010
         self._skills = _bundled_review_skill(self.skills_dir)
 
+    def apply(self, visitor: Callable[[AbstractCapability[Any]], None]) -> None:
+        apply_with_skills(self, self._skills, visitor)
+
+    def visit_and_replace(
+        self, visitor: Callable[[AbstractCapability[Any]], AbstractCapability[Any] | None]
+    ) -> AbstractCapability[Any] | None:
+        return visit_and_replace_skills(self, self._skills, visitor)
+
     async def for_run(self, ctx: RunContext[Any]) -> AbstractCapability[Any]:
         fresh = type(self)(
             model=self.model,
@@ -428,11 +441,8 @@ class CompartmentalizedReview(Methodology):
             skills_dir=self.skills_dir,
             id=self.id,
         )
-        if self._skills is None:
-            return fresh
-        skills = await self._skills.for_run(ctx)
         fresh._skills = None
-        return CombinedCapability([fresh, skills])
+        return await attach_skills(fresh, self._skills, ctx)
 
     def get_instructions(self) -> Any:
         return None if self._skills is None else self._skills.get_instructions()

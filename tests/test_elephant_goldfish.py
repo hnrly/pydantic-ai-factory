@@ -418,7 +418,9 @@ async def test_elephant_goldfish_brings_ask_person_so_the_author_can_ask() -> No
 
     await station(agent).run(GOAL, store=MemoryStore())
 
-    assert sorted(author.tools[0]) == sorted([ASK, "contest", "escalate", "load_capability"])
+    assert sorted(author.tools[0]) == sorted(
+        [ASK, "contest", "escalate", "load_capability", "read_skill_file"]
+    )
     assert "3 rounds of questions" in author.instructions[0]
 
 
@@ -429,7 +431,7 @@ async def test_with_ask_none_elephant_goldfish_gives_the_author_no_way_to_ask() 
 
     await station(agent).run(GOAL, store=MemoryStore())
 
-    assert sorted(author.tools[0]) == ["contest", "escalate", "load_capability"]
+    assert sorted(author.tools[0]) == ["contest", "escalate", "load_capability", "read_skill_file"]
 
 
 async def test_an_ask_person_the_agent_lists_wins_over_the_one_elephant_goldfish_brings() -> None:
@@ -1215,7 +1217,7 @@ async def test_no_goldfish_still_offers_the_method_skills() -> None:
 
     assert catalogue(author.instructions[0]) == list(AUTHOR_SKILLS)
     assert method.get_instructions() == LOADS_ITS_SKILLS
-    assert sorted(author.tools[0]) == sorted([ASK, "load_capability"])
+    assert sorted(author.tools[0]) == sorted([ASK, "load_capability", "read_skill_file"])
 
 
 def test_goldfish_from_skill_reads_name_stage_and_kinds(tmp_path: Path) -> None:

@@ -315,7 +315,7 @@ def test_without_a_workspace_there_are_no_repository_skills() -> None:
     # With nothing to check against, the path check passes the design.
     assert result.outcome == "waiting"
     assert catalogue(designer.instructions[0]) == METHOD_AND_SOFTWARE
-    assert designer.tools[0] == [ASK, "load_capability"]
+    assert designer.tools[0] == [ASK, "load_capability", "read_skill_file"]
     assert RULE not in designer.instructions[0]
 
 
