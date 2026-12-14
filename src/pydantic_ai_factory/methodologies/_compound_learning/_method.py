@@ -182,13 +182,17 @@ class CompoundLearning(Methodology):
         root = Path(self.lessons_dir)
         root.mkdir(parents=True, exist_ok=True)
         base = _slugify(entry.title)
-        candidate = root / f"{base}.md"
-        counter = 2
-        while candidate.exists():
-            candidate = root / f"{base}-{counter}.md"
-            counter += 1
-        candidate.write_text(_render_lesson_markdown(entry), encoding="utf-8")
-        return str(candidate)
+        content = _render_lesson_markdown(entry)
+        counter = 1
+        while True:
+            suffix = "" if counter == 1 else f"-{counter}"
+            candidate = root / f"{base}{suffix}.md"
+            try:
+                with candidate.open("x", encoding="utf-8") as handle:
+                    handle.write(content)
+                return str(candidate)
+            except FileExistsError:
+                counter += 1
 
     def get_toolset(self) -> Any:
         toolset: FunctionToolset[Any] = FunctionToolset(id="compound-learning")
