@@ -87,13 +87,13 @@ def test_start_again_abandons_a_stalled_run_then_queues_a_new_one_and_links_the_
     assert response.status_code == 202, response.text
     new_run_id = response.json()["run_id"]
     old = wait(store.get_run(run_id))
-    assert old.outcome == "did_not_run"
+    assert old.outcome == "errored"
     assert old.abandoned is not None and old.abandoned.reason == "Started again by Ada"
     restart = wait(jobs.job(response.json()["job_id"]))
     assert (restart.restart_of, restart.by) == (run_id, "Ada")
     assert restart.mission is not None and restart.mission.objective == MISSION
     board = cards(client)
-    assert (board[run_id]["column"], board[run_id]["state"]) == ("stopped", "did_not_run")
+    assert (board[run_id]["column"], board[run_id]["state"]) == ("stopped", "errored")
     assert board[run_id]["restarted_as"] == new_run_id
     assert board[run_id]["actions"] == []
     assert (board[new_run_id]["column"], board[new_run_id]["state"]) == ("missions", "queued")
@@ -184,4 +184,4 @@ def test_an_earlier_version_run_that_is_still_running_can_be_started_again(
         response = client.post("/api/runs/earlier/restart", headers=ADA)
 
     assert response.status_code == 202, response.text
-    assert wait(store.get_run("earlier")).outcome == "did_not_run"
+    assert wait(store.get_run("earlier")).outcome == "errored"

@@ -73,7 +73,7 @@ def described(factory: Factory) -> dict[str, Any]:
                 "gate": [s.gate.name, s.gate.version] if s.gate else None,
                 "agents": [agent.name for agent in s.agents],
                 "methodologies": [str(m.ref) for m in s.methodologies],
-                "approval": s.approval,
+                "approval": bool(s.approval),
             }
             for s in factory.stations
         ],

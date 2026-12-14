@@ -26,7 +26,7 @@ from ._store import RunConflict, Store
 if TYPE_CHECKING:
     from ._factory import Factory
 
-RunOutcome = Literal["running", "passed", "failed", "did_not_run", "waiting"]
+RunOutcome = Literal["running", "passed", "failed", "errored", "waiting"]
 
 OnStep = Callable[["Run"], Awaitable[None]]
 
@@ -71,7 +71,7 @@ class Abandoned(Record):
 class Run(Record):
     """The record of one piece of work moving through a factory.
 
-    ``outcome`` says how the run went: ``"passed"``, ``"failed"``, ``"did_not_run"``, or
+    ``outcome`` says how the run went: ``"passed"``, ``"failed"``, ``"errored"``, or
     ``"waiting"`` for a person. ``finished`` says whether the work reached the last
     station. ``output`` is the last station's output, once the run has finished;
     ``input_ref`` and ``output_ref`` name the artifacts that hold the input and output.
@@ -94,7 +94,7 @@ class Run(Record):
     not finish stopped, a waiting run included.
 
     ``abandoned`` is set when ``Factory.abandon`` ended the run, which is then
-    ``"did_not_run"``.
+    ``"errored"``.
 
     ``mission_id`` is the id of the run's mission, and ``mission_ref`` names the artifact
     that records it. When a run of a mission made by intake ends, ``outcome_signal``
@@ -139,8 +139,8 @@ class Run(Record):
             self.station == self.stopped_at == self.waiting.station
         ):
             raise ValueError("a waiting run is at the station where it stopped and waits")
-        if self.abandoned is not None and self.outcome != "did_not_run":
-            raise ValueError("an abandoned run did not run")
+        if self.abandoned is not None and self.outcome != "errored":
+            raise ValueError("an abandoned run must have outcome 'errored'")
         if (self.mission_id is None) != (self.mission_ref is None):
             raise ValueError("a run names its mission's id and the mission's artifact together")
         if self.outcome_signal is not None and (
@@ -527,7 +527,7 @@ def _trace_run(span: tracing.Span, run: Run) -> Run:
             ),
         },
     )
-    if run.outcome == "did_not_run":
+    if run.outcome == "errored":
         tracing.mark_error(span, f"stopped at {run.stopped_at!r}: a station did not run")
     return run
 
@@ -766,7 +766,7 @@ async def abandon_run(factory: Factory, run: Run, *, reason: str, by: str, store
             {
                 **dict(run),
                 "revision": run.revision + 1,
-                "outcome": "did_not_run",
+                "outcome": "errored",
                 "station": None,
                 "stopped_at": run.station,
                 "waiting": None,
@@ -827,7 +827,7 @@ async def _drive(
         progress.steps.append(result)
 
         if result.outcome == "did_not_run":
-            return await progress.save(progress.record("did_not_run", stopped_at=station.name))
+            return await progress.save(progress.record("errored", stopped_at=station.name))
         if result.outcome == "waiting":
             return await progress.save(
                 progress.record("waiting", stopped_at=station.name, waiting=result.waiting)
@@ -867,7 +867,7 @@ async def _drive(
                 return await progress.save(progress.record("failed", stopped_at=station.name))
 
         if result.output_ref is None:  # cannot happen: a station that ran has an output
-            return await progress.save(progress.record("did_not_run", stopped_at=station.name))
+            return await progress.save(progress.record("errored", stopped_at=station.name))
         current = await store.get(result.output_ref, station.output_type)
         index += 1
 

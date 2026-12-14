@@ -19,7 +19,7 @@ CardState = Literal[
     "earlier_version",
     "waiting",
     "failed",
-    "did_not_run",
+    "errored",
     "stalled",
     "queued",
     "starting",

@@ -66,12 +66,12 @@ describe('opening a run from the board', () => {
     window.location.hash = '#/list?column=done';
     window.location.hash = '#/';
     await new Promise((resolve) => setTimeout(resolve, 0));
-    const ended = card({ column: 'stopped', state: 'did_not_run', restarted_as: 'run-2' });
+    const ended = card({ column: 'stopped', state: 'errored', restarted_as: 'run-2' });
     const api = fakeApi({
       board: async () => board({ cards: [ended] }),
       getRun: async (runId) =>
         runId === 'run-1'
-          ? detail({ column: 'stopped', state: 'did_not_run', restarted_as: 'run-2' })
+          ? detail({ column: 'stopped', state: 'errored', restarted_as: 'run-2' })
           : waitingRun(waiting()),
     });
     renderWith(<App />, api);
@@ -350,13 +350,13 @@ describe('the one thing the run asks of a person', () => {
     showRun(
       detail({
         column: 'stopped',
-        state: 'did_not_run',
+        state: 'errored',
         restarted_as: 'run-2',
         history: [event({ kind: 'restarted', title: 'Started again by Ben', by: 'Ben', run_id: 'run-2' })],
       }),
     );
 
-    expect(await screen.findByText(/Started again by Ben at .*\. This run ended as did not run\./)).toBeTruthy();
+    expect(await screen.findByText(/Started again by Ben at .*\. This run ended as errored\./)).toBeTruthy();
     const links = screen.getAllByRole('link', { name: 'Open the new run' });
     expect(links.map((link) => link.getAttribute('href'))).toEqual(['#/runs/run-2', '#/runs/run-2']);
     expect(buttons()).toEqual([]);

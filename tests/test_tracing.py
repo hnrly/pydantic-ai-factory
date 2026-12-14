@@ -231,7 +231,7 @@ async def test_a_station_that_raises_marks_its_attempt_and_the_run_as_errors() -
 
     run = await software.run(MISSION, store=MemoryStore())
 
-    assert run.outcome == "did_not_run"
+    assert run.outcome == "errored"
     attempt, factory = one("station design"), one("factory software")
     assert attempt.status.status_code is StatusCode.ERROR
     assert attributes(attempt)["factory.station.ran"] is False

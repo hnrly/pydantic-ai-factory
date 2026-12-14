@@ -128,7 +128,7 @@ class Outcome(Record):
     mission_id: Name
     objective: str
     mission_ref: ArtifactRef
-    outcome: Literal["passed", "failed", "did_not_run"]
+    outcome: Literal["passed", "failed", "errored"]
     finished: bool
     output_ref: ArtifactRef | None = None
 
