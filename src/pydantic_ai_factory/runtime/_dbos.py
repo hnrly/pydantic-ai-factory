@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from pydantic import TypeAdapter
 from pydantic_ai.capabilities import AbstractCapability
+from pydantic_ai.durable_exec import DurabilityEngineSpec
 from pydantic_ai.models import Model
 
 from ..factory._answer import Answer
@@ -36,6 +37,14 @@ if TYPE_CHECKING:
 
 _ANSWER_TOPIC = "pydantic_ai_factory.answer"
 _ANSWER_ADAPTER: TypeAdapter[Answer] = TypeAdapter(Answer)
+
+
+def _dbos_engine_spec() -> DurabilityEngineSpec | None:
+    try:
+        from pydantic_ai.durable_exec.dbos import DBOSDurability
+    except ImportError:
+        return None
+    return DBOSDurability.engine_spec
 
 
 def _import_dbos() -> tuple[Any, Any, Any]:
@@ -212,7 +221,7 @@ class DBOSRuntime:
         tags: Sequence[str] = (),
     ) -> Run:
         """Execute ``factory`` inside a DBOS workflow with ``DBOSDurability``."""
-        check_durable_capabilities(factory)
+        check_durable_capabilities(factory, spec=_dbos_engine_spec())
         _, SetWorkflowID, _ = _import_dbos()
         run_wf, _ = _ensure_workflows()
 
@@ -255,7 +264,7 @@ class DBOSRuntime:
         Returns ``(run_id, handle)``. Call :meth:`resume` with a human :class:`Answer` to
         wake the workflow via ``DBOS.send_async`` without polling.
         """
-        check_durable_capabilities(factory)
+        check_durable_capabilities(factory, spec=_dbos_engine_spec())
         DBOS, SetWorkflowID, _ = _import_dbos()
         run_wf, _ = _ensure_workflows()
 
@@ -296,7 +305,7 @@ class DBOSRuntime:
         budget: Budget | None = None,
     ) -> Run:
         """Deliver ``answer`` to a waiting DBOS workflow or resume inside a new DBOS workflow."""
-        check_durable_capabilities(factory)
+        check_durable_capabilities(factory, spec=_dbos_engine_spec())
         DBOS, SetWorkflowID, _ = _import_dbos()
         _, resume_wf = _ensure_workflows()
 

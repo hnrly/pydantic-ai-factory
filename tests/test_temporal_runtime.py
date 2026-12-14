@@ -200,3 +200,33 @@ async def test_temporal_runtime_rejects_non_durable_capabilities() -> None:
         runtime = TemporalRuntime(client=env.client)
         with pytest.raises(DurableCapabilityError, match="live local handle"):
             await runtime.start(factory, "go", store=store)
+
+
+class _TemporalOnlyUnsupportedCap(AbstractCapability[Any]):
+    """Synthetic capability that is incompatible only with Temporal's engine spec."""
+
+    id = "temporal-only-bad"
+
+    def durable_unsupported_reason(self, spec: Any) -> str | None:
+        if spec.engine_name == "Temporal":
+            return "not supported on Temporal without explicit model"
+        return None
+
+
+@pytest.mark.anyio
+async def test_temporal_runtime_passes_temporal_engine_spec_to_capability_preflight() -> None:
+    bad_agent: Agent[None, str] = Agent(
+        "test", name="temporal_bad", capabilities=[_TemporalOnlyUnsupportedCap()]
+    )
+
+    @station
+    async def work(ctx: StationContext, text: str) -> str:
+        return (await ctx.run_agent(bad_agent, text)).output
+
+    factory = Factory("temporal-spec-check", [work])
+    store = MemoryStore()
+
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        runtime = TemporalRuntime(client=env.client)
+        with pytest.raises(DurableCapabilityError, match="not supported on Temporal"):
+            await runtime.start(factory, "go", store=store)

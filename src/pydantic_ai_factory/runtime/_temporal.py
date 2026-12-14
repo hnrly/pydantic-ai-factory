@@ -36,6 +36,7 @@ try:
     from pydantic_ai.durable_exec.temporal import (
         AgentPlugin,
         PydanticAIPlugin,
+        TemporalDurability,
     )
     from temporalio import activity, workflow
     from temporalio.client import Client, WorkflowHandle
@@ -340,7 +341,7 @@ class TemporalRuntime:
         tags: Sequence[str] = (),
     ) -> Run:
         """Execute ``factory`` inside a Temporal workflow and return the resulting :class:`Run`."""
-        check_durable_capabilities(factory)
+        check_durable_capabilities(factory, spec=TemporalDurability.engine_spec)
         actual_run_id = run_id if run_id is not None else uuid.uuid4().hex
         binding_id = uuid.uuid4().hex
         _BINDINGS[binding_id] = _TemporalBinding(
@@ -387,7 +388,7 @@ class TemporalRuntime:
         tags: Sequence[str] = (),
     ) -> tuple[str, WorkflowHandle[Any, dict[str, str | None]]]:
         """Start a long-lived Temporal workflow that suspends on ``Waiting`` for signals/updates."""
-        check_durable_capabilities(factory)
+        check_durable_capabilities(factory, spec=TemporalDurability.engine_spec)
         actual_run_id = run_id if run_id is not None else uuid.uuid4().hex
         binding_id = uuid.uuid4().hex
         _BINDINGS[binding_id] = _TemporalBinding(
@@ -436,7 +437,7 @@ class TemporalRuntime:
         budget: Budget | None = None,
     ) -> Run:
         """Deliver ``answer`` via Temporal Update (if live) or a resume workflow."""
-        check_durable_capabilities(factory)
+        check_durable_capabilities(factory, spec=TemporalDurability.engine_spec)
         saved = await store.get_run(answer.run_id)
         if problem := factory.check(saved, answer):
             if problem.stale:
