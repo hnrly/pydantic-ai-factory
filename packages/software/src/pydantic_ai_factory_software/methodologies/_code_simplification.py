@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -9,7 +10,9 @@ from typing import Any, ClassVar
 
 from pydantic import Field
 from pydantic_ai import DeferredToolRequests, ModelRetry, RunContext
-from pydantic_ai.capabilities import AbstractCapability, OutputContext
+from pydantic_ai.capabilities import AbstractCapability, OutputContext, ValidatedToolArgs
+from pydantic_ai.messages import ToolCallPart
+from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import FunctionToolset
 
 from pydantic_ai_factory import Artifact, Evidence, Methodology, Verdict, failed, passed
@@ -22,6 +25,28 @@ from pydantic_ai_factory.methodologies import (
 )
 
 from ._validation import bundled_software_skill
+
+_MUTATING_TOOL_PATTERNS: tuple[str, ...] = (
+    r"\bwrite\b",
+    r"\bedit\b",
+    r"\bdelete\b",
+    r"\bremove\b",
+    r"\bupdate\b",
+    r"\bcreate\b",
+    r"\bput\b",
+    r"\bpatch\b",
+    r"\bmodify\b",
+    r"\bshell\b",
+    r"\bexec\b",
+    r"\bbash\b",
+)
+
+
+def _is_mutating_tool(tool_name: str) -> bool:
+    if tool_name == "record_simplification_report":
+        return False
+    normalised = tool_name.replace("_", " ").replace("-", " ")
+    return any(re.search(pattern, normalised, re.IGNORECASE) for pattern in _MUTATING_TOOL_PATTERNS)
 
 
 class SimplificationChange(Record):
@@ -54,6 +79,10 @@ class CodeSimplificationReport(Record):
     )
     verification_passed: bool = Field(
         default=False, description="True when the post-simplification verification command passed."
+    )
+    stale: bool = Field(
+        default=False,
+        description="True when a mutating tool ran after the most recent simplification report.",
     )
 
 
@@ -122,14 +151,31 @@ class CodeSimplification(Methodology):
             report: CodeSimplificationReport,
         ) -> str:
             """Record reviewed files, simplifications applied, and post-edit verification."""
-            self._report = report
-            await self.record(ctx, report)
+            fresh_report = report.model_copy(update={"stale": False})
+            self._report = fresh_report
+            await self.record(ctx, fresh_report)
             return (
-                f"Recorded simplification pass over {len(report.reviewed_files)} file(s) "
-                f"with {len(report.changes)} change(s) (verified={report.verification_passed})."
+                f"Recorded simplification pass over {len(fresh_report.reviewed_files)} file(s) "
+                f"with {len(fresh_report.changes)} change(s) "
+                f"(verified={fresh_report.verification_passed})."
             )
 
         return toolset_with_skills(toolset, self._skills)
+
+    async def after_tool_execute(
+        self,
+        ctx: RunContext[Any],
+        *,
+        call: ToolCallPart,
+        tool_def: ToolDefinition,
+        args: ValidatedToolArgs,
+        result: Any,
+    ) -> Any:
+        del tool_def, args
+        if self._report is not None and _is_mutating_tool(call.tool_name):
+            self._report = self._report.model_copy(update={"stale": True})
+            await self.record(ctx, self._report)
+        return result
 
     async def after_output_process(
         self,
@@ -152,13 +198,18 @@ class CodeSimplification(Methodology):
             return output
         if (
             self.require_verification
-            and not self._report.verification_passed
+            and (
+                self._report.stale
+                or not self._report.verification_passed
+                or not self._report.verification_command.strip()
+            )
             and self._retries_used < self.max_retries
         ):
             self._retries_used += 1
             raise ModelRetry(
-                "Post-simplification verification has not passed. Run your test suite, confirm "
-                "all checks pass, and update `record_simplification_report`."
+                "Post-simplification verification is missing, stale, or failed. Run your test "
+                "suite after the final edit, confirm all checks pass, and update "
+                "`record_simplification_report` with the exact `verification_command`."
             )
         return output
 
@@ -174,8 +225,15 @@ class CodeSimplification(Methodology):
         broken = [c.path for c in latest.changes if not c.behaviour_preserved]
         if broken:
             return failed("simplification altered behaviour in: " + ", ".join(broken))
-        if self.require_verification and not latest.verification_passed:
-            return failed("post-simplification verification did not pass")
+        if self.require_verification:
+            if latest.stale:
+                return failed(
+                    "post-simplification verification is stale (edits occurred after report)"
+                )
+            if not latest.verification_command.strip():
+                return failed("CodeSimplificationReport is missing a verification_command")
+            if not latest.verification_passed:
+                return failed("post-simplification verification did not pass")
         return passed(
             f"reviewed {len(latest.reviewed_files)} file(s), applied {len(latest.changes)} "
             f"behaviour-preserving simplification(s)"
