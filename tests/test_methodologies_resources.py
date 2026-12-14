@@ -333,7 +333,7 @@ async def test_all_13_bundled_skills_have_deep_structure_and_progressive_referen
                 assert await backend.realpath(rel_path) == rel_path
                 assert len(await backend.read_bytes(rel_path)) > 0
 
-    assert len(found_skills) == 13
+    assert len(found_skills) == 15
 
     design_doc = (
         root / "packages/software/src/pydantic_ai_factory_software/skills/design-doc/SKILL.md"

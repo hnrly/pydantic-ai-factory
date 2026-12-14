@@ -1,16 +1,19 @@
 """Zero-config software methodologies and convenient core methodology re-exports.
 
 SDLC-specific methodologies (:class:`InnerLoopValidation`, :class:`TestDriven`,
-:class:`SpecDriven`) bundle their default ``SKILL.md`` files via ``importlib.resources``
-(no required ``skills_dir``). Domain-agnostic methodologies from
-``pydantic_ai_factory.methodologies`` (:class:`ElephantGoldfish`, etc.) are re-exported
-here so software-factory users have one import surface.
+:class:`SpecDriven`, :class:`SystematicDebugging`, :class:`CodeSimplification`) bundle
+their default ``SKILL.md`` files via ``importlib.resources`` (no required ``skills_dir``).
+Domain-agnostic methodologies from ``pydantic_ai_factory.methodologies``
+(:class:`ElephantGoldfish`, :class:`VerificationBeforeCompletion`,
+:class:`CompoundLearning`, :class:`FreshContextLoop`, etc.) are re-exported here so
+software-factory users have one import surface.
 """
 
 from __future__ import annotations
 
 from pydantic_ai_factory.methodologies import (
     DEFAULT_BLOCKING_SEVERITIES,
+    DEFAULT_MUTATING_TOOL_PATTERNS,
     DEFAULT_REVIEW_BUDGET,
     DEFAULT_STAGES,
     SEVERITY_ORDER,
@@ -23,19 +26,26 @@ from pydantic_ai_factory.methodologies import (
     AdversaryCheck,
     Answer,
     CompartmentalizedReview,
+    CompoundLearning,
+    CompoundLearningReport,
     ElephantGoldfish,
     ExplainBack,
     Finding,
+    FreshContextLoop,
+    FreshContextLoopReport,
     Goldfish,
     GoldfishFailed,
     GoldfishReport,
     GoldfishResult,
+    HandoffNote,
     HoldoutReport,
     HoldoutScenario,
     HoldoutScenarioCheck,
     HoldoutScenarioOutcome,
     HoldoutScenarioResult,
     HoldoutVerification,
+    IterationRecord,
+    LearningEntry,
     PackageFolder,
     PackageResources,
     ReviewFinding,
@@ -48,13 +58,18 @@ from pydantic_ai_factory.methodologies import (
     Stage,
     StageStatus,
     Standard,
+    VerificationBeforeCompletion,
+    VerificationCheckRecord,
+    VerificationReport,
     adversarial_refinement,
     apply_with_skills,
     attach_skills,
     compartmentalized_review,
+    compound_learning,
     discover_directory_skill_names,
     discover_skill_names,
     elephant_goldfish,
+    fresh_context_loop,
     holdout_verification,
     list_methodologies,
     load_directory_skills,
@@ -62,10 +77,32 @@ from pydantic_ai_factory.methodologies import (
     load_packaged_skills,
     packaged_skills,
     post_filter_findings,
+    toolset_with_skills,
+    verification_before_completion,
     visit_and_replace_skills,
 )
 
-from ._spec_driven import SpecCoverageReport, SpecCriterionStatus, SpecDriven
+from ._code_simplification import (
+    CodeSimplification,
+    CodeSimplificationReport,
+    SimplificationChange,
+    code_simplification,
+)
+from ._spec_driven import (
+    ConstitutionCheck,
+    DeltaOperation,
+    SpecCoverageReport,
+    SpecCriterionStatus,
+    SpecDeltaEntry,
+    SpecDriven,
+    spec_driven,
+)
+from ._systematic_debugging import (
+    DebuggingHypothesis,
+    DebuggingReport,
+    SystematicDebugging,
+    systematic_debugging,
+)
 from ._tdd import (
     DEFAULT_TEST_COMMAND_PATTERNS,
     TestDriven,
@@ -86,6 +123,8 @@ SOFTWARE_METHODOLOGIES: tuple[str, ...] = (
     "inner_loop_validation",
     "test_driven",
     "spec_driven",
+    "systematic_debugging",
+    "code_simplification",
     *list_methodologies(),
 )
 
@@ -97,6 +136,7 @@ def list_software_methodologies() -> tuple[str, ...]:
 
 __all__ = [
     "DEFAULT_BLOCKING_SEVERITIES",
+    "DEFAULT_MUTATING_TOOL_PATTERNS",
     "DEFAULT_REVIEW_BUDGET",
     "DEFAULT_STAGES",
     "DEFAULT_TEST_COMMAND_PATTERNS",
@@ -111,14 +151,25 @@ __all__ = [
     "AdversarialTrial",
     "AdversaryCheck",
     "Answer",
+    "CodeSimplification",
+    "CodeSimplificationReport",
     "CompartmentalizedReview",
+    "CompoundLearning",
+    "CompoundLearningReport",
+    "ConstitutionCheck",
+    "DebuggingHypothesis",
+    "DebuggingReport",
+    "DeltaOperation",
     "ElephantGoldfish",
     "ExplainBack",
     "Finding",
+    "FreshContextLoop",
+    "FreshContextLoopReport",
     "Goldfish",
     "GoldfishFailed",
     "GoldfishReport",
     "GoldfishResult",
+    "HandoffNote",
     "HoldoutReport",
     "HoldoutScenario",
     "HoldoutScenarioCheck",
@@ -126,6 +177,8 @@ __all__ = [
     "HoldoutScenarioResult",
     "HoldoutVerification",
     "InnerLoopValidation",
+    "IterationRecord",
+    "LearningEntry",
     "PackageFolder",
     "PackageResources",
     "ReviewFinding",
@@ -135,25 +188,34 @@ __all__ = [
     "ReviewStageResult",
     "ScopeFilter",
     "Severity",
+    "SimplificationChange",
     "SpecCoverageReport",
     "SpecCriterionStatus",
+    "SpecDeltaEntry",
     "SpecDriven",
     "Stage",
     "StageStatus",
     "Standard",
+    "SystematicDebugging",
     "TestDriven",
     "TestDrivenReport",
     "TestRunObservation",
     "ValidationCheck",
     "ValidationConfig",
+    "VerificationBeforeCompletion",
+    "VerificationCheckRecord",
+    "VerificationReport",
     "adversarial_refinement",
     "apply_with_skills",
     "attach_skills",
+    "code_simplification",
     "compartmentalized_review",
+    "compound_learning",
     "discover_directory_skill_names",
     "discover_skill_names",
     "discover_validation_config",
     "elephant_goldfish",
+    "fresh_context_loop",
     "holdout_verification",
     "inner_loop_validation",
     "list_methodologies",
@@ -164,5 +226,9 @@ __all__ = [
     "packaged_skills",
     "parse_validation_yaml",
     "post_filter_findings",
+    "spec_driven",
+    "systematic_debugging",
+    "toolset_with_skills",
+    "verification_before_completion",
     "visit_and_replace_skills",
 ]
