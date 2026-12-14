@@ -122,6 +122,15 @@ async def test_load_layered_skills_overrides_bundled_and_preserves_unoverridden(
     assert by_name["design-resolve"].description != ""
     assert by_name["team-extra"].description == "Extra team skill."
 
+    # Removing an override between runs restores the bundled skill cleanly on the same instance.
+    (override_dir / "design-interview" / "SKILL.md").unlink()
+    (override_dir / "design-interview").rmdir()
+    restored = await layered.load()
+    restored_by_name = {skill.name: skill for skill in restored.skills}
+    assert set(restored_by_name) == {"design-interview", "design-resolve", "team-extra"}
+    assert restored_by_name["design-interview"].description != "Team custom interview."
+    assert "Custom body." not in restored_by_name["design-interview"].body
+
 
 async def test_load_layered_skills_falls_back_when_override_dir_missing(tmp_path: Path) -> None:
     layered = load_layered_skills(

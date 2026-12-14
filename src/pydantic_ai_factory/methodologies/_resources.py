@@ -263,35 +263,24 @@ def load_layered_skills(
     override_dirs = _normalize_skill_dirs(skills_dir)
 
     layers: list[Skills[Any]] = []
-    claimed_names: set[str] = set()
     for directory in override_dirs:
-        if not directory.is_dir():
-            continue
-        dir_names = discover_directory_skill_names(directory)
-        new_names = tuple(name for name in dir_names if name not in claimed_names)
-        if not new_names:
-            continue
         layer = load_directory_skills(
             directory,
-            include=new_names,
             duplicate_names=duplicate_names,
             read_files=read_files,
         )
         if layer is not None:
             layers.append(layer)
-            claimed_names.update(new_names)
 
-    remaining_bundled = tuple(name for name in bundled_names if name not in claimed_names)
-    if remaining_bundled or not layers:
-        layers.append(
-            load_packaged_skills(
-                package,
-                subdir,
-                include=remaining_bundled,
-                duplicate_names=duplicate_names,
-                read_files=read_files,
-            )
+    layers.append(
+        load_packaged_skills(
+            package,
+            subdir,
+            include=bundled_names,
+            duplicate_names=duplicate_names,
+            read_files=read_files,
         )
+    )
 
     if len(layers) == 1:
         return layers[0]
