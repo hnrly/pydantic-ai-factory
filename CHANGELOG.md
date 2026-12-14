@@ -4,6 +4,7 @@ Every change a user can see is listed here, newest first.
 
 ## Unreleased
 
+- Add `Budget`, `BudgetGuard` (`AbstractCapability` with Explore → Wrap-up → Submit-only phases), `UsageSummary` on `StationResult` and `Run.usage` (with USD cost accounting from Pydantic AI's `RunUsage.cost`), and `Rework(identical_failure_limit=...)` circuit breaker.
 - **Breaking:** Rename `RunOutcome` (and `Outcome.outcome` / board `CardState`) `"did_not_run"` to `"errored"` so a multi-station run that stopped on a station error or was abandoned is reported accurately, while keeping `"did_not_run"` on `StationOutcome`.
 - Introduce `Checkpoint(when=..., approvers=..., reason=...)` for conditional, plain-code human sign-offs on `Station` (`approval=True` remains shorthand for `Checkpoint()`), recording `approvers` and `reason` on `Waiting`.
 

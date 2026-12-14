@@ -49,6 +49,7 @@ Name a factory for what it makes, such as `"software"`, not for one piece of wor
 | `output` | The last station's output, once the run has finished. |
 | `waiting` | What a person is being asked, when the outcome is `"waiting"`. See [approvals](approvals.md). |
 | `steps` | One result per station attempt, in order. |
+| `usage` | Rolled-up token, request, tool-call, USD cost, and wall-time summary across all steps. |
 | `answers` | Every answer a person gave, tool replies included. |
 | `abandoned` | Why the run was ended, by whom and when, if [`abandon`](#ending-a-run-that-is-stuck) ended it. |
 | `created_at` | When the run was first saved, in UTC. It never changes. |

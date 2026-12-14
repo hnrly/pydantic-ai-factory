@@ -16,7 +16,16 @@ from pydantic_ai import DeferredToolResults, ToolApproved, ToolDenied
 from .. import _tracing as tracing
 from ..artifacts import Artifact, ArtifactRef
 from ..contracts import Digest, FactoryError, Name, Record, check_name
-from ..stations import Action, Feedback, Question, StationInputInvalid, StationResult, Waiting
+from ..stations import (
+    Action,
+    Budget,
+    Feedback,
+    Question,
+    StationInputInvalid,
+    StationResult,
+    UsageSummary,
+    Waiting,
+)
 from ..stations._ask import ask_request, ask_result
 from ..stations._station import coerce, recorded_as
 from ._answer import Answer, Approve, Changes, Reject, Reply, reply_problem
@@ -122,6 +131,7 @@ class Run(Record):
     steps: tuple[StationResult, ...] = ()
     answers: tuple[Answer, ...] = ()
     reworked: dict[Name, int] = Field(default_factory=lambda: {})
+    usage: UsageSummary = Field(default_factory=UsageSummary)
     mission_id: Name | None = None
     mission_ref: ArtifactRef | None = None
     outcome_signal: ArtifactRef | None = None
@@ -395,10 +405,18 @@ class _Progress:
     mission: Mission | None
     mission_ref: ArtifactRef | None
     on_step: OnStep | None
+    budget: Budget | None = None
     saved: Run | None = None
     steps: list[StationResult] = field(default_factory=lambda: [])
     answers: list[Answer] = field(default_factory=lambda: [])
     reworked: Counter[str] = field(default_factory=lambda: Counter[str]())
+
+    @property
+    def usage(self) -> UsageSummary:
+        total = UsageSummary()
+        for step in self.steps:
+            total = total + step.usage
+        return total
 
     def attempts(self, station: str) -> int:
         return len({step.attempt for step in self.steps if step.station == station})
@@ -443,6 +461,7 @@ class _Progress:
             steps=tuple(self.steps),
             answers=tuple(self.answers),
             reworked=dict(self.reworked),
+            usage=self.usage,
             mission_id=self.mission_id,
             mission_ref=self.mission_ref,
             created_at=now if self.saved is None else self.saved.created_at,
@@ -577,13 +596,21 @@ async def run_factory(
     deps: Any = None,
     run_id: str | None = None,
     on_step: OnStep | None = None,
+    budget: Budget | None = None,
 ) -> Run:
     """Do the work of :meth:`Factory.run`, traced as one span."""
     with _trace_factory(factory) as span:
         return _trace_run(
             span,
             await _run_factory(
-                factory, input, store=store, deps=deps, run_id=run_id, on_step=on_step, span=span
+                factory,
+                input,
+                store=store,
+                deps=deps,
+                run_id=run_id,
+                on_step=on_step,
+                budget=budget,
+                span=span,
             ),
         )
 
@@ -596,6 +623,7 @@ async def _run_factory(
     deps: Any,
     run_id: str | None,
     on_step: OnStep | None,
+    budget: Budget | None,
     span: tracing.Span,
 ) -> Run:
     """Start a run: record its input and mission, then drive it."""
@@ -657,6 +685,7 @@ async def _run_factory(
         mission=mission,
         mission_ref=None if recorded is None else recorded.ref,
         on_step=on_step,
+        budget=budget or factory.budget,
     )
     await progress.save(progress.record("running", station=first.name))
     return await _drive(progress, index=0, input=incoming)
@@ -669,6 +698,7 @@ async def resume_factory(
     store: Store,
     deps: Any = None,
     on_step: OnStep | None = None,
+    budget: Budget | None = None,
 ) -> Run:
     """Do the work of :meth:`Factory.resume`, traced as one span of its own."""
     with _trace_factory(factory, resumed=True) as span:
@@ -677,7 +707,7 @@ async def resume_factory(
         return _trace_run(
             span,
             await _resume_factory(
-                factory, answer, store=store, deps=deps, on_step=on_step, span=span
+                factory, answer, store=store, deps=deps, on_step=on_step, budget=budget, span=span
             ),
         )
 
@@ -689,6 +719,7 @@ async def _resume_factory(
     store: Store,
     deps: Any,
     on_step: OnStep | None,
+    budget: Budget | None,
     span: tracing.Span,
 ) -> Run:
     """Load the answer's run, check the answer fits it, then carry the run on."""
@@ -715,6 +746,7 @@ async def _resume_factory(
         ),
         mission_ref=run.mission_ref,
         on_step=on_step,
+        budget=budget or factory.budget,
         saved=run,
         steps=list(run.steps),
         answers=list(run.answers),
@@ -822,6 +854,8 @@ async def _drive(
             conversations=progress.conversations(station.name) if resume is None else None,
             resume=resume,
             answer=answer,
+            budget=progress.budget,
+            prior_usage=progress.usage,
         )
         feedback, resume, answer = None, None, None
         progress.steps.append(result)
@@ -839,6 +873,30 @@ async def _drive(
 
         if result.outcome == "failed":
             rule = factory.rework_for(station.name)
+            if (
+                rule is not None
+                and rule.identical_failure_limit is not None
+                and _identical_failures(progress, station.name) >= rule.identical_failure_limit
+            ):
+                failed_output = (
+                    await store.get(result.output_ref, station.output_type)
+                    if result.output_ref
+                    else None
+                )
+                reasons = result.decision.reasons if result.decision else ()
+                return await progress.save(
+                    progress.record(
+                        "waiting",
+                        stopped_at=station.name,
+                        waiting=Waiting(
+                            kind="escalation",
+                            station=station.name,
+                            artifact=failed_output.ref if failed_output else None,
+                            output=failed_output.payload if failed_output else None,
+                            reasons=("circuit breaker: identical gate failure repeated", *reasons),
+                        ),
+                    )
+                )
             if rule is not None and progress.reworked[station.name] < rule.limit:
                 progress.reworked[station.name] += 1
                 # The target is the very next station to run, so it alone gets the reasons.
@@ -903,6 +961,22 @@ def _input_of(progress: _Progress, index: int) -> ArtifactRef:
     name = progress.factory.stations[index].name
     step = next(step for step in reversed(progress.steps) if step.station == name)
     return step.input_ref
+
+
+def _identical_failures(progress: _Progress, station: str) -> int:
+    """Count consecutive trailing failed attempts at ``station`` with identical reasons."""
+    station_steps = [step for step in progress.steps if step.station == station]
+    if not station_steps or station_steps[-1].outcome != "failed":
+        return 0
+    latest = station_steps[-1].decision.reasons if station_steps[-1].decision else ()
+    count = 0
+    for step in reversed(station_steps):
+        reasons = step.decision.reasons if step.decision else ()
+        if step.outcome == "failed" and reasons == latest:
+            count += 1
+        else:
+            break
+    return count
 
 
 def _any_failed(progress: _Progress) -> bool:
