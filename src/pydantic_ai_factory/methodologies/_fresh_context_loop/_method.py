@@ -103,9 +103,19 @@ class _IterationHandoffCapture(AbstractCapability[Any]):
 
     id = "fresh_context_loop_capture"
 
-    def __init__(self, iteration: int, sink: list[HandoffNote]) -> None:
+    def __init__(
+        self,
+        iteration: int,
+        sink: list[HandoffNote],
+        *,
+        require_handoff: bool = False,
+        max_retries: int = 1,
+    ) -> None:
         self._iteration = iteration
         self._sink = sink
+        self._require_handoff = require_handoff
+        self._max_retries = max_retries
+        self._retries_used = 0
 
     def get_toolset(self) -> Any:
         ts: FunctionToolset[Any] = FunctionToolset(id="fresh-context-loop-iter")
@@ -123,6 +133,26 @@ class _IterationHandoffCapture(AbstractCapability[Any]):
             return f"Recorded iteration {iteration} handoff."
 
         return ts
+
+    async def after_output_process(
+        self,
+        ctx: RunContext[Any],
+        *,
+        output_context: OutputContext,
+        output: Any,
+    ) -> Any:
+        del output_context
+        if ctx.partial_output or isinstance(output, DeferredToolRequests):
+            return output
+        if not self._require_handoff or self._sink:
+            return output
+        if self._retries_used >= self._max_retries:
+            return output
+        self._retries_used += 1
+        raise ModelRetry(
+            f"Iteration {self._iteration} requires a handoff note. Call record_handoff with "
+            "your summary, completed items, remaining items, and complete flag before finishing."
+        )
 
 
 @dataclass
@@ -285,17 +315,23 @@ class FreshContextLoop(Methodology):
             )
             captured_handoff: list[HandoffNote] = []
             run_caps: list[AbstractCapability[Any]] = [
-                _IterationHandoffCapture(index, captured_handoff)
+                _IterationHandoffCapture(
+                    index,
+                    captured_handoff,
+                    require_handoff=self.require_handoff,
+                    max_retries=self.max_retries,
+                )
             ]
             if self._skills is not None:
                 run_caps.append(self._skills)
 
-            with agent.override(capabilities=run_caps):
-                result = await agent.run(iteration_prompt, deps=deps)
+            result = await agent.run(iteration_prompt, deps=deps, capabilities=run_caps)
 
             last_output = result.output
             handoff = captured_handoff[-1] if captured_handoff else None
-            if done_when is not None:
+            if self.require_handoff and handoff is None:
+                is_done = False
+            elif done_when is not None:
                 verdict = done_when(last_output)
                 is_done = bool(await verdict if inspect.isawaitable(verdict) else verdict)
             else:
