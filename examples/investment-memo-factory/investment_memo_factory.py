@@ -66,7 +66,7 @@ class InvestmentMemo(BaseModel):
     check_size_usd: int
     conviction: Literal["strong_yes", "yes", "pass"]
     risks: list[str] = Field(min_length=1)
-    verified_metrics: list[str] = Field(min_length=1)
+    verified_metrics: list[str] = Field(default_factory=list)
 
 
 def accept_deal_pitch(signals: Sequence[Signal[Any]]) -> Goal | Declined:
