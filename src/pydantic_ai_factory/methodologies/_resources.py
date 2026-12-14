@@ -13,6 +13,7 @@ from typing import Any, Never, cast
 
 from pydantic_ai import RunContext
 from pydantic_ai.capabilities import AbstractCapability, CombinedCapability
+from pydantic_ai.toolsets import AbstractToolset, AgentToolset, CombinedToolset
 from pydantic_ai.workspaces import (
     FileEntry,
     ReadOnlyWorkspace,
@@ -341,3 +342,23 @@ def visit_and_replace_skills(
     changed = copy.copy(capability)
     setattr(changed, attr, updated)
     return changed
+
+
+def toolset_with_skills(
+    toolset: AbstractToolset[Any] | None,
+    skills: AbstractCapability[Any] | None,
+) -> AgentToolset[Any] | None:
+    """Combine a methodology's own toolset with its attached ``Skills`` toolset.
+
+    Exposing the child ``Skills`` toolset from ``get_toolset()`` lets durable engines
+    (such as Temporal) register ``read_skill_file`` at agent construction time, before
+    ``for_run()`` detaches ``_skills`` into a sibling ``CombinedCapability`` entry.
+    """
+    skills_toolset = skills.get_toolset() if skills is not None else None
+    if toolset is None:
+        return skills_toolset
+    if skills_toolset is None:
+        return toolset
+    if isinstance(skills_toolset, AbstractToolset):
+        return CombinedToolset([toolset, cast("AbstractToolset[Any]", skills_toolset)])
+    return toolset

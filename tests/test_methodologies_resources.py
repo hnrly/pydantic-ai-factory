@@ -245,6 +245,24 @@ def test_list_methodologies_and_zero_config_elephant_goldfish() -> None:
     assert isinstance(method, ElephantGoldfish)
 
 
+def test_elephant_goldfish_exposes_read_skill_file_toolset_before_for_run() -> None:
+    method = elephant_goldfish(model="test")
+    toolset = method.get_toolset()
+    assert toolset is not None
+    # Durable runtimes (e.g. Temporal) inspect get_toolset() at agent construction time.
+    inner_ids: list[str] = []
+
+    def _collect(ts: Any) -> None:
+        if getattr(ts, "id", None) is not None:
+            inner_ids.append(ts.id)
+        for child in getattr(ts, "toolsets", ()):
+            _collect(child)
+
+    _collect(toolset)
+    assert "elephant-goldfish" in inner_ids
+    assert any("skills" in ident for ident in inner_ids)
+
+
 def test_pyproject_declares_software_and_evals_meta_extras() -> None:
     root = Path(__file__).resolve().parent.parent
     data = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))

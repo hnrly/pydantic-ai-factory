@@ -22,6 +22,7 @@ from pydantic_ai_factory.methodologies import (
     apply_with_skills,
     attach_skills,
     load_layered_skills,
+    toolset_with_skills,
     visit_and_replace_skills,
 )
 
@@ -185,6 +186,9 @@ class InnerLoopValidation(Methodology):
         )
         fresh._skills = None
         return await attach_skills(fresh, self._skills, ctx)
+
+    def get_toolset(self) -> Any:
+        return toolset_with_skills(None, self._skills)
 
     async def _resolve_config(self, workspace: Workspace) -> ValidationConfig:
         if self.checks:

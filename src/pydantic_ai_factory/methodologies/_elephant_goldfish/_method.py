@@ -32,7 +32,7 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models import Model, ModelRequestContext
 from pydantic_ai.output import OutputContext
-from pydantic_ai.toolsets import AbstractToolset, FunctionToolset
+from pydantic_ai.toolsets import FunctionToolset
 
 from ..._methodology import Methodology, MethodologyDefinitionError
 from ...artifacts import Artifact
@@ -40,6 +40,7 @@ from ...artifacts._artifact import adapter_for
 from ...contracts import Digest, FactoryError, Name, Record, check_name, digest_of
 from ...gates import Evidence, Gate, Verdict, escalate, failed, passed
 from ...stations import AskPerson
+from .._resources import toolset_with_skills
 from ._skills import (
     AUTHOR_SENTENCE,
     METHOD_SKILLS,
@@ -829,9 +830,11 @@ class ElephantGoldfish(Methodology):
             "Nits never block. " + AUTHOR_SENTENCE
         )
 
-    def get_toolset(self) -> AbstractToolset[Any] | None:
+    def get_toolset(self) -> Any:
         if not self.goldfish:
-            return None  # no review: nothing to contest or escalate
+            return toolset_with_skills(
+                None, self._skills
+            )  # no review: nothing to contest or escalate
         toolset: FunctionToolset[Any] = FunctionToolset(id="elephant-goldfish")
 
         @toolset.tool(name="contest")
@@ -858,7 +861,7 @@ class ElephantGoldfish(Methodology):
             """
             return self._answer(finding_id, "escalated", reason)
 
-        return toolset
+        return toolset_with_skills(toolset, self._skills)
 
     def _answerable(self, finding_id: str, note: str) -> tuple[_Rounds, GoldfishReport]:
         """The review state and its findings, once ``finding_id`` may be answered."""

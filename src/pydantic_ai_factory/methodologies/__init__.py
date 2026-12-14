@@ -71,6 +71,7 @@ from ._resources import (
     load_directory_skills,
     load_layered_skills,
     load_packaged_skills,
+    toolset_with_skills,
     visit_and_replace_skills,
 )
 
@@ -148,5 +149,6 @@ __all__ = [
     "load_packaged_skills",
     "packaged_skills",
     "post_filter_findings",
+    "toolset_with_skills",
     "visit_and_replace_skills",
 ]

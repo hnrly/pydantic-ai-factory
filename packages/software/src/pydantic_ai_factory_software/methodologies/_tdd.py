@@ -25,6 +25,7 @@ from pydantic_ai_factory.contracts import Record
 from pydantic_ai_factory.methodologies import (
     apply_with_skills,
     attach_skills,
+    toolset_with_skills,
     visit_and_replace_skills,
 )
 
@@ -239,6 +240,9 @@ class TestDriven(Methodology):
         )
         fresh._skills = None
         return await attach_skills(fresh, self._skills, ctx)
+
+    def get_toolset(self) -> Any:
+        return toolset_with_skills(None, self._skills)
 
     async def after_tool_execute(
         self,

@@ -17,6 +17,7 @@ from pydantic_ai_factory.contracts import Record
 from pydantic_ai_factory.methodologies import (
     apply_with_skills,
     attach_skills,
+    toolset_with_skills,
     visit_and_replace_skills,
 )
 
@@ -107,7 +108,7 @@ class SpecDriven(Methodology):
             satisfied_count = sum(1 for item in report.criteria if item.satisfied)
             return f"Recorded coverage for {satisfied_count}/{len(report.criteria)} criterion(a)."
 
-        return toolset
+        return toolset_with_skills(toolset, self._skills)
 
     async def after_output_validate(
         self,
