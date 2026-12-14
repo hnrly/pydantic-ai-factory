@@ -11,6 +11,7 @@ Every change a user can see is listed here, newest first.
 
 ### Core, control flow & durable runtimes
 
+- Add runtime-agnostic `SignalSink` protocol (`SignalReceipt`, `InProcessSignalSink`), Temporal Signal-With-Start intake (`FactoryIntakeWorkflow`, `TemporalSignalSink`, `register_temporal_intake`, `register_cron_schedule`), and `DBOSSignalSink` (durable DBOS workflow intake with `SetWorkflowID` idempotency). `WebhookTrigger`, `GitHubTrigger`, `SlackTrigger`, `CronTrigger`, and `trigger_router` now accept `sink=` so HTTP/event adapters stay decoupled from runtime mechanics.
 - Upgrade `pydantic-ai-slim`, `pydantic-evals`, and `pydantic-ai-harness` to `2.81.0` / `0.81.0` across the workspace and `examples/software-factory-app`, updating imports for `pydantic_ai_harness.file_system`, `pydantic_ai_harness.docker_container.DockerContainer`, `pydantic_ai_harness.media.FileMediaStore`, and `AbstractCapability.durable_unsupported_reason(spec)`.
 - Introduce `Checkpoint(when=..., approvers=..., reason=...)` for conditional, plain-code human sign-offs on `Station` (`approval=True` remains shorthand for `Checkpoint()`), recording `approvers` and `reason` on `Waiting`.
 - Add `Budget`, `BudgetGuard` (`AbstractCapability` with Explore → Wrap-up → Submit-only phases), `UsageSummary` on `StationResult` and `Run.usage` (with USD cost accounting from Pydantic AI's `RunUsage.cost`), and `Rework(identical_failure_limit=...)` circuit breaker.

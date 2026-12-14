@@ -17,7 +17,7 @@ from pydantic_ai.models import Model
 
 from ..factory._answer import Answer
 from ..factory._dispatch import AlreadyRestarted, Job, JobKind, JobNotFound, JobState
-from ..factory._goal import Goal
+from ..factory._goal import Declined, Goal, Signal
 from ..factory._runner import (
     ApprovalRefused,
     OnStep,
@@ -26,6 +26,7 @@ from ..factory._runner import (
     resume_factory,
     run_factory,
 )
+from ..factory._signal_sink import SignalReceipt
 from ..factory._store import RunConflict, Store
 from ..stations import AgentCallContext, AgentCapabilityHook, Budget
 from ._capabilities import check_durable_capabilities, has_durability_capability
@@ -403,6 +404,29 @@ class DBOSRuntime:
             budget=budget,
         )
 
+    def signal_sink(
+        self,
+        factory: Factory,
+        store: Store,
+        *,
+        deps: Any = None,
+        budget: Budget | None = None,
+        tenant: str | None = None,
+        tags: Sequence[str] = (),
+        start_run: bool = True,
+    ) -> DBOSSignalSink:
+        """Return a :class:`DBOSSignalSink` backed by this :class:`DBOSRuntime`."""
+        return DBOSSignalSink(
+            self,
+            factory,
+            store,
+            deps=deps,
+            budget=budget,
+            tenant=tenant,
+            tags=tags,
+            start_run=start_run,
+        )
+
 
 @dataclass
 class _DBOSDispatcher:
@@ -565,3 +589,141 @@ class _DBOSDispatcher:
             items = [j for j in items if j.run_id in rids]
         items.sort(key=lambda j: j.updated_at, reverse=True)
         return items[:limit]
+
+
+@dataclass
+class _DBOSIntakeBinding:
+    runtime: DBOSRuntime
+    factory: Factory
+    store: Store
+    signal: Signal[Any]
+    scope_key: str
+    deps: Any
+    budget: Budget | None
+    tenant: str | None
+    tags: tuple[str, ...]
+    start_run: bool
+
+
+_INTAKE_BINDINGS: dict[str, _DBOSIntakeBinding] = {}
+_intake_workflow: Any = None
+
+
+def _ensure_intake_workflow() -> Any:
+    global _intake_workflow
+    if _intake_workflow is not None:
+        return _intake_workflow
+    DBOS, _, _ = _import_dbos()
+
+    @DBOS.workflow(name="pydantic_ai_factory.dbos.intake")
+    async def _dbos_intake_workflow(binding_id: str) -> dict[str, Any]:
+        binding = _INTAKE_BINDINGS[binding_id]
+        decision = await binding.factory.intake([binding.signal], store=binding.store)
+        if isinstance(decision, Declined):
+            return {"kind": "declined", "reason": decision.reason}
+        if decision.scope_key is None and binding.scope_key != "default":
+            decision = decision.model_copy(update={"scope_key": binding.scope_key})
+        run_id: str | None = None
+        if binding.start_run:
+            run = await binding.runtime.start(
+                binding.factory,
+                decision,
+                store=binding.store,
+                deps=binding.deps,
+                budget=binding.budget,
+                tenant=binding.tenant,
+                tags=binding.tags,
+            )
+            run_id = run.run_id
+        return {
+            "kind": "goal",
+            "goal_id": decision.id,
+            "run_id": run_id,
+            "decision_json": decision.model_dump_json(),
+        }
+
+    _intake_workflow = _dbos_intake_workflow
+    return _intake_workflow
+
+
+class DBOSSignalSink:
+    """Deliver external :class:`Signal`s through a durable DBOS workflow.
+
+    Uses ``SetWorkflowID`` keyed by ``idempotency_key`` so duplicate webhook or event
+    deliveries resolve to the existing DBOS workflow result rather than starting a
+    second intake or run.
+    """
+
+    def __init__(
+        self,
+        runtime: DBOSRuntime,
+        factory: Factory,
+        store: Store,
+        *,
+        deps: Any = None,
+        budget: Budget | None = None,
+        tenant: str | None = None,
+        tags: Sequence[str] = (),
+        start_run: bool = True,
+    ) -> None:
+        self._runtime = runtime
+        self._factory = factory
+        self._store = store
+        self._deps = deps
+        self._budget = budget
+        self._tenant = tenant
+        self._tags = tuple(tags)
+        self._start_run = start_run
+        self._seen: set[str] = set()
+
+    async def deliver(
+        self,
+        signal: Signal[Any],
+        *,
+        scope_key: str = "default",
+        idempotency_key: str | None = None,
+    ) -> SignalReceipt:
+        """Durably deliver ``signal`` into DBOS intake and return a :class:`SignalReceipt`."""
+        _, SetWorkflowID, _ = _import_dbos()
+        intake_wf = _ensure_intake_workflow()
+        signal_id = idempotency_key or f"sig-{uuid.uuid4().hex[:12]}"
+        workflow_id = (
+            f"intake:{self._factory.name}:{scope_key}:{idempotency_key}"
+            if idempotency_key is not None
+            else f"intake:{self._factory.name}:{scope_key}:{uuid.uuid4().hex[:12]}"
+        )
+        duplicate = idempotency_key is not None and idempotency_key in self._seen
+        binding_id = uuid.uuid4().hex
+        _INTAKE_BINDINGS[binding_id] = _DBOSIntakeBinding(
+            runtime=self._runtime,
+            factory=self._factory,
+            store=self._store,
+            signal=signal,
+            scope_key=scope_key,
+            deps=self._deps,
+            budget=self._budget,
+            tenant=self._tenant,
+            tags=self._tags,
+            start_run=self._start_run,
+        )
+        try:
+            with SetWorkflowID(workflow_id):
+                result: dict[str, Any] = await intake_wf(binding_id)
+        finally:
+            _INTAKE_BINDINGS.pop(binding_id, None)
+        if idempotency_key is not None:
+            self._seen.add(idempotency_key)
+        decision: Goal | Declined | None = None
+        if result.get("kind") == "declined":
+            decision = Declined(str(result.get("reason", "")))
+        elif result.get("kind") == "goal" and isinstance(result.get("decision_json"), str):
+            decision = Goal.model_validate_json(result["decision_json"])
+        run_id = result.get("run_id") if isinstance(result.get("run_id"), str) else None
+        return SignalReceipt(
+            signal_id=signal_id,
+            transport="dbos_workflow",
+            target_id=workflow_id,
+            duplicate=duplicate,
+            decision=decision,
+            run_id=run_id,
+        )

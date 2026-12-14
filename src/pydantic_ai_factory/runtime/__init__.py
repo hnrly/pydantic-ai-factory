@@ -21,19 +21,38 @@ from ._recovery import (
 )
 
 if TYPE_CHECKING:
-    from ._dbos import DBOSRuntime
+    from ._dbos import DBOSRuntime, DBOSSignalSink
     from ._temporal import TemporalRuntime
+    from ._temporal_intake import (
+        CronTickWorkflow,
+        FactoryIntakeWorkflow,
+        TemporalSignalSink,
+        register_cron_schedule,
+        register_temporal_intake,
+        unregister_temporal_intake,
+    )
 
 
 def __getattr__(name: str) -> Any:
-    if name == "DBOSRuntime":
-        from ._dbos import DBOSRuntime
+    if name in {"DBOSRuntime", "DBOSSignalSink"}:
+        from . import _dbos
 
-        return DBOSRuntime
+        return getattr(_dbos, name)
     if name == "TemporalRuntime":
         from ._temporal import TemporalRuntime
 
         return TemporalRuntime
+    if name in {
+        "CronTickWorkflow",
+        "FactoryIntakeWorkflow",
+        "TemporalSignalSink",
+        "register_cron_schedule",
+        "register_temporal_intake",
+        "unregister_temporal_intake",
+    }:
+        from . import _temporal_intake
+
+        return getattr(_temporal_intake, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -42,16 +61,23 @@ __all__ = [
     "AgentCapabilityHook",
     "AgentHistoryHook",
     "CannotRecover",
+    "CronTickWorkflow",
     "DBOSRuntime",
+    "DBOSSignalSink",
     "DurableCapabilityError",
+    "FactoryIntakeWorkflow",
     "FactoryRuntime",
     "InProcessRuntime",
     "TemporalRuntime",
+    "TemporalSignalSink",
     "UnresolvedToolEffectsError",
     "agent_capabilities",
     "check_durable_capabilities",
     "has_durability_capability",
     "recover_run",
+    "register_cron_schedule",
+    "register_temporal_intake",
     "step_persistence_hook",
     "step_run_id",
+    "unregister_temporal_intake",
 ]

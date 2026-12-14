@@ -13,7 +13,7 @@ from typing import Any
 from pydantic import Field
 
 from ..contracts import Name, Record, check_name
-from ..factory import Accept, Dispatcher, Factory, FactoryRuntime, Signal, Store
+from ..factory import Accept, Dispatcher, Factory, FactoryRuntime, Signal, SignalSink, Store
 from ._base import (
     EventToGoal,
     TriggerError,
@@ -130,6 +130,9 @@ class WebhookTrigger:
         body: bytes | str,
         headers: Mapping[str, str] | None = None,
         *,
+        sink: SignalSink | None = None,
+        scope_key: str | None = None,
+        idempotency_key: str | None = None,
         factory: Factory | None = None,
         store: Store | None = None,
         dispatcher: Dispatcher | None = None,
@@ -143,13 +146,20 @@ class WebhookTrigger:
         tags: Sequence[str] = (),
         received_at: datetime | None = None,
     ) -> TriggerResult:
-        """Verify, filter, and deliver one webhook request into intake."""
+        """Verify, filter, and deliver one webhook request into intake or a ``SignalSink``."""
         signal = self.to_signal(body, headers, received_at=received_at)
         if signal is None:
             return TriggerResult(trigger=self.name, status="ignored")
+        key = idempotency_key or signal.payload.delivery_id
+        if key is None:
+            lowered = {k.lower(): v for k, v in (headers or {}).items()}
+            key = lowered.get("x-delivery-id") or lowered.get("x-request-id")
         return await deliver_signal(
             self.name,
             signal,
+            sink=sink,
+            scope_key=scope_key,
+            idempotency_key=key,
             factory=factory,
             store=store,
             dispatcher=dispatcher,
