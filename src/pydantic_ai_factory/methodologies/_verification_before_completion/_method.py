@@ -37,6 +37,9 @@ DEFAULT_MUTATING_TOOL_PATTERNS: tuple[str, ...] = (
     r"\bput\b",
     r"\bpatch\b",
     r"\bmodify\b",
+    r"\bshell\b",
+    r"\bexec\b",
+    r"\bbash\b",
 )
 """Regex patterns recognising tool names that mutate state and invalidate prior verification."""
 
@@ -170,9 +173,10 @@ class VerificationBeforeCompletion(Methodology):
         args: ValidatedToolArgs,
         result: Any,
     ) -> Any:
-        del ctx, tool_def, args
+        del tool_def, args
         if self._checks and _is_mutating_tool(call.tool_name, self.mutating_tool_patterns):
             self._stale = True
+            await self.record(ctx, self._build_report())
         return result
 
     def _build_report(self) -> VerificationReport:
