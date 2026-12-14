@@ -2,37 +2,41 @@
 
 # Pydantic AI Factory
 
-**AI factories that prove their work. Built on Pydantic AI.**
+**Typed, durable AI factories that prove their work. Built on Pydantic AI.**
 
 [![Checks](https://github.com/hnrly/pydantic-ai-factory/actions/workflows/ci.yml/badge.svg)](https://github.com/hnrly/pydantic-ai-factory/actions/workflows/ci.yml)
-[![Python 3.11 to 3.14](https://img.shields.io/badge/python-3.11%20to%203.14-3776ab)](https://github.com/hnrly/pydantic-ai-factory/blob/main/pyproject.toml)
+[![PyPI](https://img.shields.io/pypi/v/pydantic-ai-factory?color=E520E9)](https://pypi.org/project/pydantic-ai-factory/)
+[![Python 3.11–3.14](https://img.shields.io/badge/python-3.11%20to%203.14-3776ab)](https://github.com/hnrly/pydantic-ai-factory/blob/main/pyproject.toml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-E520E9)](https://github.com/hnrly/pydantic-ai-factory/blob/main/LICENSE)
 [![Docs](https://img.shields.io/badge/docs-hnrly.github.io-000)](https://hnrly.github.io/pydantic-ai-factory/)
 
 </div>
 
-An agent saying it finished is not the same as the work being right. Pydantic AI Factory is a Python library that separates the two. A factory takes a goal, moves the work through stations, and lets plain-code gates judge the recorded evidence before a person approves the result. Your agents stay ordinary Pydantic AI agents.
+An agent saying it finished is not the same as the work being right. **Pydantic AI Factory** is a Python library that keeps those two questions apart. A factory takes a `Goal`, moves work through typed `Station`s, lets plain-code `Gate`s judge recorded evidence, and pauses at human `Checkpoint`s before shipping — running in-process or durably on DBOS or Temporal. Your agents stay ordinary Pydantic AI agents.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/hnrly/pydantic-ai-factory/main/.github/assets/factory-dark.svg">
   <img alt="01 Goal, what to commit to. 02 Station, agents do the work. 03 Gate, code reads the evidence: if it fails, the work goes back to the station. 04 Approval, a person signs off." src="https://raw.githubusercontent.com/hnrly/pydantic-ai-factory/main/.github/assets/factory-light.svg">
 </picture>
 
-## Build a factory of your own
+> **Pre-release (`0.4.0`, alpha).** The public API and stored formats are still stabilising, so breaking changes may be made in `0.x` releases before `1.0`. Every breaking change is documented in the [changelog](https://github.com/hnrly/pydantic-ai-factory/blob/main/CHANGELOG.md). `pydantic-ai-factory-software` is **experimental**.
 
-Install the generic core (and your model provider extra) from PyPI:
+## 30-second quickstart
+
+Install the generic core and your model provider extra from PyPI:
 
 ```bash
 pip install pydantic-ai-factory "pydantic-ai-slim[anthropic]"
 export ANTHROPIC_API_KEY=...
 ```
 
-Wrap any Pydantic AI agent in a typed station, add a plain-code gate, and run a goal through a `Factory`:
+Wrap any Pydantic AI agent in a typed station, add a plain-code gate and a human checkpoint, and run a goal through a `Factory`:
 
 ```python
 from pydantic_ai import Agent
 from pydantic_ai_factory import (
     Artifact,
+    Checkpoint,
     Evidence,
     Factory,
     MemoryStore,
@@ -54,67 +58,96 @@ def has_headline(output: Artifact[str], evidence: Evidence) -> Verdict:
     return failed("missing '# ' headline")
 
 
-@station(gate=has_headline)
+@station(gate=has_headline, approval=Checkpoint(reason="Sign off before publishing"))
 async def draft(ctx: StationContext, goal: str) -> str:
     return (await ctx.run_agent(writer, goal)).output
 
 
 factory = Factory(name="notes", stations=(draft,))
-run = factory.run_sync("Announce v0.2.0.", store=MemoryStore())
+store = MemoryStore()
+
+waiting = factory.run_sync("Announce v0.4.0.", store=store)
+print(waiting.outcome, waiting.waiting.kind)
+#> waiting approval
+
+done = factory.resume_sync(waiting.approve(by="ada"), store=store)
+print(done.outcome)
+#> passed
 ```
 
-See [Getting started](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/getting-started.md) for a full multi-station factory with approvals and `SQLiteStore`.
+Read [Getting started](https://hnrly.github.io/pydantic-ai-factory/getting-started/) for a multi-station factory with Pydantic AI Harness `Coder`, read-only review, and `SQLiteStore`.
 
-## Try the software factory
+## Mental model
 
-`pydantic-ai-factory-software` is a ready-made four-station software factory (Design, Build, Quality, Release) built on the core, with presets (`standard`, `tdd-strict`, `fast-fix`, `minimal`) and isolated git-worktree or Docker workspaces.
+Did the station run? Did its output pass a gate that reads real evidence? A factory records both facts separately and never lets a model decide its own gate.
+
+| Concept | Role in a factory |
+|---|---|
+| `Goal` | What the factory commits to: objective, measurable `Criterion` records, constraints, `out_of_scope`, and `goal.as_capability()` for Pydantic AI Harness `Goal`. |
+| `Signal` | Typed external work arriving via webhooks, cron, GitHub, or Slack, routed through `SignalSink` (`InProcessSignalSink`, `DBOSSignalSink`, `TemporalSignalSink`) into `Factory.intake`. |
+| `Factory` | Frozen, statically validated definition of stations, bounded `Rework`, `Route` branching, `Parallel` fan-out, and `Budget` limits. |
+| `Station` | One bounded job with typed input and output; runs zero, one, or several ordinary Pydantic AI agents via `ctx.run_agent(...)`. |
+| `Gate` | Plain Python code that judges recorded `Evidence` and returns a `Verdict` (`passed` or `failed`). A model never decides a gate. |
+| `Checkpoint` | Conditional plain-code human sign-off (`approval=True` is shorthand for `Checkpoint()`), recording `approvers`, `reason`, and structured `FeedbackUnit`s. |
+| `Artifact` | Immutable, content-addressed record of every station output and piece of evidence, persisted in `MemoryStore`, `LocalStore`, `SQLiteStore`, `PostgresStore`, or `ObjectArtifactStore`. |
+| `Methodology` | A Pydantic AI `AbstractCapability` with a name, version, bundled default skills, recorded evidence, and a plain-code gate (`ElephantGoldfish`, `CompartmentalizedReview`, `HoldoutVerification`, `AdversarialRefinement`). |
+| `FactoryRuntime` | Execution backend chosen at call time: `InProcessRuntime` (with Harness `StepPersistence` crash recovery), `DBOSRuntime`, or workflow-level `TemporalRuntime` (`FactoryRunWorkflow`). |
+
+"Capability" always means Pydantic AI's own `AbstractCapability`. The library adds no second meaning.
+
+## Install matrix
+
+`pydantic-ai-factory` is the generic core (no software words, zero imports from domain packages). Companion packages and infrastructure adapters install as clean extras:
+
+| Install command | Adds |
+|---|---|
+| `pip install pydantic-ai-factory` | Generic core: `Factory`, `Station`, `Gate`, `Checkpoint`, `Goal`, `Signal`, `Budget`, `Route`, `Parallel`, `InProcessRuntime`, `SQLiteStore`, zero-config core methodologies |
+| `pip install "pydantic-ai-factory[software]"` | **Experimental** four-station `SoftwareFactory` (`pydantic-ai-factory-software`): Design, Build, Quality, Release, presets, workspaces, and `factory` CLI |
+| `pip install "pydantic-ai-factory[evals]"` | Evaluation framework (`pydantic-ai-factory-evals`): 3-port harness, simulated stakeholder, Git-SHA replay benchmarks, Pareto frontiers, production scorers, paper-cut collector |
+| `pip install "pydantic-ai-factory[dbos]"` | Durable execution via `DBOSRuntime` & `DBOSSignalSink` on Pydantic AI `DBOSDurability` |
+| `pip install "pydantic-ai-factory[temporal]"` | Durable execution via `TemporalRuntime` (`FactoryRunWorkflow`) & `TemporalSignalSink` on Pydantic AI `TemporalDurability` |
+| `pip install "pydantic-ai-factory[postgres]"` | Production `PostgresStore` with JSONB runs, CAS writes, `v1` schema migrations, and pruning |
+| `pip install "pydantic-ai-factory[s3]"` | `ObjectArtifactStore` backed by Pydantic AI Harness `S3MediaStore` (S3 / R2 / GCS) |
+| `pip install "pydantic-ai-factory[web]"` | FastAPI web board (`board_app`) with live SSE, RBAC (`CheckpointAuthorizer`), secret redaction, and `trigger_router` |
+| `pip install "pydantic-ai-factory[ofs]"` | Open Factory Spec `v0.1` YAML loader/exporter (`load_ofs`, `export_ofs`) compiled via Pydantic AI `AgentSpec` |
+| `pip install "pydantic-ai-factory[coder]"` | Pydantic AI Harness `Coder` file-editing and shell tools for code-writing stations |
+
+## Try the Software Factory (experimental)
+
+`pydantic-ai-factory-software` is an **experimental** four-station software factory (**Design → Build → Quality → Release**) built on the core, with presets (`standard`, `tdd-strict`, `fast-fix`, `minimal`) and isolated git-worktree, Docker, or cloud-sandbox workspaces.
 
 ```bash
 pip install "pydantic-ai-factory[software]"
 factory run "A to-do list web page where I can add tasks and tick them off." --offline
 ```
 
-That drafts a design for a to-do list web page, has fresh reviewers check it, and asks you to approve it. It needs no model key. In Python it is four lines:
+That drafts a design, runs fresh reviewers under Elephant Goldfish, and asks you to approve it — with no model key required. In Python:
 
 ```python
 from pydantic_ai_factory import MemoryStore
 from pydantic_ai_factory_software import SoftwareFactory
 
 software = SoftwareFactory("anthropic:claude-opus-5-5")
-run = software.run_sync("A to-do list web page where I can add tasks and tick them off.", store=MemoryStore())
+run = software.run_sync(
+    "A to-do list web page where I can add tasks and tick them off.",
+    store=MemoryStore(),
+)
+print(run.waiting.kind, run.waiting.output.title)
+#> approval To-do list
 ```
 
-[The software factory](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/software-factory.md) explains what this command did.
+See [The software factory](https://hnrly.github.io/pydantic-ai-factory/software-factory/) for all four stations, presets, and workspace isolation.
 
-> **Status: pre-release `0.4` (alpha).** `pydantic-ai-factory` is the generic core; `pydantic-ai-factory-software` and `pydantic-ai-factory-evals` ship alongside it in the same workspace. The public API and stored formats are still stabilising, so breaking changes may be made in `0.x` releases; see the [changelog](https://github.com/hnrly/pydantic-ai-factory/blob/main/CHANGELOG.md) for every change.
+## Documentation
 
-## Why a factory
+Full documentation lives at **[hnrly.github.io/pydantic-ai-factory](https://hnrly.github.io/pydantic-ai-factory/)**:
 
-Did the station run? Did its output pass a gate that reads real evidence? A factory keeps those two questions apart, and keeps the records that answer them. That is what this library adds on top of Pydantic AI's agents and capabilities.
-
-| Idea | What it means here |
-|---|---|
-| Goal | What the factory commits to, with measurable success criteria. A string becomes one. |
-| Factory | A named, ordered list of stations, with bounded rework. |
-| Station | One bounded job with typed input and output. It names the agents it runs, if any. |
-| Gate | Plain code that judges recorded evidence. A model never decides a gate. |
-| Artifact | An unchangeable, content-addressed record of what a station handed on. |
-| Methodology | A Pydantic AI capability with a name, a version, the evidence it records and a gate that judges it. |
-
-"Capability" always means Pydantic AI's own `AbstractCapability`. The library adds no second meaning.
-
-## What is here today
-
-- [Getting started](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/getting-started.md).
-- [The software factory](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/software-factory.md) with [Design](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/design-station.md), [Build](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/build-station.md), [Quality](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/quality-station.md), and [Release](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/release-station.md) stations.
-- Concepts: [factories](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/factories.md), [stations](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/stations.md), [agents in stations](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/agents.md), [gates](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/gates.md), [approvals](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/approvals.md), [stores](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/stores.md), [runtime](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/runtime.md), [goals and signals](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/goals.md), and [methodologies](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/methodologies.md).
-- Operate: [operating & security hardening](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/operating.md), [deploying](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/deploying.md), [web board](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/board.md), [triggers](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/triggers.md), [Open Factory Spec](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/ofs.md), and [observability](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/observability.md).
-- Methodologies that ship: [Elephant Goldfish](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/elephant-goldfish.md), `CompartmentalizedReview`, `HoldoutVerification`, and `AdversarialRefinement`, plus a non-software [Compliance Review reference factory](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/compliance-review).
-- [Measuring factories and stations](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/evals.md) and [Software Factory Evals](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/measuring.md): Git-SHA replay benchmarks, Pareto frontiers, and continuous production scorers.
-- Three distributions in one workspace: `pydantic-ai-factory` (generic core with `[software]`, `[evals]`, `[postgres]`, `[s3]`, `[dbos]`, `[temporal]`, `[web]`, `[ofs]`, and `[coder]` extras), `pydantic-ai-factory-software`, and `pydantic-ai-factory-evals`. The core never imports a domain or sibling package.
-- Formatting, linting, strict typing, tests, import-rule checks, a 100-run concurrent load test (`scripts/load_test.py`), release checks (`scripts/release_check.py`), and a keep-out scan (`scripts/keep_out_scan.py`).
-
-The [roadmap](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/roadmap.md) says what comes next.
+- **Start here**: [Overview](https://hnrly.github.io/pydantic-ai-factory/) · [Getting started](https://hnrly.github.io/pydantic-ai-factory/getting-started/)
+- **Core concepts**: [Factories](https://hnrly.github.io/pydantic-ai-factory/factories/) · [Stations](https://hnrly.github.io/pydantic-ai-factory/stations/) · [Agents](https://hnrly.github.io/pydantic-ai-factory/agents/) · [Gates](https://hnrly.github.io/pydantic-ai-factory/gates/) · [Approvals & Checkpoints](https://hnrly.github.io/pydantic-ai-factory/approvals/) · [Goals & Signals](https://hnrly.github.io/pydantic-ai-factory/goals/) · [Runtimes (DBOS & Temporal)](https://hnrly.github.io/pydantic-ai-factory/runtime/) · [Stores](https://hnrly.github.io/pydantic-ai-factory/stores/) · [Methodologies](https://hnrly.github.io/pydantic-ai-factory/methodologies/)
+- **Software Factory (experimental)**: [Overview](https://hnrly.github.io/pydantic-ai-factory/software-factory/) · [Design](https://hnrly.github.io/pydantic-ai-factory/design-station/) · [Build](https://hnrly.github.io/pydantic-ai-factory/build-station/) · [Quality](https://hnrly.github.io/pydantic-ai-factory/quality-station/) · [Release & Presets](https://hnrly.github.io/pydantic-ai-factory/release-station/)
+- **Operate & measure**: [Operating & security](https://hnrly.github.io/pydantic-ai-factory/operating/) · [Deploying](https://hnrly.github.io/pydantic-ai-factory/deploying/) · [Web board](https://hnrly.github.io/pydantic-ai-factory/board/) · [Triggers](https://hnrly.github.io/pydantic-ai-factory/triggers/) · [Open Factory Spec](https://hnrly.github.io/pydantic-ai-factory/ofs/) · [Observability](https://hnrly.github.io/pydantic-ai-factory/observability/) · [Evals](https://hnrly.github.io/pydantic-ai-factory/evals/) · [Software Factory Evals](https://hnrly.github.io/pydantic-ai-factory/measuring/)
+- **Examples**: [Compliance Review reference factory](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/compliance-review) (non-software, built solely on the core) · [Software Factory web app](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/software-factory-app)
+- **Project**: [Roadmap](https://hnrly.github.io/pydantic-ai-factory/roadmap/) · [Decisions](https://hnrly.github.io/pydantic-ai-factory/decisions/) · [Changelog](https://github.com/hnrly/pydantic-ai-factory/blob/main/CHANGELOG.md) · [Security](https://github.com/hnrly/pydantic-ai-factory/blob/main/SECURITY.md)
 
 ## Develop
 
@@ -128,10 +161,11 @@ uv run pyright
 uv run lint-imports
 uv run pytest
 uv run python scripts/keep_out_scan.py
-npm --prefix site ci && npm --prefix site run build   # the docs site; needs Node 22
+npm --prefix web/board ci && npm --prefix web/board run build  # the web board; needs Node 22
+npm --prefix site ci && npm --prefix site run build            # the docs site; needs Node 22
 ```
 
-See [Contributing](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/contributing.md) for how changes are shaped and reviewed.
+See [Contributing](https://hnrly.github.io/pydantic-ai-factory/contributing/) for how changes are shaped and reviewed.
 
 ## Licence
 

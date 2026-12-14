@@ -341,6 +341,10 @@ SCRIPTS: dict[str, Script] = {
     "docs/design-station.md": SOFTWARE,
     "docs/measuring.md": {},
     "docs/evals.md": {},
-    "README.md": SOFTWARE,
+    "README.md": {
+        **SOFTWARE,
+        "writer": ["# Pydantic AI Factory v0.4.0\n\nTyped, durable AI factories on Pydantic AI."],
+    },
     "packages/software/README.md": SOFTWARE,
+    "packages/evals/README.md": {},
 }

@@ -2,7 +2,7 @@
 
 Every change a user can see is listed here, newest first.
 
-## Unreleased
+## 0.4.0 (2026-12-14)
 
 ### Breaking changes
 
@@ -32,7 +32,7 @@ Every change a user can see is listed here, newest first.
 
 ### Storage, schema migrations & versioned draining
 
-- Add production storage: `PostgresStore` (`[postgres]` extra, JSONB runs with indexed columns, CAS `put_run`, and optional external `artifact_store`), `ObjectArtifactStore` (`[s3]` extra, composing natively with Pydantic AI Harness `MediaStore` / `S3MediaStore`), rich `list_runs` filters (`tenant`, `tags`, `mission_id`) with `Run.tenant` / `Run.tags`, and `store.prune()` (`PruneResult`) across all stores preserving active runs and referenced artifacts.
+- Add production storage: `PostgresStore` (`[postgres]` extra, JSONB runs with indexed columns, CAS `put_run`, and optional external `artifact_store`), `ObjectArtifactStore` (`[s3]` extra, composing natively with Pydantic AI Harness `MediaStore` / `S3MediaStore`), rich `list_runs` filters (`tenant`, `tags`, `goal_id`) with `Run.tenant` / `Run.tags`, and `store.prune()` (`PruneResult`) across all stores preserving active runs and referenced artifacts.
 - Add `v1` schema migration framework (`RUN_SCHEMA_VERSION`, `ARTIFACT_SCHEMA_VERSION`, `SQLITE_SCHEMA_VERSION`, `POSTGRES_SCHEMA_VERSION`, `SchemaMigration`, `SchemaRegistry`, `DEFAULT_RUN_MIGRATIONS`, `DEFAULT_ARTIFACT_MIGRATIONS`, `decode_run_migrated`, `decode_artifact_migrated`, `SQLiteStore.schema_version()`/`migrate()`, `PostgresStore.schema_version()`/`migrate()`, and `run_migrations`/`artifact_migrations` support across `MemoryStore`, `LocalStore`, `SQLiteStore`, `PostgresStore`, and `ObjectArtifactStore`) plus `VersionedFactory` (`DrainReport`, `VersionDrainStatus`, `ShapeDiff`, `compare_shapes`, `UnknownFactoryVersion`) so in-flight runs drain on their pinned `FactoryShape` while new runs start on `current`.
 
 ### Security hardening, load testing & release verification
@@ -52,7 +52,7 @@ Every change a user can see is listed here, newest first.
 
 ### Triggers, Web Board & Open Factory Spec
 
-- Add `pydantic_ai_factory.triggers` with `WebhookTrigger`, `CronTrigger` (`CronSchedule`), `GitHubTrigger`, `SlackTrigger`, typed event records (`WebhookEvent`, `CronEvent`, `GitHubEvent`, `SlackEvent`), `TriggerResult`, `TriggerError`, `TriggerSignatureError`, and optional FastAPI `trigger_router` for typed `Signal` / `Mission` intake.
+- Add `pydantic_ai_factory.triggers` with `WebhookTrigger`, `CronTrigger` (`CronSchedule`), `GitHubTrigger`, `SlackTrigger`, typed event records (`WebhookEvent`, `CronEvent`, `GitHubEvent`, `SlackEvent`), `TriggerResult`, `TriggerError`, `TriggerSignatureError`, and optional FastAPI `trigger_router` for typed `Signal` / `Goal` intake.
 - Upgrade the web board (`[web]`): live SSE updates (`GET /api/board/events`), RBAC with `Actor(id, roles)`, `Authorizer`, `CheckpointAuthorizer`, and `UnauthorizedAnswerError` (HTTP 403 on unauthorized checkpoint answers), cost and budget badges on board cards, and runtime-backed `RuntimeDispatcher` (`InProcessRuntime.as_dispatcher()` / `runtime_dispatcher()`).
 - Add optional Open Factory Spec `v0.1` interop (`pydantic-ai-factory[ofs]`, `pydantic_ai_factory.ofs`): `OFSSpec`, `load_ofs`, `loads_ofs`, `parse_ofs`, `compile_ofs`, `export_ofs`, `dumps_ofs`, and `dump_ofs` for `factory.yaml` with `x-pydantic-factory:` extensions, compiling workers onto Pydantic AI's native `AgentSpec` / `Agent.from_spec()`.
 

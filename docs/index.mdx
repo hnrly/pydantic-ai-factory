@@ -1,10 +1,10 @@
 ---
 title: Pydantic AI Factory
-description: Composable, evidence-driven AI factories built on Pydantic AI.
+description: Typed, durable AI factories that prove their work. Built on Pydantic AI.
 template: splash
 hero:
-  title: <span class="hn-lead">From a mission to</span> work you can trust.
-  tagline: Typed stations. Gates that read evidence. Methodologies you can measure. Built on Pydantic AI.
+  title: <span class="hn-lead">From a goal to</span> work you can trust.
+  tagline: Typed stations. Plain-code gates. Durable runtimes. Built on Pydantic AI.
   actions:
     - text: Get started
       link: /pydantic-ai-factory/getting-started/
@@ -16,31 +16,46 @@ hero:
 
 import { Card, CardGrid } from '@astrojs/starlight/components';
 
-<p class="hn-eyebrow"><b>Alpha, v0.4</b> · built in public, one small pull request at a time</p>
+<p class="hn-eyebrow"><b>Pre-release, v0.4.0 (alpha)</b> · built in public on Pydantic AI</p>
 
-Pydantic AI Factory is a Python library for building AI factories. A factory is a repeatable production system. It takes a mission, moves the work through stations, and proves each result with evidence before a person approves it. Your agents stay ordinary Pydantic AI agents; the factory adds the record of what they produced, how it was judged and who approved it.
+Pydantic AI Factory is a Python library for building repeatable, evidence-driven AI factories. A factory takes a `Goal` (or external `Signal`s), moves work through typed `Station`s, proves each result with plain-code `Gate`s, and pauses at human `Checkpoint`s before shipping. Your agents stay ordinary Pydantic AI agents; the factory adds the record of what they produced, how it was judged, and who approved it.
 
-Install it with `pip install pydantic-ai-factory`. The public API and stored formats are still stabilising, so breaking changes may be made in `0.x` releases until the API settles. These pages grow with the code: each pull request adds the page for what it builds, and every Python sample is run by the test suite.
+Install the generic core with `pip install pydantic-ai-factory`. The public API and stored formats are still stabilising, so breaking changes may be made in `0.x` releases before `1.0`. Every Python sample in these docs is executed and checked by the test suite.
 
 <CardGrid>
   <Card title="Ran is not passed" icon="approve-check">
     A station finishing is one fact. Its output passing a gate is another. The
-    design records both, and never lets a check that did not run count as a pass.
+    library records both separately, and never lets a model decide a gate or a
+    check that did not run count as a pass.
   </Card>
   <Card title="Agents are optional" icon="puzzle">
-    A station is a typed contract. It may use one agent, several, or none. Plain
-    Python is as welcome as a model.
+    A station is a typed contract. It may run one Pydantic AI agent, several, or
+    none. Plain Python is as welcome as a model.
+  </Card>
+  <Card title="Durable by composition" icon="rocket">
+    Run in-process with Pydantic AI Harness <code>StepPersistence</code> crash
+    recovery, or scale out on <code>DBOSRuntime</code> or workflow-level
+    <code>TemporalRuntime</code> without changing your factory definition.
   </Card>
   <Card title="A methodology is not a prompt" icon="open-book">
-    A methodology is a capability whose work can be checked: it records
-    evidence as the agent works, and a gate reads it.
+    A methodology is a Pydantic AI <code>AbstractCapability</code> with bundled
+    default skills, recorded evidence, and a plain-code gate — zero
+    <code>skills_dir</code> setup required.
+  </Card>
+  <Card title="Goals and signals" icon="email">
+    Commit to structured <code>Goal</code>s (composable with Pydantic AI Harness
+    <code>Goal</code>), and ingest webhooks, cron, GitHub, or Slack events
+    through <code>SignalSink</code>.
   </Card>
   <Card title="One meaning per word" icon="pencil">
     Pydantic AI already has a "capability". Here the word means that and nothing
-    else. Every word the factory adds has its own page under Concepts.
+    else. Every concept the factory adds has its own page under Concepts.
   </Card>
 </CardGrid>
 
-## Where it is going
+## What ships in 0.4.0
 
-The first factory is the [software factory](software-factory.md). Its first station, [Design](design-station.md), turns a short mission into a reviewed design that a person approves. [Getting started](getting-started.md) builds a small factory of your own in a few lines. Build, Quality and Release follow, one station at a time; the [roadmap](roadmap.md) says what comes next.
+- **Generic core (`pydantic-ai-factory`)**: [Getting started](getting-started.md) builds a two-station factory in a few lines, with optional extras for `[dbos]`, `[temporal]`, `[postgres]`, `[s3]`, `[web]`, `[ofs]`, and `[coder]`.
+- **Software Factory (`pydantic-ai-factory-software`, experimental)**: a ready-made four-station factory ([Design](design-station.md), [Build](build-station.md), [Quality](quality-station.md), [Release](release-station.md)) with presets and isolated workspaces. See [The software factory](software-factory.md).
+- **Evaluation framework (`pydantic-ai-factory-evals`)**: three-port evaluation harness, Git-SHA replay benchmarks, Pareto frontiers, and continuous production scorers. See [Measuring factories and stations](evals.md).
+- **Non-software reference**: the [Compliance Review reference factory](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/compliance-review) builds a complete domain factory on the generic core alone. See the [roadmap](roadmap.md) for what comes next.

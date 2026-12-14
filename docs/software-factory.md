@@ -1,13 +1,17 @@
 ---
 title: The software factory
-description: A ready-made factory that turns a goal into reviewed, approved software, one station at a time.
+description: An experimental four-station factory (Design, Build, Quality, Release) that turns a goal into reviewed, verified pull requests.
 ---
 
 # The software factory
 
-The software factory is a composable factory for building software, made from the same parts as the one on [Getting started](getting-started.md). It lives in its own package, `pydantic-ai-factory-software`, and ships four stations: [Design](design-station.md), [Build](build-station.md), [Quality](quality-station.md), and [Release](release-station.md).
+> **Experimental (`0.4.0`).** `pydantic-ai-factory-software` is an experimental domain package built on the generic core. Its APIs, stations, and methodology packs may evolve quickly in `0.x` releases.
+
+The software factory is a composable four-station factory (**Design → Build → Quality → Release**) built from the same primitives as [Getting started](getting-started.md). It ships in its own package, `pydantic-ai-factory-software`, bridged by the core `[software]` meta-extra.
 
 ```bash
+pip install "pydantic-ai-factory[software]" "pydantic-ai-slim[anthropic]"
+# or directly:
 pip install "pydantic-ai-factory-software[anthropic]"
 ```
 
@@ -41,14 +45,14 @@ print(run.waiting.output.title)
 #> To-do list
 ```
 
-## The stations
+## The four stations
 
-| Station | Does | Status |
-|---|---|---|
-| [Design](design-station.md) | Drafts a design grounded in the repository and waits for a person to approve it. | Ready |
-| [Build](build-station.md) | Builds the approved design in an isolated workspace. | Ready |
-| [Quality](quality-station.md) | Runs clean-room checks, compartmentalised review, and Green Lane risk checks. | Ready |
-| [Release](release-station.md) | Delivers the change as pull requests with check evidence for a person to merge. | Ready |
+| Station | Output | Does | Status |
+|---|---|---|---|
+| [Design](design-station.md) | `Design` | Drafts a design grounded in the repository and waits for a person to approve it. | Ready (experimental) |
+| [Build](build-station.md) | `BuildBundle` | Builds the approved design in an isolated workspace (`GitWorktreeWorkspace`, `DockerWorkspace`, or cloud sandbox). | Ready (experimental) |
+| [Quality](quality-station.md) | `QualityReport` | Runs clean-room checks, `CompartmentalizedReview`, optional `HoldoutVerification`, and deterministic `RiskPolicy` Green Lane checks. | Ready (experimental) |
+| [Release](release-station.md) | `ReleaseReport` | Delivers the change as single or `StackedPRs` pull requests via `GitHubForge` with check evidence for a person to merge. | Ready (experimental) |
 
 ## Composable methodology packs
 
@@ -74,19 +78,19 @@ print(stripped.methodologies()["design"])
 #> ()
 ```
 
-Available packs: `bare()`, `default_methodologies()`, `superpowers()`, `spec_kit(constitution=..., delta_mode=...)`, `compound()`, `bug_fix()`, and `rigorous()`. Every station builder (`design_station`, `build_station`, `quality_station`, `release_station`) also accepts a uniform `methods=` sequence of Pydantic AI capabilities.
+Available packs: `bare()`, `default_methodologies()`, `superpowers()`, `spec_kit(constitution=..., delta_mode=...)`, `compound()`, `bug_fix()`, and `rigorous()`. Every station builder (`design_station`, `build_station`, `quality_station`, `release_station`) also accepts a uniform `methods=` sequence of Pydantic AI capabilities, and `SoftwareFactory.from_preset("standard" | "tdd-strict" | "fast-fix" | "minimal", ...)` remains available for named presets.
 
 ## Options
 
 | Option | Default | Means |
 |---|---|---|
 | `model` | `PYDANTIC_AI_FACTORY_MODEL` or `anthropic:claude-opus-5-5` | The model used by stations you do not override. |
-| `workspace` | none | Workspace capability (such as `LocalWorkspace(path)` or `GitWorktreeWorkspace(repo)`). Grounds Design read-only and wires Build and Quality automatically. |
+| `workspace` | none | Workspace capability (such as `LocalWorkspace(path)`, `GitWorktreeWorkspace(repo)`, or `DockerWorkspace(...)`). Grounds Design read-only and wires Build and Quality automatically. |
 | `methodologies` | `default_methodologies()` | A frozen `SoftwareMethodologies` pack (combined with `|`), or `bare()` to strip all methodologies. |
 | `checks` | `()` | `(name, command)` checks passed to Build `InnerLoopValidation` and Quality clean-room runs. |
 | `forge` | none | Forge implementation (such as `GitHubForge`) that wires Release to open PRs with check evidence. |
 | `design`, `build`, `quality`, `release` | built from `methodologies` | Explicit station overrides when you want full control over a station. |
-| `repairs` | 2 | How many rework attempts each station gets before escalating to a person. |
+| `repairs` | `2` | How many rework attempts each station gets before escalating to a person. |
 | `accept` | none | A callable `(signals) -> Goal \| Declined` that reads [signals](goals.md#signals) and returns a goal. |
 
 ## Your own Design station

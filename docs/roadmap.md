@@ -9,7 +9,7 @@ This page says what the library can do today and what comes next. The library is
 
 ## Today
 
-The upcoming `0.4` release covers the generic core, durable runtimes, production storage, the full four-station Software Factory, event triggers, the web board, Open Factory Spec interop, evaluation tooling, security hardening, and a non-software reference factory. The library is still pre-1.0, and breaking changes may be made in `0.x` releases until the API stabilises.
+The `0.4.0` pre-release covers the generic core, durable runtimes, production storage, the full four-station Software Factory (experimental), event triggers, the web board, Open Factory Spec interop, evaluation tooling, security hardening, and a non-software reference factory. The library is still pre-1.0, and breaking changes may be made in `0.x` releases until the API stabilises.
 
 | You can | Read |
 |---|---|
@@ -39,7 +39,7 @@ The upcoming `0.4` release covers the generic core, durable runtimes, production
 Some things are left out on purpose.
 
 - **Autonomy by default.** A person approves. The library records who, what and when. Stations that act without approval will always be a choice you make explicitly.
-- **A workflow engine.** A factory runs in-process. Durable execution will come from adapters to engines that already exist. The optional `serve` module ships one simple queue, `SQLiteDispatcher`, and a worker for it, so that a factory can be served without writing a queue. It never retries, and it holds no workflow state beyond one row per job.
+- **A workflow engine.** A factory runs in-process by default. Durable execution comes from adapters to engines that already exist (`DBOSRuntime` and `TemporalRuntime`). The optional `serve` module ships one simple queue, `SQLiteDispatcher`, and a worker for it, so that a factory can be served without writing a queue. It never retries, and it holds no workflow state beyond one row per job.
 - **An agent framework.** Pydantic AI is the agent framework. This library is the layer above it.
 - **Self-modifying factories.** A factory may propose a change to a methodology from what it has learned. It does not apply one without a person.
 
