@@ -138,9 +138,9 @@ The designer may contest a finding instead of fixing it. Then a person decides. 
 
 ```python
 from pydantic_ai_factory import MemoryStore
-from pydantic_ai_factory_software import SoftwareFactory
+from pydantic_ai_factory_software import SoftwareFactory, rigorous
 
-software = SoftwareFactory("anthropic:claude-opus-5-5")
+software = SoftwareFactory("anthropic:claude-opus-5-5", methodologies=rigorous())
 store = MemoryStore()
 
 run = software.run_sync("A to-do list page. Keep it to one file.", store=store)

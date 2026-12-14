@@ -67,13 +67,14 @@ def factory_arm(
 ) -> SoftwareFactory:
     """The factory one arm runs, built from the software package's public names only.
 
-    With ``review``, the shipped ``SoftwareFactory`` unchanged. Without it, the same
-    factory whose Design station's method is Elephant Goldfish with no goldfish.
+    With ``review``, the Design station with its full Elephant Goldfish review. Without it,
+    the same Design station whose method is Elephant Goldfish with no goldfish.
     """
     if review:
-        return SoftwareFactory(model, workspace=workspace)
+        reviewed = design_station(model, workspace=workspace)
+        return SoftwareFactory(model, design=reviewed)
     simple = design_station(model, method=ElephantGoldfish(goldfish=()), workspace=workspace)
-    return SoftwareFactory(model, workspace=workspace, design=simple)
+    return SoftwareFactory(model, design=simple)
 
 
 def rendered(output: Any) -> str:

@@ -40,6 +40,7 @@ from pydantic_ai_factory.methodologies import GoldfishReport
 from . import offline_model
 from ._design import Design
 from ._factory import SoftwareFactory
+from ._packs import METHODOLOGY_PACK_NAMES, resolve_methodology_pack
 
 PASSED, ENDED, USAGE, WAITING = 0, 1, 2, 3
 DEFAULT_MODEL = "anthropic:claude-opus-5-5"
@@ -71,6 +72,14 @@ def _parser() -> argparse.ArgumentParser:
         )
         command.add_argument(
             "--offline", action="store_true", help="use a scripted model; no key needed"
+        )
+        command.add_argument(
+            "--methodology",
+            default=None,
+            help=(
+                "methodology pack(s) to apply, joined with '+' or '|' "
+                f"(choices: {', '.join(METHODOLOGY_PACK_NAMES)}; e.g. superpowers+compound)"
+            ),
         )
         store(command)
         command.add_argument(
@@ -107,8 +116,13 @@ def _parser() -> argparse.ArgumentParser:
 
 def _factory(args: argparse.Namespace) -> SoftwareFactory:
     model: Model | str = offline_model() if args.offline else str(args.model)
+    pack = (
+        resolve_methodology_pack(str(args.methodology), model=model)
+        if getattr(args, "methodology", None)
+        else None
+    )
     try:
-        return SoftwareFactory(model)
+        return SoftwareFactory(model, methodologies=pack)
     except UserError as error:
         raise CommandError(f"{error}. Add --offline to try it with no key.") from error
 
@@ -298,9 +312,12 @@ def _carry_on(
         args.approve, args.changes, args.reject, args.answer = False, None, None, None
         if answer is None:
             offline = " --offline" if args.offline else ""
+            methodology_flag = (
+                f" --methodology {args.methodology}" if getattr(args, "methodology", None) else ""
+            )
             say(f"Run {run.run_id} is waiting. It is saved in {args.store}.")
             flag = '--answer "YOUR ANSWER"' if run.waiting.kind == "tool-calls" else "--approve"
-            say(f"Answer it with: factory resume {run.run_id} {flag}{offline}")
+            say(f"Answer it with: factory resume {run.run_id} {flag}{methodology_flag}{offline}")
             return WAITING
         run = factory.resume_sync(answer, store=store)
 

@@ -5,7 +5,7 @@ description: A ready-made factory that turns a goal into reviewed, approved soft
 
 # The software factory
 
-The software factory is a ready-made factory for building software, made from the same parts as the one on [Getting started](getting-started.md). It lives in its own package, `pydantic-ai-factory-software`. Today it has one station, [Design](design-station.md). Build, Quality and Release follow.
+The software factory is a composable factory for building software, made from the same parts as the one on [Getting started](getting-started.md). It lives in its own package, `pydantic-ai-factory-software`, and ships four stations: [Design](design-station.md), [Build](build-station.md), [Quality](quality-station.md), and [Release](release-station.md).
 
 ```bash
 pip install "pydantic-ai-factory-software[anthropic]"
@@ -27,7 +27,7 @@ print(done.outcome)
 #> passed
 ```
 
-Before the run waited for you, a designer drafted the design and fresh reviewers read it under the [Elephant Goldfish](elephant-goldfish.md) method. The designer revised it until two rounds of review in a row were clean. Only then were you asked.
+By default `SoftwareFactory` ships a fast, lightweight setup: a grounded Design station without forced four-round review, `InnerLoopValidation` + `VerificationBeforeCompletion` on Build when a workspace is given, clean-room checks + single-pass `CompartmentalizedReview` + `RiskPolicy` Green Lane checkpoint on Quality, and PR creation on Release when a forge is given. Every methodology is swappable or removable via `methodologies=`.
 
 To try it in Python with no model key, give it `offline_model()`, the scripted model the `--offline` option of the [command](#from-the-terminal) uses. It makes no network calls. Its designs show that the factory works, not how a real model behaves.
 
@@ -45,22 +45,49 @@ print(run.waiting.output.title)
 
 | Station | Does | Status |
 |---|---|---|
-| [Design](design-station.md) | Drafts a design, has it reviewed, and waits for a person to approve it. | Ready |
-| [Build](build-station.md) | Builds the approved design in an isolated workspace. | Coming soon |
-| [Quality](quality-station.md) | Checks the build and sends it back when it fails. | Coming soon |
-| [Release](release-station.md) | Delivers the change as pull requests for a person to merge. | Coming soon |
+| [Design](design-station.md) | Drafts a design grounded in the repository and waits for a person to approve it. | Ready |
+| [Build](build-station.md) | Builds the approved design in an isolated workspace. | Ready |
+| [Quality](quality-station.md) | Runs clean-room checks, compartmentalised review, and Green Lane risk checks. | Ready |
+| [Release](release-station.md) | Delivers the change as pull requests with check evidence for a person to merge. | Ready |
+
+## Composable methodology packs
+
+Combine frozen `SoftwareMethodologies` packs with `|` to tune every station:
+
+```python
+from pydantic_ai_factory_software import (
+    SoftwareFactory,
+    bare,
+    bug_fix,
+    compound,
+    rigorous,
+    spec_kit,
+    superpowers,
+)
+
+pack = superpowers() | compound()
+print(len(pack.design), len(pack.build), len(pack.quality))
+#> 1 5 2
+
+stripped = SoftwareFactory("anthropic:claude-opus-5-5", methodologies=bare())
+print(stripped.methodologies()["design"])
+#> ()
+```
+
+Available packs: `bare()`, `default_methodologies()`, `superpowers()`, `spec_kit(constitution=..., delta_mode=...)`, `compound()`, `bug_fix()`, and `rigorous()`. Every station builder (`design_station`, `build_station`, `quality_station`, `release_station`) also accepts a uniform `methods=` sequence of Pydantic AI capabilities.
 
 ## Options
 
 | Option | Default | Means |
 |---|---|---|
-| `model` | required | The model that drafts the design. |
-| `workspace` | none | The code to design against, read-only: a capability that supplies a workspace, such as `LocalWorkspace(path)`. It is passed to the Design station the factory builds; a `design` you pass keeps its own. See [Designing in an existing codebase](design-station.md#designing-in-an-existing-codebase). |
-| `design` | `design_station(model, workspace=workspace)` | The [Design](design-station.md) station. |
-| `repairs` | 2 | How many times a design that fails its gate, [`design_is_buildable`](design-station.md#the-gate), is sent back to the designer before a person decides. |
-| `accept` | none | A function that reads [signals](goals.md#signals) and returns a goal, as for any factory. |
-
-The factory takes one keyword for each station, never a method. A method belongs to a station: a factory will have several, each with its own review or none. Build and Quality will add `build=` and `quality=` with their stations.
+| `model` | `PYDANTIC_AI_FACTORY_MODEL` or `anthropic:claude-opus-5-5` | The model used by stations you do not override. |
+| `workspace` | none | Workspace capability (such as `LocalWorkspace(path)` or `GitWorktreeWorkspace(repo)`). Grounds Design read-only and wires Build and Quality automatically. |
+| `methodologies` | `default_methodologies()` | A frozen `SoftwareMethodologies` pack (combined with `|`), or `bare()` to strip all methodologies. |
+| `checks` | `()` | `(name, command)` checks passed to Build `InnerLoopValidation` and Quality clean-room runs. |
+| `forge` | none | Forge implementation (such as `GitHubForge`) that wires Release to open PRs with check evidence. |
+| `design`, `build`, `quality`, `release` | built from `methodologies` | Explicit station overrides when you want full control over a station. |
+| `repairs` | 2 | How many rework attempts each station gets before escalating to a person. |
+| `accept` | none | A callable `(signals) -> Goal \| Declined` that reads [signals](goals.md#signals) and returns a goal. |
 
 ## Your own Design station
 
@@ -89,10 +116,10 @@ print([agent.name for agent in ours.agents()["design"]])
 
 ## From the terminal
 
-The package installs a `factory` command that runs the same factory and asks for your decision.
+The package installs a `factory` command that runs the same factory and asks for your decision. Pass `--methodology` to choose or compose packs (for example `--methodology superpowers+compound` or `--methodology rigorous`):
 
 ```bash
-factory run "A to-do list web page where I can add tasks and tick them off."
+factory run "A to-do list web page where I can add tasks and tick them off." --methodology rigorous
 ```
 
 ```text

@@ -9,12 +9,15 @@ import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, Protocol, cast, runtime_checkable
 
 from pydantic import Field
+from pydantic_ai import Agent
+from pydantic_ai.capabilities import AbstractCapability
+from pydantic_ai.models import Model
 
 from pydantic_ai_factory import (
     Artifact,
@@ -589,6 +592,8 @@ release_is_ready: Gate[ReleaseReport] = make_release_gate()
 def release_station(
     *,
     forge: Forge,
+    model: Model | str | None = None,
+    methods: Sequence[AbstractCapability[Any]] = (),
     name: str = "release",
     base_branch: str = "main",
     branch_prefix: str = "factory",
@@ -608,6 +613,10 @@ def release_station(
     Opens one pull request (or a bottom-to-top stack when ``stacked_prs`` splits the
     diff), inspects CI on the top pull request, and runs up to ``max_ci_heal_rounds``
     (default 2) repair rounds via ``ci_healer`` when checks fail. Never auto-merges.
+
+    Pass ``methods=(...)`` (uniform across all four software station builders) along with
+    ``model=`` to attach post-release methodology capabilities such as
+    :class:`~pydantic_ai_factory.methodologies.CompoundLearning`.
     """
     problems: list[str] = []
     if not isinstance(forge, Forge):  # pyright: ignore[reportUnnecessaryIsInstance]
@@ -618,6 +627,13 @@ def release_station(
         problems.append("max_ci_heal_rounds must be 0 or greater")
     if not base_branch.strip():
         problems.append("base_branch must be non-empty")
+    for item in methods:
+        if not isinstance(item, AbstractCapability):  # pyright: ignore[reportUnnecessaryIsInstance]
+            problems.append(
+                f"{item!r} is not a methodology capability; pass AbstractCapability instances"
+            )
+    if methods and model is None:
+        problems.append("methods on release_station require a model")
     if problems:
         raise FactoryDefinitionError(f"station {name!r}", problems)
 
@@ -627,12 +643,24 @@ def release_station(
         branch_prefix=branch_prefix,
         draft=draft,
     )
+    release_method_agent: Agent[None, str] | None = None
+    if methods and model is not None:
+        release_method_agent = Agent(
+            model,
+            name=f"{name}_methods",
+            instructions=(
+                "Apply the attached release methodology capabilities to the completed "
+                "release report and record any required evidence."
+            ),
+            capabilities=list(methods),
+        )
 
     @station(
         name=name,
         version=version,
         gate=release_gate,
         budget=budget,
+        agents=[release_method_agent] if release_method_agent is not None else (),
     )
     async def run(ctx: StationContext[Any], quality: QualityReport) -> ReleaseReport:
         bundle: BuildBundle = quality.bundle
@@ -721,6 +749,8 @@ def release_station(
             quality_summary=f"risk={quality.risk_score:.2f}, green_lane={quality.green_lane}",
         )
         await ctx.record(report, type="ReleaseAudit")
+        if release_method_agent is not None:
+            await ctx.run_agent(release_method_agent, render_release_markdown(report))
         return report
 
     return run

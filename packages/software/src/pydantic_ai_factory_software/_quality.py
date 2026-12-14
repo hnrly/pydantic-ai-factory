@@ -19,6 +19,8 @@ from typing import Any
 
 import anyio
 from pydantic import Field
+from pydantic_ai import Agent
+from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.models import Model
 from pydantic_ai.usage import RunUsage, UsageLimits
 
@@ -68,6 +70,7 @@ DEFAULT_HIGH_RISK_PATTERNS: tuple[str, ...] = (
 """Glob patterns for paths that elevate risk and require human sign-off."""
 
 _MAX_CHECK_OUTPUT_CHARS = 4000
+_UNSET: Any = object()
 
 
 def _count_patch_changed_lines(git_patch: str) -> int:
@@ -516,9 +519,10 @@ def quality_station(
     checks: Sequence[tuple[str, str]] = (),
     clean_room_runner: CleanRoomRunner | None = None,
     clean_room_timeout_seconds: float = 120.0,
-    review: CompartmentalizedReview | bool | None = True,
+    review: CompartmentalizedReview | bool | None = _UNSET,
     changed_lines_only: bool = True,
     holdout: HoldoutVerification | Sequence[HoldoutScenario] | None = None,
+    methods: Sequence[AbstractCapability[Any]] = (),
     risk_policy: RiskPolicy = RiskPolicy(),
     approval: bool | Checkpoint | None = None,
     approvers: Sequence[str] = (),
@@ -533,17 +537,42 @@ def quality_station(
     1. **Clean-room runner**: checks out ``bundle.base_sha`` in a fresh temporary git
        worktree, applies ``bundle.git_patch``, and runs ``checks`` (or invokes
        ``clean_room_runner``).
-    2. **Compartmentalized review**: runs :class:`CompartmentalizedReview` (3-stage
-       read-only harness with fixed budget and severity filters) over the diff.
+    2. **Compartmentalized review**: runs :class:`CompartmentalizedReview` (read-only
+       harness with fixed budget and severity filters) over the diff.
     3. **Holdout verification**: runs :class:`HoldoutVerification` over hidden scenarios
        held outside the builder's context.
+
+    ``methods`` accepts any sequence of Pydantic AI ``AbstractCapability`` instances
+    (uniform across all four software station builders): :class:`CompartmentalizedReview`
+    and :class:`HoldoutVerification` configure the review and holdout branches, while
+    additional capabilities (such as :class:`CompoundLearning`) run on a post-quality
+    auditor agent over the rendered report.
 
     A deterministic :class:`RiskPolicy` scores the change and sets ``green_lane``. By
     default (``approval=None``), low-risk passing changes take the Green Lane without
     pausing, while high-risk changes pause at a :class:`Checkpoint` for human sign-off.
     """
+    for item in methods:
+        if not isinstance(item, AbstractCapability):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise FactoryDefinitionError(
+                f"quality station {name!r}",
+                [f"{item!r} is not a methodology capability; pass AbstractCapability instances"],
+            )
+    method_reviews = [m for m in methods if isinstance(m, CompartmentalizedReview)]
+    method_holdouts = [m for m in methods if isinstance(m, HoldoutVerification)]
+    extra_methods = [
+        m for m in methods if not isinstance(m, (CompartmentalizedReview, HoldoutVerification))
+    ]
+
     review_method: CompartmentalizedReview | None
-    if review is True:
+    if review is _UNSET:
+        if method_reviews:
+            review_method = method_reviews[-1]
+        elif not methods:
+            review_method = CompartmentalizedReview(model=model)
+        else:
+            review_method = None
+    elif review is True:
         review_method = CompartmentalizedReview(model=model)
     elif review is False or review is None:
         review_method = None
@@ -561,14 +590,52 @@ def quality_station(
             ["provide a model for quality_station when compartmentalized review is enabled"],
         )
 
+    if extra_methods and model is None:
+        raise FactoryDefinitionError(
+            f"quality station {name!r}",
+            ["provide a model for quality_station when extra methods are attached"],
+        )
+
     holdout_method: HoldoutVerification | None
     if holdout is None:
-        holdout_method = None
+        holdout_method = method_holdouts[-1] if method_holdouts else None
     elif isinstance(holdout, HoldoutVerification):
         holdout_method = holdout
     else:
         scenarios = tuple(holdout)
         holdout_method = HoldoutVerification(scenarios=scenarios) if scenarios else None
+
+    quality_method_agent: Agent[None, str] | None = None
+    if extra_methods and model is not None:
+        quality_method_agent = Agent(
+            model,
+            name=f"{name}_methods",
+            instructions=(
+                "Apply the attached methodology capabilities to the quality report and "
+                "record any required evidence."
+            ),
+            capabilities=extra_methods,
+        )
+
+    declared_agents: list[Agent[None, str]] = []
+    if (review_method is not None or holdout_method is not None) and model is not None:
+        declared_caps: list[AbstractCapability[Any]] = []
+        if review_method is not None:
+            declared_caps.append(review_method)
+        if holdout_method is not None:
+            declared_caps.append(holdout_method)
+        declared_agents.append(
+            Agent(
+                model,
+                name=f"{name}_verifier",
+                instructions=(
+                    "Verify code quality using compartmentalised review and holdout checks."
+                ),
+                capabilities=declared_caps,
+            )
+        )
+    if quality_method_agent is not None:
+        declared_agents.append(quality_method_agent)
 
     checks_tuple = tuple(checks)
     resolved_repo = Path(repo_path) if repo_path is not None else None
@@ -600,6 +667,7 @@ def quality_station(
         approval=resolved_approval,
         version=version,
         budget=budget,
+        agents=declared_agents,
     )
     async def quality(ctx: StationContext[Any], bundle: BuildBundle) -> QualityReport:
         clean_room_result: ValidationReport = ValidationReport()
@@ -696,7 +764,7 @@ def quality_station(
 
         green_lane = all_checks_ok and risk_score <= risk_policy.green_lane_threshold
 
-        return QualityReport(
+        report = QualityReport(
             bundle=bundle,
             clean_room=clean_room_result,
             review=review_result,
@@ -711,6 +779,9 @@ def quality_station(
             ),
             fail_on_flaky=holdout_method.fail_on_flaky if holdout_method is not None else True,
         )
+        if quality_method_agent is not None:
+            await ctx.run_agent(quality_method_agent, render_quality_markdown(report))
+        return report
 
     return quality
 
