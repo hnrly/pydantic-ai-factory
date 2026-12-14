@@ -292,10 +292,11 @@ requires-dist = [
     { name = "pydantic-ai-harness", extras = ["coder"], marker = "extra == 'coder'", specifier = ">=0.68,<0.69" },
     { name = "pydantic-ai-harness", extras = ["skills"], specifier = ">=0.68,<0.69" },
     { name = "pydantic-ai-slim", specifier = ">=2.68,<3" },
+    { name = "pydantic-ai-slim", extras = ["dbos"], marker = "extra == 'dbos'", specifier = ">=2.68,<3" },
     { name = "typing-extensions", specifier = ">=4.12" },
     { name = "uvicorn", marker = "extra == 'web'", specifier = ">=0.32,<1" },
 ]
-provides-extras = ["coder", "web", "software", "evals"]
+provides-extras = ["coder", "web", "dbos", "software", "evals"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -303,7 +304,7 @@ dev = [
     { name = "httpx", specifier = ">=0.28,<1" },
     { name = "import-linter", specifier = ">=2.16,<3" },
     { name = "opentelemetry-sdk", specifier = ">=1.30,<2" },
-    { name = "pydantic-ai-factory", extras = ["web"] },
+    { name = "pydantic-ai-factory", extras = ["web", "dbos"] },
     { name = "pydantic-ai-factory-evals", editable = "../../packages/evals" },
     { name = "pydantic-ai-factory-software", editable = "../../packages/software" },
     { name = "pydantic-ai-harness", extras = ["coder", "anthropic"], specifier = ">=0.68,<0.69" },

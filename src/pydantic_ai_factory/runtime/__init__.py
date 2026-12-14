@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any
+
 from ..factory._runner import CannotRecover
 from ..factory._runtime import FactoryRuntime, InProcessRuntime
 from ..stations import AgentCallContext, AgentCapabilityHook, AgentHistoryHook
@@ -18,11 +20,24 @@ from ._recovery import (
     step_run_id,
 )
 
+if TYPE_CHECKING:
+    from ._dbos import DBOSRuntime
+
+
+def __getattr__(name: str) -> Any:
+    if name == "DBOSRuntime":
+        from ._dbos import DBOSRuntime
+
+        return DBOSRuntime
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 __all__ = [
     "AgentCallContext",
     "AgentCapabilityHook",
     "AgentHistoryHook",
     "CannotRecover",
+    "DBOSRuntime",
     "DurableCapabilityError",
     "FactoryRuntime",
     "InProcessRuntime",
