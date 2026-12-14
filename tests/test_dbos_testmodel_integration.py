@@ -14,10 +14,13 @@ from pydantic_ai.models.test import TestModel
 from pydantic_ai_factory import (
     Artifact,
     Checkpoint,
+    Criterion,
     Evidence,
     Factory,
+    Goal,
     Rework,
     RunConflict,
+    Signal,
     SQLiteStore,
     StationContext,
     failed,
@@ -47,6 +50,7 @@ def dbos_instance(tmp_path: Path):
 
     DBOS.destroy(destroy_registry=True)
     dbos_mod._workflows_registered = None  # pyright: ignore[reportPrivateUsage]
+    dbos_mod._intake_workflow = None  # pyright: ignore[reportPrivateUsage]
     dbos_mod._ensure_workflows()  # pyright: ignore[reportPrivateUsage]
 
     config: DBOSConfig = {
@@ -60,6 +64,7 @@ def dbos_instance(tmp_path: Path):
     finally:
         DBOS.destroy(destroy_registry=True)
         dbos_mod._workflows_registered = None  # pyright: ignore[reportPrivateUsage]
+        dbos_mod._intake_workflow = None  # pyright: ignore[reportPrivateUsage]
 
 
 async def _wait_for_outcome(store: SQLiteStore, run_id: str, outcome: str) -> Any:
@@ -261,3 +266,59 @@ async def test_dbos_works_with_preattached_dbos_durability_and_test_model(
     steps = await dbos_instance.list_workflow_steps_async(wf_id)
     step_names = [step["function_name"] for step in steps]
     assert "custom-drafter__model.request" in step_names
+
+
+async def test_dbos_goal_verification_and_signal_sink_end_to_end_with_test_model(
+    dbos_instance: Any,
+    tmp_path: Path,
+) -> None:
+    from pydantic_ai.durable_exec.dbos import DBOSDurability
+
+    from pydantic_ai_factory.runtime import DBOSSignalSink
+
+    store = SQLiteStore(tmp_path / "runs.db")
+    verify_calls: list[str] = []
+
+    async def check_goal(_ctx: Any, output: Any) -> str | None:
+        verify_calls.append(str(output))
+        return None if len(verify_calls) >= 2 else "missing checklist stamp"
+
+    goal = Goal(
+        objective="Verify release checklist",
+        criteria=[Criterion(id="checklist-audited", description="Checklist audited")],
+        scope_key="repo:pydantic-ai-factory",
+    )
+
+    auditor = Agent(
+        TestModel(custom_output_text="checklist passed"),
+        name="dbos-auditor",
+        capabilities=[
+            goal.as_capability(verify=check_goal),
+            DBOSDurability(name="dbos-auditor"),
+        ],
+    )
+
+    @station
+    async def audit(ctx: StationContext, incoming: Goal) -> str:
+        return (await ctx.run_agent(auditor, incoming.objective)).output
+
+    def accept(signals: Any) -> Goal:
+        return goal
+
+    factory = Factory("dbos-testmodel-goal-sink", [audit], accept=accept)
+    runtime = DBOSRuntime()
+    sink = DBOSSignalSink(runtime, factory, store, start_run=True)
+
+    receipt = await sink.deliver(
+        Signal({"event": "push"}, source="github"),
+        scope_key="repo:pydantic-ai-factory",
+        idempotency_key="dbos-gh-1",
+    )
+    assert receipt.transport == "dbos_workflow"
+    assert receipt.duplicate is False
+    assert receipt.run_id is not None
+
+    saved = await store.get_run(receipt.run_id)
+    assert saved.outcome == "passed"
+    assert saved.output == "checklist passed"
+    assert len(verify_calls) == 2

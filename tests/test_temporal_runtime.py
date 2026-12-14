@@ -38,10 +38,10 @@ class _UnsupportedCap(AbstractCapability[Any]):
 
 @pytest.mark.anyio
 async def test_temporal_runtime_executes_factory_workflow_end_to_end() -> None:
-    def write_model(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
+    async def write_model(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
         return ModelResponse(parts=[TextPart("v1 draft")])
 
-    def review_model(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
+    async def review_model(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
         return ModelResponse(parts=[TextPart("approved: v1 draft")])
 
     writer: Agent[None, str] = Agent(FunctionModel(write_model), name="writer")
@@ -75,7 +75,7 @@ async def test_temporal_runtime_executes_factory_workflow_end_to_end() -> None:
 async def test_temporal_runtime_suspends_for_human_approval_and_resumes_via_update_and_query() -> (
     None
 ):
-    def write_model(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
+    async def write_model(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
         return ModelResponse(parts=[TextPart("hello temporal")])
 
     writer: Agent[None, str] = Agent(FunctionModel(write_model), name="writer")
