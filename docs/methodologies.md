@@ -128,3 +128,29 @@ The parts are ordinary Pydantic AI, plus three things:
 Each round in which the methodology raises `ModelRetry` uses one of the agent's output retries. Set `output_retries` on the class to the number of rounds it needs; it is 1 unless you say otherwise. A station adds it to the agent's own budget, so the methodology's rounds and the agent's ordinary validation retries do not starve each other.
 
 One methodology object serves every run. If yours keeps state during a run, return a fresh copy from `for_run()`, as for any Pydantic AI capability.
+
+## Built-in review and verification methodologies
+
+Alongside [Elephant Goldfish](elephant-goldfish.md), `pydantic_ai_factory.methodologies` ships two domain-agnostic methodologies with bundled default skills via `importlib.resources` (no `skills_dir` required):
+
+- **`CompartmentalizedReview`** runs three isolated, read-only review stages sequentially (`general`, `domain_skills`, `team_rules`) with a fixed `Budget` enforced by `BudgetGuard`, then applies deterministic scope filtering, deduplication, and severity ranking. Its plain-code gate passes only when all stages complete and zero blocking (`critical` or `high`) findings remain.
+- **`HoldoutVerification`** runs hidden `HoldoutScenario` checks outside the worker agent's context after output validation, records a `HoldoutReport`, and rejects failed or flaky scenarios in plain code without leaking scenario details to the producer.
+
+```python
+from pydantic_ai_factory.methodologies import (
+    CompartmentalizedReview,
+    HoldoutScenario,
+    HoldoutVerification,
+    list_methodologies,
+)
+
+print(list_methodologies())
+#> ('elephant_goldfish', 'compartmentalized_review', 'holdout_verification')
+
+review = CompartmentalizedReview()
+holdout = HoldoutVerification(
+    scenarios=(HoldoutScenario(name="non_empty", check=lambda out, _ctx: bool(str(out).strip())),)
+)
+print(review.name, holdout.name)
+#> compartmentalized_review holdout_verification
+```

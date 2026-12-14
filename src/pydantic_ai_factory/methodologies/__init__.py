@@ -1,11 +1,33 @@
 """The methodologies this library ships.
 
-Elephant Goldfish is Google's method for design-driven development: the author keeps the
-whole conversation, and fresh reviewers, the goldfish, see only the finished work.
+Domain-agnostic methodologies built on :class:`~pydantic_ai_factory.Methodology` with
+zero-config packaged Agent Skills via :mod:`importlib.resources`:
+
+- :class:`ElephantGoldfish`: fresh-context multi-perspective review with author revisions.
+- :class:`CompartmentalizedReview`: 3-stage read-only review harness with fixed budget and
+  deterministic severity/deduplication post-filtering.
+- :class:`HoldoutVerification`: hidden verification scenarios executed outside the worker
+  agent's context.
 """
 
 from typing import Any
 
+from ._compartmentalized_review import (
+    DEFAULT_BLOCKING_SEVERITIES,
+    DEFAULT_REVIEW_BUDGET,
+    DEFAULT_STAGES,
+    SEVERITY_ORDER,
+    CompartmentalizedReview,
+    ReviewFinding,
+    ReviewSeverity,
+    ReviewStage,
+    ReviewStageReport,
+    ReviewStageResult,
+    ScopeFilter,
+    StageStatus,
+    compartmentalized_review,
+    post_filter_findings,
+)
 from ._elephant_goldfish import (
     Answer,
     ElephantGoldfish,
@@ -21,9 +43,22 @@ from ._elephant_goldfish import (
     Standard,
     packaged_skills,
 )
+from ._holdout_verification import (
+    HoldoutReport,
+    HoldoutScenario,
+    HoldoutScenarioCheck,
+    HoldoutScenarioOutcome,
+    HoldoutScenarioResult,
+    HoldoutVerification,
+    holdout_verification,
+)
 from ._resources import PackageResources, discover_skill_names, load_packaged_skills
 
-BUILTIN_METHODOLOGIES: tuple[str, ...] = ("elephant_goldfish",)
+BUILTIN_METHODOLOGIES: tuple[str, ...] = (
+    "elephant_goldfish",
+    "compartmentalized_review",
+    "holdout_verification",
+)
 
 
 def list_methodologies() -> tuple[str, ...]:
@@ -40,7 +75,12 @@ def elephant_goldfish(*, model: Any = None, **kwargs: Any) -> ElephantGoldfish:
 
 __all__ = [
     "BUILTIN_METHODOLOGIES",
+    "DEFAULT_BLOCKING_SEVERITIES",
+    "DEFAULT_REVIEW_BUDGET",
+    "DEFAULT_STAGES",
+    "SEVERITY_ORDER",
     "Answer",
+    "CompartmentalizedReview",
     "ElephantGoldfish",
     "ExplainBack",
     "Finding",
@@ -48,14 +88,30 @@ __all__ = [
     "GoldfishFailed",
     "GoldfishReport",
     "GoldfishResult",
+    "HoldoutReport",
+    "HoldoutScenario",
+    "HoldoutScenarioCheck",
+    "HoldoutScenarioOutcome",
+    "HoldoutScenarioResult",
+    "HoldoutVerification",
     "PackageFolder",
     "PackageResources",
+    "ReviewFinding",
+    "ReviewSeverity",
+    "ReviewStage",
+    "ReviewStageReport",
+    "ReviewStageResult",
+    "ScopeFilter",
     "Severity",
     "Stage",
+    "StageStatus",
     "Standard",
+    "compartmentalized_review",
     "discover_skill_names",
     "elephant_goldfish",
+    "holdout_verification",
     "list_methodologies",
     "load_packaged_skills",
     "packaged_skills",
+    "post_filter_findings",
 ]

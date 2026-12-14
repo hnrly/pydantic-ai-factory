@@ -4,6 +4,8 @@ Every change a user can see is listed here, newest first.
 
 ## Unreleased
 
+- Add generic zero-config review and verification methodologies in `pydantic_ai_factory.methodologies` (re-exported in `pydantic_ai_factory_software.methodologies`): `CompartmentalizedReview` (3-stage read-only review harness with fixed `Budget`/`BudgetGuard` and deterministic scope/deduplication/severity post-filtering) and `HoldoutVerification` (hidden verification scenarios outside the worker agent's context with flakiness detection), each bundling its default `SKILL.md` via `importlib.resources`.
+
 - Add zero-config software build methodologies in `pydantic_ai_factory_software.methodologies`: `InnerLoopValidation` (with `.factory/validation.yaml` discovery and bounded `ModelRetry` auto-fix), `TestDriven` (Red-Green-Refactor evidence and gate), and `SpecDriven` (criterion coverage evidence and gate), each with bundled `SKILL.md` resources via `importlib.resources` plus re-exports of core generic methodologies (`ElephantGoldfish`, etc.).
 - Add `BuildBundle`, `ValidationReport`, `CheckResult`, `build_is_valid`, and `build_station` to `pydantic-ai-factory-software`, composing natively with Pydantic AI Harness's `Coder` and the workspace isolation layer, plus optional `build=` wiring on `SoftwareFactory`.
 - Add workspace isolation for `pydantic-ai-factory-software` (`pydantic_ai_factory_software.workspaces`): `GitWorktreeWorkspace` + `worktree_permissions` (`Permissions('auto')`) as the local default, `DockerWorkspace` wrapping Pydantic AI Harness's `DockerSandbox` with `--network none` by default, and the `CloudSandboxWorkspace` protocol satisfied by Pydantic AI Harness cloud sandboxes.
