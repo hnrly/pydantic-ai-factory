@@ -266,7 +266,7 @@ wheels = [
 
 [[package]]
 name = "pydantic-ai-factory"
-version = "0.2.0"
+version = "0.4.0"
 source = { editable = "../../" }
 dependencies = [
     { name = "opentelemetry-api" },
@@ -320,7 +320,7 @@ dev = [
 
 [[package]]
 name = "pydantic-ai-factory-software"
-version = "0.2.0"
+version = "0.4.0"
 source = { editable = "../../packages/software" }
 dependencies = [
     { name = "pydantic-ai-factory" },
@@ -661,7 +661,7 @@ wheels = [
 
 [[package]]
 name = "software-factory-app"
-version = "0.2.0"
+version = "0.4.0"
 source = { virtual = "." }
 dependencies = [
     { name = "pydantic-ai-factory", extra = ["web"] },
