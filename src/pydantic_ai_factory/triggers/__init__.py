@@ -9,6 +9,7 @@ optionally queueing a :class:`~pydantic_ai_factory.Job` on a
 
 from __future__ import annotations
 
+from ..factory import InProcessSignalSink, SignalReceipt, SignalSink
 from ._base import (
     EventToGoal,
     Trigger,
@@ -38,6 +39,9 @@ __all__ = [
     "GitHubEvent",
     "GitHubTrigger",
     "HTTPTrigger",
+    "InProcessSignalSink",
+    "SignalReceipt",
+    "SignalSink",
     "SlackChallenge",
     "SlackEvent",
     "SlackTrigger",

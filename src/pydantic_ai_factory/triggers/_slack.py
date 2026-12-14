@@ -14,7 +14,7 @@ from typing import Any, cast
 from pydantic import Field
 
 from ..contracts import Name, Record, check_name
-from ..factory import Accept, Dispatcher, Factory, FactoryRuntime, Goal, Signal, Store
+from ..factory import Accept, Dispatcher, Factory, FactoryRuntime, Goal, Signal, SignalSink, Store
 from ._base import (
     EventToGoal,
     TriggerError,
@@ -202,6 +202,9 @@ class SlackTrigger:
         body: bytes | str,
         headers: Mapping[str, str] | None = None,
         *,
+        sink: SignalSink | None = None,
+        scope_key: str | None = None,
+        idempotency_key: str | None = None,
         factory: Factory | None = None,
         store: Store | None = None,
         dispatcher: Dispatcher | None = None,
@@ -216,7 +219,7 @@ class SlackTrigger:
         received_at: datetime | None = None,
         clock: Callable[[], float] = time.time,
     ) -> TriggerResult:
-        """Verify, filter, and deliver one Slack Events API request into intake."""
+        """Verify, filter, and deliver one Slack Events API request into intake or a sink."""
         parsed = self.to_signal(body, headers, received_at=received_at, clock=clock)
         if isinstance(parsed, SlackChallenge):
             return TriggerResult(
@@ -226,9 +229,15 @@ class SlackTrigger:
             )
         if parsed is None:
             return TriggerResult(trigger=self.name, status="ignored")
+        event = parsed.payload
+        raw_event_id = event.payload.get("event_id")
+        default_key = raw_event_id if isinstance(raw_event_id, str) else event.ts
         return await deliver_signal(
             self.name,
             parsed,
+            sink=sink,
+            scope_key=scope_key or event.channel or "default",
+            idempotency_key=idempotency_key or default_key,
             factory=factory,
             store=store,
             dispatcher=dispatcher,

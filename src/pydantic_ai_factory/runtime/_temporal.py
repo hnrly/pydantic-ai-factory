@@ -28,6 +28,11 @@ from ..factory._runner import (
 from ..factory._store import RunConflict, RunNotFound, Store
 from ..stations import AgentCallContext, AgentCapabilityHook, Budget
 from ._capabilities import check_durable_capabilities, has_durability_capability
+from ._temporal_intake import (
+    TemporalSignalSink,
+    intake_activities,
+    intake_workflows,
+)
 
 if TYPE_CHECKING:
     from ..factory import Factory
@@ -309,10 +314,23 @@ class TemporalRuntime:
         return Worker(
             self.client,
             task_queue=task_queue or self.task_queue,
-            workflows=[FactoryWorkflow],
-            activities=[_run_start_activity, _run_resume_activity],
+            workflows=[FactoryWorkflow, *intake_workflows()],
+            activities=[_run_start_activity, _run_resume_activity, *intake_activities()],
             workflow_runner=UnsandboxedWorkflowRunner(),
             plugins=plugins,
+        )
+
+    def signal_sink(
+        self,
+        factory_name: str,
+        *,
+        task_queue: str | None = None,
+    ) -> TemporalSignalSink:
+        """Return a :class:`TemporalSignalSink` targeting ``factory_name`` on this runtime."""
+        return TemporalSignalSink(
+            self.client,
+            factory_name=factory_name,
+            task_queue=task_queue or self.task_queue,
         )
 
     def _capability_hook(self) -> AgentCapabilityHook | None:

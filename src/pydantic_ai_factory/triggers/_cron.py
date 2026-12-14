@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 from pydantic import AwareDatetime
 
 from ..contracts import Name, Record, check_name
-from ..factory import Accept, Dispatcher, Factory, FactoryRuntime, Signal, Store
+from ..factory import Accept, Dispatcher, Factory, FactoryRuntime, Signal, SignalSink, Store
 from ._base import EventToGoal, TriggerError, TriggerResult, deliver_signal
 
 
@@ -274,6 +274,9 @@ class CronTrigger:
         self,
         *,
         scheduled_for: datetime | None = None,
+        sink: SignalSink | None = None,
+        scope_key: str | None = None,
+        idempotency_key: str | None = None,
         factory: Factory | None = None,
         store: Store | None = None,
         dispatcher: Dispatcher | None = None,
@@ -288,9 +291,13 @@ class CronTrigger:
     ) -> TriggerResult:
         """Fire this cron trigger once and deliver its ``Signal[CronEvent]`` into intake."""
         signal = self.to_signal(scheduled_for=scheduled_for)
+        key = idempotency_key or f"{self.name}:{signal.payload.scheduled_for.isoformat()}"
         return await deliver_signal(
             self.name,
             signal,
+            sink=sink,
+            scope_key=scope_key,
+            idempotency_key=key,
             factory=factory,
             store=store,
             dispatcher=dispatcher,
@@ -307,6 +314,8 @@ class CronTrigger:
     async def run_loop(
         self,
         *,
+        sink: SignalSink | None = None,
+        scope_key: str | None = None,
         factory: Factory | None = None,
         store: Store | None = None,
         dispatcher: Dispatcher | None = None,
@@ -347,6 +356,8 @@ class CronTrigger:
                 await asyncio.sleep(delay)
             result = await self.fire(
                 scheduled_for=target,
+                sink=sink,
+                scope_key=scope_key,
                 factory=factory,
                 store=store,
                 dispatcher=dispatcher,

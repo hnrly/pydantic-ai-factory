@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
-from ..factory import Accept, Dispatcher, Factory, FactoryRuntime, Store
+from ..factory import Accept, Dispatcher, Factory, FactoryRuntime, SignalSink, Store
 from ._base import EventToGoal, TriggerError, TriggerSignatureError
 from ._github import GitHubTrigger
 from ._slack import SlackTrigger
@@ -21,6 +21,8 @@ WEB_EXTRA = 'pip install "pydantic-ai-factory[web]"'
 def trigger_router(
     triggers: Sequence[HTTPTrigger],
     *,
+    sink: SignalSink | None = None,
+    scope_key: str | None = None,
     factory: Factory | None = None,
     store: Store | None = None,
     dispatcher: Dispatcher | None = None,
@@ -76,6 +78,8 @@ def trigger_router(
             result = await trigger.handle(
                 body,
                 headers,
+                sink=sink,
+                scope_key=scope_key,
                 factory=factory,
                 store=store,
                 dispatcher=dispatcher,
@@ -100,6 +104,12 @@ def trigger_router(
             payload["run_id"] = result.job.run_id
         elif result.run is not None:
             payload["run_id"] = result.run.run_id
+        if result.receipt is not None:
+            payload["signal_id"] = result.receipt.signal_id
+            payload["transport"] = result.receipt.transport
+            payload["target_id"] = result.receipt.target_id
+            if result.receipt.run_id is not None:
+                payload["run_id"] = result.receipt.run_id
         return JSONResponse(status_code=202, content=payload)
 
     return router

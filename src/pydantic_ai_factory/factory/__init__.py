@@ -23,6 +23,7 @@ from ._runner import (
 from ._runtime import FactoryRuntime, InProcessRuntime
 from ._runtime_dispatcher import RuntimeDispatcher, runtime_dispatcher
 from ._shape import FactoryShape, GateShape, ReworkShape, RouteShape, StationShape
+from ._signal_sink import InProcessSignalSink, SignalReceipt, SignalSink, SignalTransport
 from ._store import PruneResult, RunConflict, RunNotFound, RunStore, Store
 from ._versioned import (
     DrainReport,
@@ -60,6 +61,7 @@ __all__ = [
     "GateShape",
     "Goal",
     "InProcessRuntime",
+    "InProcessSignalSink",
     "IntakeError",
     "Job",
     "JobNotFound",
@@ -83,6 +85,9 @@ __all__ = [
     "RuntimeDispatcher",
     "ShapeDiff",
     "Signal",
+    "SignalReceipt",
+    "SignalSink",
+    "SignalTransport",
     "StationShape",
     "Store",
     "UnauthorizedAnswerError",

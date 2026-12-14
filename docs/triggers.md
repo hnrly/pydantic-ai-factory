@@ -91,3 +91,27 @@ app.include_router(
     )
 )
 ```
+
+## Delivering through a `SignalSink`
+
+For durable deployments, decouple HTTP verification and event parsing from runtime execution by passing a `SignalSink`:
+
+- **`InProcessSignalSink`** — delivers directly to `Factory.intake` with in-memory `idempotency_key` deduplication for local development and tests.
+- **`TemporalSignalSink`** (`[temporal]` extra) — delivers via Temporal Signal-With-Start into `FactoryIntakeWorkflow` (`intake:{factory}:{scope_key}`), so the webhook process needs only a Temporal `Client` (no `Factory`, no `Store`, and no model API keys). Pair `CronTrigger` with `register_cron_schedule(client, trigger, factory_name=..., task_queue=...)` to run schedules natively on Temporal.
+- **`DBOSSignalSink`** (`[dbos]` extra) — delivers through a durable DBOS workflow keyed with `SetWorkflowID` for exactly-once idempotency.
+
+```python test="skip"
+from fastapi import FastAPI
+from pydantic_ai_factory.runtime import TemporalSignalSink
+from pydantic_ai_factory.triggers import GitHubTrigger, WebhookTrigger, trigger_router
+
+sink = TemporalSignalSink(temporal_client, factory_name="software", task_queue="factory")
+
+app = FastAPI()
+app.include_router(
+    trigger_router(
+        [WebhookTrigger(name="hooks", secret="..."), GitHubTrigger(name="github", secret="...")],
+        sink=sink,
+    )
+)
+```

@@ -17,6 +17,8 @@ from ..factory import (
     Job,
     Run,
     Signal,
+    SignalReceipt,
+    SignalSink,
     Store,
 )
 
@@ -50,6 +52,7 @@ class TriggerResult(Record):
     decision: Goal | Declined | None = None
     run: Run | None = None
     job: Job | None = None
+    receipt: SignalReceipt | None = None
     challenge: str | None = None
 
 
@@ -97,6 +100,9 @@ async def deliver_signal(
     trigger_name: str,
     signal: Signal[Any],
     *,
+    sink: SignalSink | None = None,
+    scope_key: str | None = None,
+    idempotency_key: str | None = None,
     factory: Factory | None = None,
     store: Store | None = None,
     dispatcher: Dispatcher | None = None,
@@ -109,13 +115,32 @@ async def deliver_signal(
     tenant: str | None = None,
     tags: Sequence[str] = (),
 ) -> TriggerResult:
-    """Deliver a typed ``signal`` into intake, and optionally queue a job or start a run.
+    """Deliver a typed ``signal`` into a :class:`SignalSink` or directly into intake.
 
-    When ``dispatcher`` is supplied, an accepted ``Goal`` is queued via
-    ``dispatcher.start(goal, by=...)`` without running the factory in the web process.
-    When ``start_run=True`` (and ``factory`` and ``store`` are supplied), the run is
-    executed directly through ``factory.run(..., runtime=runtime)``.
+    When ``sink`` is supplied, the signal is delivered straight to ``sink.deliver(...)``
+    with no ``factory`` or ``store`` needed in the calling process (for example, a
+    webhook server delivering to Temporal via Signal-With-Start).
+
+    Otherwise, when ``dispatcher`` is supplied, an accepted ``Goal`` is queued via
+    ``dispatcher.start(goal, by=...)``. When ``start_run=True`` (and ``factory`` and
+    ``store`` are supplied), the run is executed directly through
+    ``factory.run(..., runtime=runtime)``.
     """
+    if sink is not None:
+        receipt = await sink.deliver(
+            signal,
+            scope_key=scope_key or "default",
+            idempotency_key=idempotency_key,
+        )
+        status: TriggerStatus = "declined" if isinstance(receipt.decision, Declined) else "accepted"
+        return TriggerResult(
+            trigger=trigger_name,
+            status=status,
+            signal=signal,
+            decision=receipt.decision,
+            receipt=receipt,
+        )
+
     decision = await _resolve_decision(
         signal,
         factory=factory,
