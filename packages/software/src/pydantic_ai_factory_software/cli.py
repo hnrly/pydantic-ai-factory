@@ -15,6 +15,7 @@ import argparse
 import getpass
 import os
 import re
+import shlex
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -313,7 +314,9 @@ def _carry_on(
         if answer is None:
             offline = " --offline" if args.offline else ""
             methodology_flag = (
-                f" --methodology {args.methodology}" if getattr(args, "methodology", None) else ""
+                f" --methodology {shlex.quote(str(args.methodology))}"
+                if getattr(args, "methodology", None)
+                else ""
             )
             say(f"Run {run.run_id} is waiting. It is saved in {args.store}.")
             flag = '--answer "YOUR ANSWER"' if run.waiting.kind == "tool-calls" else "--approve"

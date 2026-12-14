@@ -105,6 +105,22 @@ def test_cli_methodology_flag_supports_composition_and_rejects_unknown_names(
     assert code == PASSED
     assert design_text(tmp_path).startswith("# To-do list\n")
 
+    piped = Terminal()
+    assert (
+        factory(
+            piped,
+            tmp_path,
+            "run",
+            GOAL,
+            "--offline",
+            "--no-input",
+            "--methodology",
+            "bare|compound",
+        )
+        == WAITING
+    )
+    assert "--methodology 'bare|compound'" in piped.text
+
     bad = Terminal()
     assert factory(bad, tmp_path, "run", GOAL, "--offline", "--methodology", "not-a-pack") == USAGE
     assert "unknown methodology" in capsys.readouterr().err
