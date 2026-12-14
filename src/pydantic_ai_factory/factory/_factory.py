@@ -241,6 +241,8 @@ class Factory:
         on_step: OnStep | None = None,
         budget: Budget | None = None,
         runtime: FactoryRuntime | None = None,
+        tenant: str | None = None,
+        tags: Sequence[str] = (),
     ) -> Run:
         """Run ``input`` through the stations until the work finishes or has to stop.
 
@@ -271,6 +273,8 @@ class Factory:
                 run_id=run_id,
                 on_step=on_step,
                 budget=budget,
+                tenant=tenant,
+                tags=tags,
             )
         return await run_factory(
             self,
@@ -280,6 +284,8 @@ class Factory:
             run_id=run_id,
             on_step=on_step,
             budget=budget,
+            tenant=tenant,
+            tags=tags,
         )
 
     def check(self, run: Run, answer: Answer) -> AnswerProblem | None:
@@ -379,6 +385,8 @@ class Factory:
         on_step: OnStep | None = None,
         budget: Budget | None = None,
         runtime: FactoryRuntime | None = None,
+        tenant: str | None = None,
+        tags: Sequence[str] = (),
     ) -> Run:
         """Run ``input`` through the stations, from code that is not async. See :meth:`run`."""
         return run_sync(
@@ -390,6 +398,8 @@ class Factory:
                 on_step=on_step,
                 budget=budget,
                 runtime=runtime,
+                tenant=tenant,
+                tags=tags,
             )
         )
 

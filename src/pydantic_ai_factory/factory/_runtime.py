@@ -197,6 +197,8 @@ class FactoryRuntime(Protocol):
         run_id: str | None = None,
         on_step: OnStep | None = None,
         budget: Budget | None = None,
+        tenant: str | None = None,
+        tags: Sequence[str] = (),
     ) -> Run:
         """Start a new run of ``factory`` on ``input``."""
         ...
@@ -252,6 +254,8 @@ class InProcessRuntime:
         run_id: str | None = None,
         on_step: OnStep | None = None,
         budget: Budget | None = None,
+        tenant: str | None = None,
+        tags: Sequence[str] = (),
     ) -> Run:
         """Run ``factory`` in the current process."""
         cap_hook = step_persistence_hook(self.step_store) if self.step_store is not None else None
@@ -264,6 +268,8 @@ class InProcessRuntime:
             on_step=on_step,
             budget=budget,
             capability_hook=cap_hook,
+            tenant=tenant,
+            tags=tags,
         )
 
     async def resume(

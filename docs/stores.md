@@ -12,6 +12,8 @@ A store keeps two things: the artifacts a factory makes, and the runs that made 
 | `MemoryStore()` | In memory | Tests and scripts. |
 | `LocalStore(folder)` | As files in a folder | Real work on one machine, or shared disk. |
 | `SQLiteStore(path)` | In one SQLite file | A service on one machine, such as a web app and its worker. |
+| `PostgresStore` (`[postgres]`) | In PostgreSQL (`JSONB` + indexes) | Multi-worker production deployments, with optional `ObjectArtifactStore`. |
+| `ObjectArtifactStore` (`[s3]`) | In S3 / R2 / GCS via Harness `MediaStore` | Offloading large artifacts to object storage. |
 
 ## Artifacts
 
@@ -67,6 +69,9 @@ Each save is a compare-and-swap. An answer is saved before any of the work it st
 |---|---|
 | `outcome` | With this outcome, or with any of several, such as `["running", "waiting"]`. |
 | `factory` | Of the factory with this name. |
+| `tenant` | Tagged with this `tenant` when started. |
+| `tags` | Carrying every tag listed in `tags`. |
+| `mission_id` | Started for this mission id. |
 | `updated_after` | Last saved strictly after this moment. |
 | `updated_before` | Last saved strictly before this moment. With `before_run_id`, a cursor that pages back exactly: see [paging back](#paging-back). |
 

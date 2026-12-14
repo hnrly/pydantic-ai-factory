@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 import pytest
@@ -66,6 +67,8 @@ async def test_custom_factory_runtime_receives_start_and_resume_calls() -> None:
             run_id: str | None = None,
             on_step: OnStep | None = None,
             budget: Budget | None = None,
+            tenant: str | None = None,
+            tags: Sequence[str] = (),
         ) -> Run:
             events.append(f"start:{factory.name}")
             return await self._inner.start(
@@ -76,6 +79,8 @@ async def test_custom_factory_runtime_receives_start_and_resume_calls() -> None:
                 run_id=run_id,
                 on_step=on_step,
                 budget=budget,
+                tenant=tenant,
+                tags=tags,
             )
 
         async def resume(

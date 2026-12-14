@@ -7,7 +7,7 @@ from ._mission import Accept, Declined, IntakeError, Mission, Outcome, Signal
 from ._runner import Abandoned, ApprovalRefused, CannotAbandon, OnStep, Run, RunOutcome
 from ._runtime import FactoryRuntime, InProcessRuntime
 from ._shape import FactoryShape, GateShape, ReworkShape, RouteShape, StationShape
-from ._store import RunConflict, RunNotFound, RunStore, Store
+from ._store import PruneResult, RunConflict, RunNotFound, RunStore, Store
 
 __all__ = [
     "Abandoned",
@@ -35,6 +35,7 @@ __all__ = [
     "OnLimit",
     "OnStep",
     "Outcome",
+    "PruneResult",
     "Reject",
     "Reply",
     "Rework",

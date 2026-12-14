@@ -7,10 +7,18 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Literal, Protocol
 
 from ..artifacts import ArtifactStore
-from ..contracts import FactoryError
+from ..contracts import FactoryError, Record
 
 if TYPE_CHECKING:
     from ._runner import Run, RunOutcome
+
+
+class PruneResult(Record):
+    """Summary of what ``store.prune(...)`` removed (or would remove when ``dry_run=True``)."""
+
+    runs_deleted: int
+    artifacts_deleted: int
+    dry_run: bool = False
 
 
 class RunConflict(FactoryError):
@@ -48,6 +56,9 @@ class RunStore(Protocol):
         *,
         outcome: RunOutcome | Sequence[RunOutcome] | None = None,
         factory: str | None = None,
+        tenant: str | None = None,
+        tags: Sequence[str] | None = None,
+        mission_id: str | None = None,
         order: Literal["newest", "oldest"] = "newest",
         limit: int = 50,
         updated_after: datetime | None = None,

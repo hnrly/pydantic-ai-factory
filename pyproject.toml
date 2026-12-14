@@ -40,6 +40,10 @@ web = ["fastapi>=0.115,<1", "uvicorn>=0.32,<1"]
 dbos = ["pydantic-ai-slim[dbos]>=2.68,<3"]
 # Durable execution on Temporal (activities, signals, updates, queries).
 temporal = ["pydantic-ai-slim[temporal]>=2.68,<3"]
+# Production Postgres store (JSONB runs, indexed filters, CAS, prune).
+postgres = ["asyncpg>=0.30,<1"]
+# Object-storage artifacts via Pydantic AI Harness's S3MediaStore (S3/R2/GCS).
+s3 = ["httpx>=0.27,<1"]
 # Thin meta-extras so users can install companion packages in one command:
 # `pip install "pydantic-ai-factory[software]"` / `pip install "pydantic-ai-factory[evals]"`.
 software = ["pydantic-ai-factory-software==0.2.0"]
@@ -59,7 +63,7 @@ pydantic-ai-factory-evals = { workspace = true }
 
 [dependency-groups]
 dev = [
-  "pydantic-ai-factory[web,dbos,temporal]",
+  "pydantic-ai-factory[web,dbos,temporal,postgres,s3]",
   "pydantic-ai-factory-software",
   "pydantic-ai-factory-evals",
   "anyio>=4,<5",
