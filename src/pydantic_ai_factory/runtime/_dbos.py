@@ -116,6 +116,11 @@ def register_dbos_factory(
         tags=tuple(tags),
         payload_types=dict(payload_types) if payload_types is not None else None,
     )
+    # Register DBOS workflow and step definitions at startup so DBOS.launch() can recover
+    # pending workflows immediately after a process restart.
+    with contextlib.suppress(RuntimeError):
+        _ensure_workflows()
+        _ensure_intake_workflow()
 
 
 def unregister_dbos_factory(factory_name: str) -> None:
@@ -134,6 +139,8 @@ def _require_dbos_registration(factory_name: str) -> _DBOSFactoryRegistration:
 
 
 def _encode_workflow_input(value: Any) -> dict[str, Any]:
+    if isinstance(value, Artifact):
+        return {"kind": "artifact", "json": value.model_dump_json()}
     if isinstance(value, Goal):
         return {"kind": "goal", "json": value.model_dump_json()}
     if isinstance(value, BaseModel):
@@ -145,6 +152,14 @@ def _decode_workflow_input(factory: Factory, envelope: dict[str, Any] | None) ->
     if envelope is None:
         return None
     kind = envelope.get("kind")
+    if kind == "artifact":
+        art_data = json.loads(str(envelope["json"]))
+        first_station = factory.stations[0] if factory.stations else None
+        if first_station is not None and first_station.input_type is not None:
+            art_data["payload"] = TypeAdapter(first_station.input_type).validate_python(
+                art_data.get("payload")
+            )
+        return Artifact[Any].model_validate(art_data)
     if kind == "goal":
         return Goal.model_validate_json(str(envelope["json"]))
     if kind == "pydantic":
@@ -372,7 +387,19 @@ def _ensure_workflows() -> tuple[Any, Any]:
         reg = _require_dbos_registration(factory_name)
         run_obj = Run.model_validate_json(run_json)
         replaces_obj = Run.model_validate_json(replaces_json) if replaces_json is not None else None
-        await reg.store.put_run(run_obj, replaces=replaces_obj)
+        try:
+            await reg.store.put_run(run_obj, replaces=replaces_obj)
+        except RunConflict:
+            # If the worker crashed after committing put_run but before DBOS recorded the step,
+            # replay re-runs this step against the already-written run. Treat an exact match as
+            # idempotent while preserving genuine concurrent CAS conflicts.
+            try:
+                current = await reg.store.get_run(run_obj.run_id)
+            except RunNotFound:
+                current = None
+            if current == run_obj:
+                return
+            raise
 
     @DBOS.workflow(name="pydantic_ai_factory.dbos.factory_run")
     async def _factory_run_workflow(
@@ -878,6 +905,12 @@ def _ensure_intake_workflow() -> Any:
             decision = decision.model_copy(update={"scope_key": scope_key})
         run_id: str | None = None
         if start_run:
+            intake_wf_id = getattr(DBOS, "workflow_id", None)
+            child_run_id = (
+                f"intake-{uuid.uuid5(uuid.NAMESPACE_URL, str(intake_wf_id)).hex[:12]}"
+                if intake_wf_id
+                else None
+            )
             runtime = DBOSRuntime(
                 workflow_prefix=workflow_prefix,
                 answer_timeout_seconds=answer_timeout_seconds,
@@ -891,6 +924,7 @@ def _ensure_intake_workflow() -> Any:
                 deps=reg.deps,
                 on_step=reg.on_step,
                 budget=reg.budget,
+                run_id=child_run_id,
                 tenant=tenant if tenant is not None else reg.tenant,
                 tags=tuple(tags) if tags else reg.tags,
             )
