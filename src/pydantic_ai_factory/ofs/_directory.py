@@ -1420,7 +1420,7 @@ def _write_contained_text(dest_root: Path, rel_path: str, content: str) -> Path:
 
 
 def _copy_contained_dir(src_root: Path, src_dir: Path, dest_root: Path, dst_rel: str) -> None:
-    """Copy a contained subdirectory without following escaping symlinks in source or destination."""
+    """Copy a contained subdirectory without following symlinks in source or destination."""
     rel = src_dir.relative_to(src_root.resolve()).as_posix()
     resolved_src = _resolve_contained_path(src_root, rel)
     _ensure_contained_export_dir(dest_root, dst_rel)

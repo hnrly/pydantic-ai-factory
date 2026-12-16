@@ -757,3 +757,147 @@ platform:
     )
     with pytest.raises(OFSValidationError, match="dockerImage"):
         parse_ofs_directory(bad_runner_root)
+
+
+@pytest.mark.anyio
+async def test_review_regressions_webhook_auth_export_symlinks_nested_scopes_and_auto_model(
+    tmp_path: Path,
+) -> None:
+    # 1. Missing webhook secret never emits an unsigned WebhookTrigger
+    root = _build_realistic_warp_factory(tmp_path / "missing-secret", include_extensions=False)
+    bundle_no_secret = load_ofs_bundle(
+        root, model=TestModel(call_tools=[], custom_output_text="ok")
+    )
+    assert not any(isinstance(t, WebhookTrigger) for t in bundle_no_secret.triggers)
+
+    # 2. Disabled webhook referenced by an enabled automation is skipped
+    disabled_root = _build_realistic_warp_factory(
+        tmp_path / "disabled-webhook", include_extensions=False
+    )
+    _write(
+        disabled_root / "webhooks" / "scanner-alerts.yaml",
+        """
+enabled: false
+authMode: signature
+signatureScheme: hmac_sha256_hex
+secretName: SCANNER_WEBHOOK_SECRET
+""",
+    )
+    bundle_disabled = load_ofs_bundle(
+        disabled_root,
+        model=TestModel(call_tools=[], custom_output_text="ok"),
+        secrets={"SCANNER_WEBHOOK_SECRET": "top-secret"},
+    )
+    assert not any(isinstance(t, WebhookTrigger) for t in bundle_disabled.triggers)
+
+    # 3. Standalone webhook trigger has a default to_goal mapper when secret is provided
+    standalone_root = _build_realistic_warp_factory(
+        tmp_path / "standalone-webhook", include_extensions=False
+    )
+    _write(
+        standalone_root / "webhooks" / "standalone.yaml",
+        """
+enabled: true
+authMode: token
+secretName: STANDALONE_SECRET
+""",
+    )
+    bundle_standalone = load_ofs_bundle(
+        standalone_root,
+        model=TestModel(call_tools=[], custom_output_text="ok"),
+        secrets={"STANDALONE_SECRET": "s3cr3t"},
+    )
+    standalone_triggers = [
+        t
+        for t in bundle_standalone.triggers
+        if isinstance(t, WebhookTrigger) and t.name == "standalone"
+    ]
+    assert len(standalone_triggers) == 1
+    assert standalone_triggers[0].to_goal is not None
+
+    # 4. export_ofs_directory refuses symlinks inside target_dir
+    outside_target = _write(tmp_path / "outside.txt", "do-not-overwrite\n")
+    poisoned_dest = tmp_path / "poisoned-export"
+    (poisoned_dest / "stages").mkdir(parents=True)
+    (poisoned_dest / "stages" / "assess.md").symlink_to(outside_target)
+    with pytest.raises(OFSPathError, match="symlink"):
+        export_ofs_directory(bundle_no_secret, poisoned_dest)
+    assert outside_target.read_text(encoding="utf-8") == "do-not-overwrite\n"
+
+    # 5. model: "auto" without explicit model= or default_model raises OFSValidationError
+    auto_root = tmp_path / "auto-model"
+    _write(
+        auto_root / "factory.yaml",
+        """
+schemaVersion: "0.2.0"
+name: auto-factory
+workerDefaults:
+  model: auto
+blueprint:
+  worker: lead
+  start:
+    to: step1
+  stages:
+    step1:
+      worker: lead
+      prompt: Do the work.
+      to: end
+""",
+    )
+    _write(
+        auto_root / "workers" / "lead" / "worker.md",
+        """
+---
+workerRole: foreman
+---
+Lead worker.
+""",
+    )
+    with pytest.raises(OFSValidationError, match="auto"):
+        load_ofs_directory(auto_root)
+
+    # 6. Nested scope after a leaf stage accepts str input and executes cleanly
+    nested_root = tmp_path / "nested-scope"
+    _write(
+        nested_root / "factory.yaml",
+        """
+schemaVersion: "0.2.0"
+name: nested-factory
+workerDefaults:
+  model: test
+blueprint:
+  worker: lead
+  start:
+    to: intake
+  stages:
+    intake:
+      worker: lead
+      prompt: Intake step.
+      to: subflow
+    subflow:
+      worker: lead
+      start:
+        to: inner
+      stages:
+        inner:
+          worker: lead
+          prompt: Inner step.
+          to: end
+      to: end
+""",
+    )
+    _write(
+        nested_root / "workers" / "lead" / "worker.md",
+        """
+---
+workerRole: foreman
+---
+Lead worker.
+""",
+    )
+    nested_factory = load_ofs_directory(
+        nested_root, model=TestModel(call_tools=[], custom_output_text="nested-ok")
+    )
+    nested_store = MemoryStore()
+    nested_run = await nested_factory.run(Goal("Run nested"), store=nested_store)
+    assert nested_run.outcome == "passed"
