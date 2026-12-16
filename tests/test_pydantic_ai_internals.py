@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+from typing import Any, cast
 
 from pydantic_ai import Agent
 from pydantic_ai._agent_graph import GraphAgentState
@@ -50,9 +51,20 @@ def test_pydantic_ai_internals_used_by_station_replay_and_retries_still_match() 
     state = GraphAgentState(message_history=[], usage=RunUsage())
     assert state.message_history == []
 
-    agent: Agent[None, str] = Agent("test", name="contract-check", retries={"output": 3})
+    agent: Agent[None, str] = Agent(
+        "test", name="contract-check", instructions="Be concise.", retries={"output": 3}
+    )
     assert getattr(agent, "_max_output_retries", None) == 3
     assert isinstance(getattr(agent, "_output_validators", None), list)
+    raw_instructions: Any = getattr(agent, "_instructions", None)
+    assert isinstance(raw_instructions, list)
+    instruction_items = cast(list[Any], raw_instructions)
+    assert len(instruction_items) == 1
+    first_instruction: Any = instruction_items[0]
+    assert (
+        first_instruction == "Be concise."
+        or getattr(first_instruction, "instruction", None) == "Be concise."
+    )
 
     override_model = TestModel()
     with agent.override(model=override_model):

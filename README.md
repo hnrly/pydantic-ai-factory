@@ -109,7 +109,7 @@ Did the station run? Did its output pass a gate that reads real evidence? A fact
 | `pip install "pydantic-ai-factory[postgres]"` | Production `PostgresStore` with JSONB runs, CAS writes, `v1` schema migrations, and pruning |
 | `pip install "pydantic-ai-factory[s3]"` | `ObjectArtifactStore` backed by Pydantic AI Harness `S3MediaStore` (S3 / R2 / GCS) |
 | `pip install "pydantic-ai-factory[web]"` | FastAPI web board (`board_app`) with live SSE, RBAC (`CheckpointAuthorizer`), secret redaction, and `trigger_router` |
-| `pip install "pydantic-ai-factory[ofs]"` | Open Factory Spec `v0.1` YAML loader/exporter (`load_ofs`, `export_ofs`) compiled via Pydantic AI `AgentSpec` |
+| `pip install "pydantic-ai-factory[ofs]"` | OFS-inspired single-file `factory.yaml` loader/exporter (`load_ofs`, `export_ofs`) compiled via Pydantic AI `AgentSpec` |
 | `pip install "pydantic-ai-factory[coder]"` | Pydantic AI Harness `Coder` file-editing and shell tools for code-writing stations |
 
 ## Try the Software Factory (experimental)

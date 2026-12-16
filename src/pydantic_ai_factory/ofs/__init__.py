@@ -1,8 +1,11 @@
-"""Optional Open Factory Spec (OFS) v0.1 interop (``pydantic-ai-factory[ofs]``).
+"""Optional OFS-inspired single-file YAML manifest codec (``pydantic-ai-factory[ofs]``).
 
-Loads and exports ``factory.yaml`` documents with ``x-pydantic-factory:``
-extensions while compiling every station worker onto Pydantic AI's native
-:class:`pydantic_ai.AgentSpec` / :meth:`pydantic_ai.Agent.from_spec`.
+Loads and exports single-file ``factory.yaml`` manifests (``ofs_version: "0.1"``) with
+``x-pydantic-factory:`` extensions while compiling every station worker onto Pydantic AI's
+native :class:`pydantic_ai.AgentSpec` / :meth:`pydantic_ai.Agent.from_spec`.
+
+This format is inspired by Warp's Open Factory Spec and is not yet wire-compatible with
+Warp's multi-file OFS directory layout.
 """
 
 from ._codec import (

@@ -1,8 +1,11 @@
-"""Open Factory Spec (OFS) v0.1 data models.
+"""Data models for the OFS-inspired single-file ``factory.yaml`` manifest (``ofs_version: "0.1"``).
 
-Workers use Pydantic AI's native :class:`pydantic_ai.AgentSpec` directly so no
-custom agent configuration format is invented. Python-native gates,
-methodologies, and output formatting live under ``x-pydantic-factory:``.
+Inspired by Warp's Open Factory Spec, this module defines a single-file YAML manifest
+for Pydantic AI Factory pipelines; it is not yet wire-compatible with Warp's multi-file
+OFS directory specification. Workers use Pydantic AI's native
+:class:`pydantic_ai.AgentSpec` directly so no custom agent configuration format is
+invented. Python-native gates, methodologies, and output formatting live under
+``x-pydantic-factory:``.
 """
 
 from __future__ import annotations
@@ -67,6 +70,7 @@ class OFSStationExtensions(BaseModel):
 
     gate: str | None = None
     methodology: str | None = None
+    methodologies: list[str] | None = None
     output_format: Literal["text", "markdown", "json"] | None = None
 
 
@@ -103,7 +107,7 @@ class OFSStation(BaseModel):
 
 
 class OFSSpec(BaseModel):
-    """Top-level Open Factory Spec v0.1 document (``factory.yaml``)."""
+    """Top-level OFS-inspired single-file ``factory.yaml`` manifest (``ofs_version: "0.1"``)."""
 
     model_config = ConfigDict(frozen=True, populate_by_name=True, extra="forbid")
 

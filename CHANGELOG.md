@@ -12,6 +12,7 @@ Every change a user can see is listed here, newest first.
 
 ### Core, control flow & durable runtimes
 
+- **Breaking:** Default `[ofs]` manifest resolution (`load_ofs`, `loads_ofs`, `compile_ofs`) to registry-only (`allow_imports=False`) so untrusted YAML cannot trigger arbitrary Python imports; wire all seven core methodologies into `_BUILTIN_METHODOLOGIES`, preserve station methodologies in `export_ofs()`, guard `Agent._instructions` in `tests/test_pydantic_ai_internals.py`, and reframe `docs/ofs.md` and docstrings honestly as an OFS-inspired single-file YAML manifest (not yet wire-compatible with Warp's multi-file directory spec).
 - Replace process-local `_RUN_BINDINGS`, `_RESUME_BINDINGS`, and `_INTAKE_BINDINGS` in `DBOSRuntime` / `DBOSSignalSink` with a startup `register_dbos_factory` / `unregister_dbos_factory` registry keyed by `factory.name` and JSON-serialisable workflow inputs so DBOS workflows recover cleanly across process restarts, and guard `Agent._override_model` in `tests/test_pydantic_ai_internals.py`.
 
 - Add four self-contained non-software AI Factory examples under `examples/` with custom `SKILL.md` skills loaded via `pydantic_ai_harness.Skills` and offline tests (`examples/investment-memo-factory/`, `examples/incident-response-factory/`, `examples/content-engine-factory/`, `examples/support-escalation-factory/`), showcasing `Signal` + `accept`, `Route`, `Parallel`, `Checkpoint(when=...)`, and core methodologies.
