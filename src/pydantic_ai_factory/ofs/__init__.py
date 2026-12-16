@@ -1,11 +1,17 @@
-"""Optional OFS-inspired single-file YAML manifest codec (``pydantic-ai-factory[ofs]``).
+"""Open Factory Spec (OFS) loader, compiler, and exporter (``pydantic-ai-factory[ofs]``).
 
-Loads and exports single-file ``factory.yaml`` manifests (``ofs_version: "0.1"``) with
-``x-pydantic-factory:`` extensions while compiling every station worker onto Pydantic AI's
-native :class:`pydantic_ai.AgentSpec` / :meth:`pydantic_ai.Agent.from_spec`.
+Supports both:
 
-This format is inspired by Warp's Open Factory Spec and is not yet wire-compatible with
-Warp's multi-file OFS directory layout.
+- **Warp Open Factory Spec directories** (``schemaVersion: "0.2.0"``): ``factory.yaml``,
+  ``stages/*.md``, ``workers/<name>/worker.md``, ``workers/<name>/skills/``,
+  ``skills/*/SKILL.md``, ``automations/<name>/automation.md``, ``webhooks/*.yaml``,
+  ``runners/*.yaml``, ``scorers/<slug>/scorer.md``, and ``benchmarks/``.
+- **Single-file YAML manifests** (``ofs_version: "0.1"``): ``factory.yaml`` files with
+  ``x-pydantic-factory:`` extensions compiled onto :class:`pydantic_ai.AgentSpec` /
+  :meth:`pydantic_ai.Agent.from_spec`.
+
+``load_ofs(path)`` auto-detects whether ``path`` is a Warp OFS directory or a single-file
+YAML manifest.
 """
 
 from ._codec import (
@@ -17,6 +23,42 @@ from ._codec import (
     loads_ofs,
     parse_ofs,
     parse_ofs_yaml,
+)
+from ._directory import (
+    build_ofs_triggers,
+    compile_ofs_bundle,
+    compile_ofs_directory,
+    export_ofs_directory,
+    load_ofs_bundle,
+    load_ofs_directory,
+    parse_ofs_directory,
+)
+from ._directory_schema import (
+    SUPPORTED_WARP_SCHEMA_VERSIONS,
+    WARP_OFS_SCHEMA_VERSION,
+    OFSAutomationSchedule,
+    OFSAutomationSpec,
+    OFSAutomationTrigger,
+    OFSBenchmarkSuiteSpec,
+    OFSBenchmarkTaskSpec,
+    OFSBlueprint,
+    OFSBlueprintEdge,
+    OFSBlueprintGate,
+    OFSBlueprintStage,
+    OFSBlueprintStart,
+    OFSDirectoryBundle,
+    OFSFactoryDirectorySpec,
+    OFSHarness,
+    OFSPathError,
+    OFSRepository,
+    OFSRunnerSpec,
+    OFSScorerDefaults,
+    OFSScorerLabel,
+    OFSScorerSpec,
+    OFSTrigger,
+    OFSWebhookSpec,
+    OFSWorkerDefaults,
+    OFSWorkerSpec,
 )
 from ._schema import (
     OFS_VERSION,
@@ -34,22 +76,54 @@ from ._schema import (
 
 __all__ = [
     "OFS_VERSION",
+    "SUPPORTED_WARP_SCHEMA_VERSIONS",
+    "WARP_OFS_SCHEMA_VERSION",
+    "OFSAutomationSchedule",
+    "OFSAutomationSpec",
+    "OFSAutomationTrigger",
+    "OFSBenchmarkSuiteSpec",
+    "OFSBenchmarkTaskSpec",
+    "OFSBlueprint",
+    "OFSBlueprintEdge",
+    "OFSBlueprintGate",
+    "OFSBlueprintStage",
+    "OFSBlueprintStart",
     "OFSBudget",
     "OFSCheckpoint",
+    "OFSDirectoryBundle",
     "OFSError",
+    "OFSFactoryDirectorySpec",
     "OFSFactoryExtensions",
+    "OFSHarness",
+    "OFSPathError",
+    "OFSRepository",
     "OFSResolutionError",
     "OFSRework",
+    "OFSRunnerSpec",
+    "OFSScorerDefaults",
+    "OFSScorerLabel",
+    "OFSScorerSpec",
     "OFSSpec",
     "OFSStation",
     "OFSStationExtensions",
+    "OFSTrigger",
     "OFSValidationError",
+    "OFSWebhookSpec",
+    "OFSWorkerDefaults",
+    "OFSWorkerSpec",
+    "build_ofs_triggers",
     "compile_ofs",
+    "compile_ofs_bundle",
+    "compile_ofs_directory",
     "dump_ofs",
     "dumps_ofs",
     "export_ofs",
+    "export_ofs_directory",
     "load_ofs",
+    "load_ofs_bundle",
+    "load_ofs_directory",
     "loads_ofs",
     "parse_ofs",
+    "parse_ofs_directory",
     "parse_ofs_yaml",
 ]

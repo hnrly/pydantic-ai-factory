@@ -363,7 +363,22 @@ def load_ofs(
     custom_capability_types: Sequence[type[AbstractCapability[Any]]] = (),
     allow_imports: bool = False,
 ) -> Factory:
-    """Load an OFS-inspired ``factory.yaml`` file and compile it into a :class:`Factory`."""
+    """Load either a Warp OFS directory or a single-file ``factory.yaml`` into a :class:`Factory`.
+
+    When ``source`` is a directory, delegates to :func:`load_ofs_directory`.
+    When ``source`` is a file, parses the single-file YAML manifest (``ofs_version: "0.1"``).
+    """
+    path = Path(source)
+    if path.is_dir():
+        from ._directory import load_ofs_directory
+
+        return load_ofs_directory(
+            path,
+            model=model,
+            gates=gates,
+            methodologies=methodologies,
+            allow_imports=allow_imports,
+        )
     return compile_ofs(
         parse_ofs(source),
         model=model,
@@ -556,3 +571,17 @@ def dump_ofs(
     dest = Path(path)
     dest.write_text(dumps_ofs(target, default_model=default_model), encoding="utf-8")
     return dest
+
+
+# Internal package-level aliases shared with ``_directory.py``.
+import_yaml = _import_yaml
+resolve_gate = _resolve_gate
+resolve_methodology = _resolve_methodology
+to_budget = _to_budget
+from_budget = _from_budget
+to_approval = _to_approval
+from_approval = _from_approval
+agent_model_name = _agent_model_name
+agent_instructions = _agent_instructions
+export_gate_ref = _export_gate_ref
+export_methodology_refs = _export_methodology_refs
