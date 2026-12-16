@@ -168,9 +168,9 @@ async def run_demo(
     while run.outcome == "waiting" and run.waiting is not None:
         say("")
         say(f"   Run {run.run_id} durably paused in {store_path}.")
-        last_output = run.steps[-1].output_ref
-        if last_output is not None:
-            artifact = await store.get(last_output, ReleasePlan)
+        last_step = run.steps[-1]
+        if last_step.station == "release_plan" and last_step.output_ref is not None:
+            artifact = await store.get(last_step.output_ref, ReleasePlan)
             _print_plan(artifact.payload, say, colour=colour)
 
         answer = _prompt_decision(run, ask, auto=auto)
