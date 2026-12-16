@@ -75,12 +75,20 @@ class _FactoryRegistration:
     capability_hook: AgentCapabilityHook | None = None
     tenant: str | None = None
     tags: tuple[str, ...] = ()
+    loop: asyncio.AbstractEventLoop | None = None
 
 
 _FACTORY_REGISTRY: dict[str, _FactoryRegistration] = {}
 _ARTIFACT_CACHE_LIMIT = 256
 _STAGED_ARTIFACTS: dict[tuple[str, str], Artifact[Any]] = {}
 _LOADED_ARTIFACTS: OrderedDict[tuple[str, str], bytes] = OrderedDict()
+
+
+def _running_loop_or_none() -> asyncio.AbstractEventLoop | None:
+    try:
+        return asyncio.get_running_loop()
+    except RuntimeError:
+        return None
 
 
 def _cache_loaded_artifact(factory_name: str, digest: str, raw: bytes) -> None:
@@ -92,11 +100,18 @@ def _cache_loaded_artifact(factory_name: str, digest: str, raw: bytes) -> None:
 
 
 def _read_artifact_sync(
-    store: Store, ref: ArtifactRef, payload_type: type[PayloadT]
+    reg: _FactoryRegistration, ref: ArtifactRef, payload_type: type[PayloadT]
 ) -> Artifact[PayloadT]:
-    """Read an immutable artifact from ``store`` outside Temporal's workflow event loop."""
+    """Read an immutable artifact from ``reg.store`` outside Temporal's workflow event loop.
+
+    Dispatches onto the worker's live asyncio event loop when available so loop-bound
+    connection pools (such as ``PostgresStore``'s ``asyncpg`` pool) work across cold replay.
+    """
+    loop = reg.loop
+    if loop is not None and loop.is_running():
+        return asyncio.run_coroutine_threadsafe(reg.store.get(ref, payload_type), loop).result()
     with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-        return pool.submit(asyncio.run, store.get(ref, payload_type)).result()
+        return pool.submit(asyncio.run, reg.store.get(ref, payload_type)).result()
 
 
 def register_temporal_factory(
@@ -124,6 +139,7 @@ def register_temporal_factory(
         capability_hook=capability_hook,
         tenant=tenant,
         tags=tuple(tags),
+        loop=_running_loop_or_none(),
     )
 
 
@@ -177,10 +193,13 @@ def _decode_workflow_input(factory: Factory, envelope: dict[str, Any] | None) ->
 @activity.defn(name="pydantic_ai_factory.temporal.store_put_artifact")
 async def _store_put_artifact_activity(factory_name: str, ref_json: str) -> str:
     reg = _require_registration(factory_name)
+    reg.loop = _running_loop_or_none() or reg.loop
     ref = ArtifactRef.model_validate_json(ref_json)
-    staged = _STAGED_ARTIFACTS.pop((factory_name, ref.digest), None)
+    key = (factory_name, ref.digest)
+    staged = _STAGED_ARTIFACTS.get(key)
     if staged is not None:
         saved_ref = await reg.store.put(staged)
+        _STAGED_ARTIFACTS.pop(key, None)
         _cache_loaded_artifact(factory_name, saved_ref.digest, encode_artifact(staged))
         return saved_ref.model_dump_json()
     if await reg.store.exists(ref):
@@ -191,6 +210,7 @@ async def _store_put_artifact_activity(factory_name: str, ref_json: str) -> str:
 @activity.defn(name="pydantic_ai_factory.temporal.store_get_artifact")
 async def _store_get_artifact_activity(factory_name: str, ref_json: str) -> str | None:
     reg = _require_registration(factory_name)
+    reg.loop = _running_loop_or_none() or reg.loop
     ref = ArtifactRef.model_validate_json(ref_json)
     try:
         artifact = await reg.store.get(ref, object)
@@ -288,7 +308,7 @@ class _TemporalStoreProxy:
         ref = artifact.ref
         if not workflow.unsafe.is_replaying():
             _STAGED_ARTIFACTS[(self._factory_name, ref.digest)] = artifact
-        ref_json: str = await workflow.execute_activity(
+        ref_json: str = await workflow.execute_local_activity(
             _store_put_artifact_activity,
             args=[self._factory_name, ref.model_dump_json()],
             start_to_close_timeout=self._timeout,
@@ -296,7 +316,7 @@ class _TemporalStoreProxy:
         return ArtifactRef.model_validate_json(ref_json)
 
     async def get(self, ref: ArtifactRef, payload_type: type[PayloadT]) -> Artifact[PayloadT]:
-        found_ref_json: str | None = await workflow.execute_activity(
+        found_ref_json: str | None = await workflow.execute_local_activity(
             _store_get_artifact_activity,
             args=[self._factory_name, ref.model_dump_json()],
             start_to_close_timeout=self._timeout,
@@ -309,7 +329,7 @@ class _TemporalStoreProxy:
             return decode_artifact(found_ref, raw, payload_type)
         reg = _require_registration(self._factory_name)
         with workflow.unsafe.sandbox_unrestricted():
-            artifact = _read_artifact_sync(reg.store, found_ref, payload_type)
+            artifact = _read_artifact_sync(reg, found_ref, payload_type)
         _cache_loaded_artifact(self._factory_name, found_ref.digest, encode_artifact(artifact))
         return artifact
 
@@ -625,6 +645,10 @@ class TemporalRuntime:
         with Pydantic AI's ``TemporalDurability`` and local worker stores; pass a configured
         :class:`SandboxedWorkflowRunner` to enable Temporal's workflow sandbox.
         """
+        loop = _running_loop_or_none()
+        if loop is not None:
+            for reg in _FACTORY_REGISTRY.values():
+                reg.loop = loop
         plugins = self.worker_plugins(*agents)
         return Worker(
             self.client,
