@@ -174,6 +174,34 @@ async def test_parallel_fans_out_concurrently_and_joins_with_deterministic_gate(
     assert len(run.steps[0].evidence) == 2
 
 
+async def test_parallel_forwards_rework_feedback_to_branches() -> None:
+    seen_feedback: list[tuple[int, tuple[str, ...] | None]] = []
+
+    @station
+    async def branch_a(ctx: StationContext, text: str) -> str:
+        seen_feedback.append((ctx.attempt, ctx.feedback.reasons if ctx.feedback else None))
+        return "fixed" if ctx.feedback is not None else "broken"
+
+    @station
+    async def branch_b(ctx: StationContext, text: str) -> str:
+        return f"ok:{text}"
+
+    @gate(version="1")
+    def require_fixed(output: Artifact[dict[str, Any]], evidence: Evidence) -> Verdict:
+        del evidence
+        if output.payload.get("branch_a") == "fixed":
+            return passed("branch_a fixed")
+        return failed("branch_a must fix issue")
+
+    parallel = Parallel("checks", (branch_a, branch_b), gate=require_fixed)
+    factory = Factory("rework-parallel", [parallel], rework=[Rework(station=parallel, limit=1)])
+
+    run = await factory.run("item", store=MemoryStore())
+
+    assert run.outcome == "passed"
+    assert seen_feedback == [(1, None), (2, ("branch_a must fix issue",))]
+
+
 def test_parallel_rejects_fewer_than_two_branches_or_mismatched_inputs() -> None:
     @station
     async def one(ctx: StationContext, text: str) -> str:
