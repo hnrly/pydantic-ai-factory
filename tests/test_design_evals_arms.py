@@ -351,7 +351,14 @@ async def test_no_agent_has_a_tool_that_writes_runs_a_command_or_fetches_a_page(
 
     await run_arm(review, case, sheet, tmp_path, model=watched.model)
 
-    allowed = {"ask_user_question", "contest", "escalate", "load_capability", *READ_ONLY_TOOL_NAMES}
+    allowed = {
+        "ask_user_question",
+        "contest",
+        "escalate",
+        "load_capability",
+        "read_skill_file",
+        *READ_ONLY_TOOL_NAMES,
+    }
     assert watched.tools()
     assert watched.tools() <= allowed
     assert "read_file" in watched.tools()

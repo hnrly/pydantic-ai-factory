@@ -285,7 +285,7 @@ def test_without_review_the_designer_is_offered_the_same_four_skills() -> None:
 
     assert result.outcome == "waiting"
     assert catalogue(designer.instructions[0]) == FOUR_SKILLS
-    assert designer.tools[0] == ["ask_user_question", "load_capability"]
+    assert designer.tools[0] == ["ask_user_question", "load_capability", "read_skill_file"]
 
 
 def test_a_method_skill_survives_a_later_catalogue_with_its_name(tmp_path: Path) -> None:
@@ -361,7 +361,7 @@ def test_no_method_gives_a_plain_designer() -> None:
     assert plain.methodologies == ()
     assert result.outcome == "waiting" and result.evidence == ()
     assert catalogue(designer.instructions[0]) == ["design-doc", "design-read-code"]
-    assert designer.tools[0] == ["ask_user_question", "load_capability"]
+    assert designer.tools[0] == ["ask_user_question", "load_capability", "read_skill_file"]
     with pytest.raises(FactoryDefinitionError, match="is not a method"):
         design_station(FunctionModel(designer), method="review")  # pyright: ignore[reportArgumentType]
 

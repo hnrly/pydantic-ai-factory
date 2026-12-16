@@ -23,6 +23,7 @@ Every change a user can see is listed here, newest first.
 - Add `TemporalRuntime` (`[temporal]` extra) in `pydantic_ai_factory.runtime`, composing natively with Pydantic AI's `TemporalDurability`, `PydanticAIPlugin`, and `AgentPlugin` (one Temporal workflow per run, activity-backed station orchestration, Temporal `answer` signals, synchronous `submit_answer` updates, `status` queries, and `as_dispatcher()`).
 - Align `TemporalRuntime.resume` answer validation with `Factory.check()`, and add end-to-end `TestModel` integration tests for `DBOSRuntime` and `TemporalRuntime` covering multi-station execution, rework, checkpoint pause/resume, workflow idempotency/recovery, and Temporal history replay.
 - Add zero-config `importlib.resources` skill loading (`PackageResources`, `discover_skill_names`, `load_packaged_skills`, `list_methodologies`, `elephant_goldfish`) under `pydantic_ai_factory.methodologies`, and declare thin `[software]` and `[evals]` meta-extras in `pyproject.toml`.
+- Enable `read_files=True` (with `SupportsRealpath` containment on `PackageResources` and `PackageFolder`), layered `skills_dir` overrides via `load_layered_skills` (`Skills.combine`), and shared skill-attachment helpers (`attach_skills`, `apply_with_skills`, `visit_and_replace_skills`, `load_directory_skills`, `discover_directory_skill_names`) across core and software methodologies.
 
 ### Storage, schema migrations & versioned draining
 

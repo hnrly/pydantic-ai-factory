@@ -18,17 +18,21 @@ from typing import Any, ClassVar, Literal, cast
 
 from pydantic import BaseModel, Field, TypeAdapter
 from pydantic_ai import Agent, DeferredToolRequests, ModelRetry, RunContext
-from pydantic_ai.capabilities import AbstractCapability, CombinedCapability
+from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.output import OutputContext
 from pydantic_ai.usage import RunUsage, UsageLimits
-from pydantic_ai.workspaces import LocalWorkspaceBackend, ReadOnlyWorkspace, Workspace
 from pydantic_ai_harness.skills import Skills
 
 from ..._methodology import Methodology, MethodologyDefinitionError
 from ...artifacts import Artifact
 from ...contracts import Record, check_name
 from ...gates import Evidence, Verdict, failed, passed
-from .._resources import load_packaged_skills
+from .._resources import (
+    apply_with_skills,
+    attach_skills,
+    load_layered_skills,
+    visit_and_replace_skills,
+)
 
 AdversarialCaseKind = Literal["positive", "lookalike"]
 """Whether a case must trigger the candidate rule (positive) or must not (lookalike)."""
@@ -115,19 +119,13 @@ class AdversarialTrial(Record):
 
 
 def _bundled_adversarial_skill(skills_dir: str | Path | None = None) -> Skills[Any]:
-    if skills_dir is not None:
-        workspace = ReadOnlyWorkspace(Workspace(LocalWorkspaceBackend(Path(skills_dir))))
-        return Skills(
-            ".",
-            missing_directories="skip",
-            duplicate_names="keep_first",
-            workspace=workspace,
-        )
-    return load_packaged_skills(
+    return load_layered_skills(
         "pydantic_ai_factory.methodologies._adversarial_refinement",
         subdir="skills",
         include=("adversarial-refinement",),
+        skills_dir=skills_dir,
         duplicate_names="keep_first",
+        read_files=True,
     )
 
 
@@ -224,7 +222,7 @@ class AdversarialRefinement(Methodology):
 
     _round: int = field(default=0, init=False, repr=False, compare=False)
     _retries: int = field(default=0, init=False, repr=False, compare=False)
-    _skills: Skills[Any] | None = field(init=False, repr=False, compare=False)
+    _skills: AbstractCapability[Any] | None = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -256,6 +254,14 @@ class AdversarialRefinement(Methodology):
         setattr(self, "output_retries", self.max_model_retries)  # noqa: B010
         self._skills = _bundled_adversarial_skill(self.skills_dir)
 
+    def apply(self, visitor: Callable[[AbstractCapability[Any]], None]) -> None:
+        apply_with_skills(self, self._skills, visitor)
+
+    def visit_and_replace(
+        self, visitor: Callable[[AbstractCapability[Any]], AbstractCapability[Any] | None]
+    ) -> AbstractCapability[Any] | None:
+        return visit_and_replace_skills(self, self._skills, visitor)
+
     async def for_run(self, ctx: RunContext[Any]) -> AbstractCapability[Any]:
         fresh = type(self)(
             positive_cases=self.positive_cases,
@@ -269,11 +275,8 @@ class AdversarialRefinement(Methodology):
             skills_dir=self.skills_dir,
             id=self.id,
         )
-        if self._skills is None:
-            return fresh
-        skills = await self._skills.for_run(ctx)
         fresh._skills = None
-        return CombinedCapability([fresh, skills])
+        return await attach_skills(fresh, self._skills, ctx)
 
     def get_instructions(self) -> Any:
         return None if self._skills is None else self._skills.get_instructions()

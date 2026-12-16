@@ -62,7 +62,18 @@ from ._holdout_verification import (
     HoldoutVerification,
     holdout_verification,
 )
-from ._resources import PackageResources, discover_skill_names, load_packaged_skills
+from ._resources import (
+    PackageResources,
+    apply_with_skills,
+    attach_skills,
+    discover_directory_skill_names,
+    discover_skill_names,
+    load_directory_skills,
+    load_layered_skills,
+    load_packaged_skills,
+    toolset_with_skills,
+    visit_and_replace_skills,
+)
 
 BUILTIN_METHODOLOGIES: tuple[str, ...] = (
     "elephant_goldfish",
@@ -125,12 +136,19 @@ __all__ = [
     "StageStatus",
     "Standard",
     "adversarial_refinement",
+    "apply_with_skills",
+    "attach_skills",
     "compartmentalized_review",
+    "discover_directory_skill_names",
     "discover_skill_names",
     "elephant_goldfish",
     "holdout_verification",
     "list_methodologies",
+    "load_directory_skills",
+    "load_layered_skills",
     "load_packaged_skills",
     "packaged_skills",
     "post_filter_findings",
+    "toolset_with_skills",
+    "visit_and_replace_skills",
 ]
