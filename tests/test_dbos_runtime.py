@@ -6,7 +6,7 @@ import asyncio
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from dbos import DBOS, DBOSConfig
@@ -21,10 +21,16 @@ from pydantic_ai_factory import (
     Factory,
     FactoryRuntime,
     MemoryStore,
+    SQLiteStore,
     StationContext,
     station,
 )
-from pydantic_ai_factory.runtime import DBOSRuntime, has_durability_capability
+from pydantic_ai_factory.runtime import (
+    DBOSRuntime,
+    has_durability_capability,
+    register_dbos_factory,
+    unregister_dbos_factory,
+)
 
 
 @pytest.fixture
@@ -35,6 +41,7 @@ def dbos_instance(tmp_path: Path) -> Iterator[None]:
     import pydantic_ai_factory.runtime._dbos as dbos_mod
 
     dbos_mod._workflows_registered = None  # pyright: ignore[reportPrivateUsage]
+    dbos_mod._intake_workflow = None  # pyright: ignore[reportPrivateUsage]
     dbos_mod._ensure_workflows()  # pyright: ignore[reportPrivateUsage]
     config: DBOSConfig = {
         "name": f"test-factory-{tmp_path.name}",
@@ -47,6 +54,7 @@ def dbos_instance(tmp_path: Path) -> Iterator[None]:
     finally:
         DBOS.destroy(destroy_registry=True)
         dbos_mod._workflows_registered = None  # pyright: ignore[reportPrivateUsage]
+        dbos_mod._intake_workflow = None  # pyright: ignore[reportPrivateUsage]
 
 
 @dataclass
@@ -199,3 +207,115 @@ async def test_dbos_runtime_rejects_non_durable_capabilities() -> None:
 
     with pytest.raises(DurableCapabilityError, match="cannot replay"):
         await runtime.start(factory, "hi", store=MemoryStore())
+
+
+def test_dbos_runtime_recovers_waiting_workflow_across_process_restart(
+    tmp_path: Path,
+) -> None:
+    import pydantic_ai_factory.runtime._dbos as dbos_mod
+
+    dbos_db = tmp_path / "dbos_restart.sqlite"
+    runs_db = tmp_path / "runs_restart.sqlite"
+    config: DBOSConfig = {
+        "name": f"test-factory-restart-{tmp_path.name}",
+        "system_database_url": f"sqlite:///{dbos_db}",
+    }
+
+    def write_model(messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
+        return ModelResponse(parts=[TextPart("recovered draft")])
+
+    def make_factory() -> Factory:
+        writer: Agent[None, str] = Agent(FunctionModel(write_model), name="writer")
+
+        @station(approval=True)
+        async def draft(ctx: StationContext, prompt: str) -> str:
+            return (await ctx.run_agent(writer, prompt)).output
+
+        @station
+        async def publish(_ctx: StationContext, text: str) -> str:
+            return f"published:{text}"
+
+        return Factory("restart-pub", [draft, publish])
+
+    async def process_1() -> Any:
+        DBOS.destroy(destroy_registry=True)
+        dbos_mod._workflows_registered = None  # pyright: ignore[reportPrivateUsage]
+        dbos_mod._DBOS_FACTORY_REGISTRY.clear()  # pyright: ignore[reportPrivateUsage]
+        dbos_mod._ensure_workflows()  # pyright: ignore[reportPrivateUsage]
+
+        factory_v1 = make_factory()
+        store_v1 = SQLiteStore(runs_db)
+        register_dbos_factory(factory_v1, store_v1)
+        DBOS(config=config)
+        DBOS.launch()
+
+        runtime_v1 = DBOSRuntime(answer_timeout_seconds=15.0)
+        run_id, _handle_v1 = await runtime_v1.start_durable(
+            factory_v1, "announce restart", store=store_v1, run_id="dbos-restart-1"
+        )
+        waiting = None
+        for _ in range(250):
+            try:
+                candidate = await store_v1.get_run(run_id)
+                if candidate.outcome == "waiting":
+                    waiting = candidate
+                    break
+            except Exception:
+                pass
+            await asyncio.sleep(0.01)
+        assert waiting is not None
+        assert waiting.waiting is not None
+        assert waiting.waiting.kind == "approval"
+
+        # Simulate a hard process crash: destroy DBOS and wipe all in-memory state.
+        DBOS.destroy(destroy_registry=True)
+        dbos_mod._workflows_registered = None  # pyright: ignore[reportPrivateUsage]
+        dbos_mod._intake_workflow = None  # pyright: ignore[reportPrivateUsage]
+        dbos_mod._DBOS_FACTORY_REGISTRY.clear()  # pyright: ignore[reportPrivateUsage]
+        return waiting
+
+    async def process_2(waiting: Any) -> None:
+        # Fresh process: call only public register_dbos_factory before DBOS.launch().
+        factory_v2 = make_factory()
+        store_v2 = SQLiteStore(runs_db)
+        register_dbos_factory(factory_v2, store_v2)
+        DBOS(config=config)
+        DBOS.launch()
+
+        # Resume using a brand-new DBOSRuntime (no _live_handles from Process 1).
+        runtime_v2 = DBOSRuntime(answer_timeout_seconds=15.0)
+        resumed = await runtime_v2.resume(factory_v2, waiting.approve(by="luke"), store=store_v2)
+        assert resumed.outcome == "passed"
+        assert resumed.output == "published:recovered draft"
+
+        wf_status = await DBOS.get_workflow_status_async(
+            runtime_v2.workflow_id_for("restart-pub", "dbos-restart-1")
+        )
+        assert wf_status is not None
+        assert wf_status.status == "SUCCESS"
+
+    try:
+        waiting_run = asyncio.run(process_1())
+        asyncio.run(process_2(waiting_run))
+    finally:
+        unregister_dbos_factory("restart-pub")
+        DBOS.destroy(destroy_registry=True)
+        dbos_mod._workflows_registered = None  # pyright: ignore[reportPrivateUsage]
+        dbos_mod._intake_workflow = None  # pyright: ignore[reportPrivateUsage]
+        dbos_mod._DBOS_FACTORY_REGISTRY.clear()  # pyright: ignore[reportPrivateUsage]
+
+
+def test_dbos_workflow_input_round_trips_artifact_payload() -> None:
+    from pydantic_ai_factory import Artifact, station
+    from pydantic_ai_factory.runtime import _dbos as dbos_mod  # pyright: ignore[reportPrivateUsage]
+
+    @station
+    async def echo(_ctx: Any, text: str) -> str:
+        return text
+
+    factory = Factory("artifact-roundtrip", [echo])
+    art: Artifact[str] = Artifact.create("hello artifact")
+    envelope = dbos_mod._encode_workflow_input(art)  # pyright: ignore[reportPrivateUsage]
+    decoded: Any = dbos_mod._decode_workflow_input(factory, envelope)  # pyright: ignore[reportPrivateUsage]
+    assert isinstance(decoded, Artifact)
+    assert cast(Artifact[Any], decoded).payload == "hello artifact"

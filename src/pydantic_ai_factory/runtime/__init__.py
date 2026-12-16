@@ -21,7 +21,12 @@ from ._recovery import (
 )
 
 if TYPE_CHECKING:
-    from ._dbos import DBOSRuntime, DBOSSignalSink
+    from ._dbos import (
+        DBOSRuntime,
+        DBOSSignalSink,
+        register_dbos_factory,
+        unregister_dbos_factory,
+    )
     from ._temporal import (
         FactoryRunWorkflow,
         TemporalRuntime,
@@ -39,7 +44,12 @@ if TYPE_CHECKING:
 
 
 def __getattr__(name: str) -> Any:
-    if name in {"DBOSRuntime", "DBOSSignalSink"}:
+    if name in {
+        "DBOSRuntime",
+        "DBOSSignalSink",
+        "register_dbos_factory",
+        "unregister_dbos_factory",
+    }:
         from . import _dbos
 
         return getattr(_dbos, name)
@@ -87,10 +97,12 @@ __all__ = [
     "has_durability_capability",
     "recover_run",
     "register_cron_schedule",
+    "register_dbos_factory",
     "register_temporal_factory",
     "register_temporal_intake",
     "step_persistence_hook",
     "step_run_id",
+    "unregister_dbos_factory",
     "unregister_temporal_factory",
     "unregister_temporal_intake",
 ]

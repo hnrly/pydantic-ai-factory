@@ -45,12 +45,21 @@ def test_library_code_never_imports_a_private_harness_module() -> None:
 
 
 def test_pydantic_ai_internals_used_by_station_replay_and_retries_still_match() -> None:
+    from pydantic_ai.models.test import TestModel
+
     state = GraphAgentState(message_history=[], usage=RunUsage())
     assert state.message_history == []
 
     agent: Agent[None, str] = Agent("test", name="contract-check", retries={"output": 3})
     assert getattr(agent, "_max_output_retries", None) == 3
     assert isinstance(getattr(agent, "_output_validators", None), list)
+
+    override_model = TestModel()
+    with agent.override(model=override_model):
+        override = getattr(agent, "_override_model", None)
+        assert override is not None and hasattr(override, "get")
+        override_val = override.get()
+        assert override_val is not None and getattr(override_val, "value", None) is override_model
 
 
 def test_skill_frontmatter_ignores_indented_horizontal_rules(tmp_path: Path) -> None:
