@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Awaitable, Callable, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, ClassVar
@@ -98,6 +99,23 @@ def _render_iteration_prompt(
     )
 
 
+_LOOP_HANDOFF_SINK: ContextVar[list[HandoffNote] | None] = ContextVar(
+    "_fresh_context_loop_handoff_sink", default=None
+)
+
+
+def _has_fresh_context_loop(agent: Agent[Any, Any]) -> bool:
+    found = False
+
+    def _visit(cap: AbstractCapability[Any]) -> None:
+        nonlocal found
+        if isinstance(cap, FreshContextLoop):
+            found = True
+
+    agent.root_capability.apply(_visit)
+    return found
+
+
 class _IterationHandoffCapture(AbstractCapability[Any]):
     """Per-iteration capability that captures ``record_handoff`` calls during ``run_loop``."""
 
@@ -146,7 +164,7 @@ class _IterationHandoffCapture(AbstractCapability[Any]):
             return output
         if not self._require_handoff or self._sink:
             return output
-        if self._retries_used >= self._max_retries:
+        if self._retries_used >= self._max_retries or ctx.retry >= ctx.max_retries:
             return output
         self._retries_used += 1
         raise ModelRetry(
@@ -237,6 +255,9 @@ class FreshContextLoop(Methodology):
         ) -> str:
             """Record a structured handoff note summarising progress and remaining work."""
             self._handoff = handoff
+            sink = _LOOP_HANDOFF_SINK.get()
+            if sink is not None:
+                sink.append(handoff)
             report = FreshContextLoopReport(
                 iterations=(
                     IterationRecord(
@@ -281,7 +302,7 @@ class FreshContextLoop(Methodology):
         await self.record(ctx, report)
         if not self.require_handoff or handoff is not None:
             return output
-        if self._retries_used >= self.max_retries:
+        if self._retries_used >= self.max_retries or ctx.retry >= ctx.max_retries:
             return output
         self._retries_used += 1
         raise ModelRetry(
@@ -314,18 +335,24 @@ class FreshContextLoop(Methodology):
                 prompt, index, self.max_iterations, prior_handoff
             )
             captured_handoff: list[HandoffNote] = []
-            run_caps: list[AbstractCapability[Any]] = [
-                _IterationHandoffCapture(
-                    index,
-                    captured_handoff,
-                    require_handoff=self.require_handoff,
-                    max_retries=self.max_retries,
-                )
-            ]
-            if self._skills is not None:
-                run_caps.append(self._skills)
-
-            result = await agent.run(iteration_prompt, deps=deps, capabilities=run_caps)
+            if _has_fresh_context_loop(agent):
+                token = _LOOP_HANDOFF_SINK.set(captured_handoff)
+                try:
+                    result = await agent.run(iteration_prompt, deps=deps)
+                finally:
+                    _LOOP_HANDOFF_SINK.reset(token)
+            else:
+                run_caps: list[AbstractCapability[Any]] = [
+                    _IterationHandoffCapture(
+                        index,
+                        captured_handoff,
+                        require_handoff=self.require_handoff,
+                        max_retries=self.max_retries,
+                    )
+                ]
+                if self._skills is not None:
+                    run_caps.append(self._skills)
+                result = await agent.run(iteration_prompt, deps=deps, capabilities=run_caps)
 
             last_output = result.output
             handoff = captured_handoff[-1] if captured_handoff else None
