@@ -4,17 +4,19 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 
-from pydantic import TypeAdapter
+from pydantic import BaseModel, TypeAdapter
 from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.durable_exec import DurabilityEngineSpec
 from pydantic_ai.models import Model
 
+from ..artifacts import Artifact, ArtifactRef
 from ..factory._answer import Answer
 from ..factory._dispatch import AlreadyRestarted, Job, JobKind, JobNotFound, JobState
 from ..factory._goal import Declined, Goal, Signal
@@ -23,11 +25,12 @@ from ..factory._runner import (
     OnStep,
     Run,
     abandon_run,
+    recover_factory,
     resume_factory,
     run_factory,
 )
 from ..factory._signal_sink import SignalReceipt
-from ..factory._store import RunConflict, Store
+from ..factory._store import RunConflict, RunNotFound, Store
 from ..stations import AgentCallContext, AgentCapabilityHook, Budget
 from ._capabilities import check_durable_capabilities, has_durability_capability
 
@@ -62,61 +65,331 @@ def _import_dbos() -> tuple[Any, Any, Any]:
 
 
 @dataclass
-class _RunBinding:
+class _DBOSFactoryRegistration:
     factory: Factory
     store: Store
-    deps: Any
-    input_value: Any
-    on_step: OnStep | None
-    budget: Budget | None
-    capability_hook: AgentCapabilityHook
+    deps: Any = None
+    on_step: OnStep | None = None
+    budget: Budget | None = None
+    capability_hook: AgentCapabilityHook | None = None
+    models: Mapping[str, Model] | None = None
+    durability_factory: Callable[[AgentCallContext], AbstractCapability[Any]] | None = None
     tenant: str | None = None
     tags: tuple[str, ...] = ()
+    payload_types: Mapping[str, type[BaseModel]] | None = None
 
 
-@dataclass
-class _ResumeBinding:
-    factory: Factory
-    store: Store
-    deps: Any
-    on_step: OnStep | None
-    budget: Budget | None
-    capability_hook: AgentCapabilityHook
-
-
-_RUN_BINDINGS: dict[str, _RunBinding] = {}
-_RESUME_BINDINGS: dict[str, _ResumeBinding] = {}
+_DBOS_FACTORY_REGISTRY: dict[str, _DBOSFactoryRegistration] = {}
 _workflows_registered: tuple[Any, Any] | None = None
 
 
+def register_dbos_factory(
+    factory: Factory,
+    store: Store,
+    *,
+    deps: Any = None,
+    on_step: OnStep | None = None,
+    budget: Budget | None = None,
+    capability_hook: AgentCapabilityHook | None = None,
+    models: Mapping[str, Model] | None = None,
+    durability_factory: Callable[[AgentCallContext], AbstractCapability[Any]] | None = None,
+    tenant: str | None = None,
+    tags: Sequence[str] = (),
+    payload_types: Mapping[str, type[BaseModel]] | None = None,
+) -> None:
+    """Register ``factory`` and ``store`` for DBOS workflow execution and crash recovery.
+
+    Call this at process startup before ``DBOS.launch()`` so DBOS workflows recovered after a
+    process restart resolve factories and stores by ``factory.name`` without process-local
+    ephemeral bindings.
+    """
+    _DBOS_FACTORY_REGISTRY[factory.name] = _DBOSFactoryRegistration(
+        factory=factory,
+        store=store,
+        deps=deps,
+        on_step=on_step,
+        budget=budget,
+        capability_hook=capability_hook,
+        models=dict(models) if models is not None else None,
+        durability_factory=durability_factory,
+        tenant=tenant,
+        tags=tuple(tags),
+        payload_types=dict(payload_types) if payload_types is not None else None,
+    )
+
+
+def unregister_dbos_factory(factory_name: str) -> None:
+    """Remove ``factory_name`` from the DBOS factory registry."""
+    _DBOS_FACTORY_REGISTRY.pop(factory_name, None)
+
+
+def _require_dbos_registration(factory_name: str) -> _DBOSFactoryRegistration:
+    reg = _DBOS_FACTORY_REGISTRY.get(factory_name)
+    if reg is None:
+        raise LookupError(
+            f"factory {factory_name!r} is not registered for DBOS; "
+            "call register_dbos_factory(factory, store) at process startup"
+        )
+    return reg
+
+
+def _encode_workflow_input(value: Any) -> dict[str, Any]:
+    if isinstance(value, Goal):
+        return {"kind": "goal", "json": value.model_dump_json()}
+    if isinstance(value, BaseModel):
+        return {"kind": "pydantic", "json": value.model_dump_json()}
+    return {"kind": "json", "value": value}
+
+
+def _decode_workflow_input(factory: Factory, envelope: dict[str, Any] | None) -> Any:
+    if envelope is None:
+        return None
+    kind = envelope.get("kind")
+    if kind == "goal":
+        return Goal.model_validate_json(str(envelope["json"]))
+    if kind == "pydantic":
+        first_station = factory.stations[0] if factory.stations else None
+        if first_station is not None and first_station.input_type is not None:
+            return TypeAdapter(first_station.input_type).validate_json(str(envelope["json"]))
+        return json.loads(str(envelope["json"]))
+    return envelope.get("value")
+
+
+def _encode_signal(signal: Signal[Any]) -> str:
+    payload: Any = signal.payload
+    if isinstance(payload, BaseModel):
+        payload = payload.model_dump(mode="json")
+    return json.dumps({"payload": payload, "source": signal.source})
+
+
+def _decode_signal(
+    raw_json: str, payload_types: Mapping[str, type[BaseModel]] | None
+) -> Signal[Any]:
+    data = json.loads(raw_json)
+    payload = data.get("payload")
+    source = data.get("source")
+    if (
+        payload_types
+        and isinstance(source, str)
+        and source in payload_types
+        and isinstance(payload, dict)
+    ):
+        payload = payload_types[source].model_validate(payload)
+    return Signal(payload, source=source)
+
+
+def _build_dbos_capability_hook(
+    *,
+    models: Mapping[str, Model] | None = None,
+    durability_factory: Callable[[AgentCallContext], AbstractCapability[Any]] | None = None,
+) -> AgentCapabilityHook:
+    _, _, DBOSDurability = _import_dbos()
+
+    def _hook(call: AgentCallContext) -> tuple[AbstractCapability[Any], ...]:
+        if has_durability_capability(call.agent):
+            return ()
+        if durability_factory is not None:
+            return (durability_factory(call),)
+        registered: dict[str, Model[Any]] = dict(models or {})
+        override = getattr(call.agent, "_override_model", None)
+        override_val = override.get() if override is not None and hasattr(override, "get") else None
+        active_model: Any = (
+            override_val.value
+            if override_val is not None and hasattr(override_val, "value")
+            else call.agent.model
+        )
+        if isinstance(active_model, Model):
+            registered.setdefault(call.agent_name, cast(Model[Any], active_model))
+        return (
+            DBOSDurability(
+                name=f"{call.station}.{call.agent_name}",
+                models=registered or None,
+            ),
+        )
+
+    return _hook
+
+
+def _resolve_capability_hook(reg: _DBOSFactoryRegistration) -> AgentCapabilityHook:
+    if reg.capability_hook is not None:
+        return reg.capability_hook
+    return _build_dbos_capability_hook(
+        models=reg.models,
+        durability_factory=reg.durability_factory,
+    )
+
+
+class _DBOSStoreProxy:
+    """Deterministic :class:`Store` adapter routing mutable run I/O through DBOS steps.
+
+    Wrapping ``get_run`` and ``put_run`` as ``@DBOS.step`` functions ensures that DBOS workflow
+    replay after a process restart observes the exact ``Run`` snapshots recorded before the
+    crash (avoiding ``RunConflict`` or ``DBOSUnexpectedStepError``), while immutable
+    content-addressed artifact reads/writes go straight to the registered ``Store``.
+    """
+
+    def __init__(
+        self,
+        factory_name: str,
+        store: Store,
+        get_run_step: Any,
+        put_run_step: Any,
+    ) -> None:
+        self._factory_name = factory_name
+        self._store = store
+        self._get_run_step = get_run_step
+        self._put_run_step = put_run_step
+
+    async def put(self, artifact: Artifact[Any]) -> ArtifactRef:
+        return await self._store.put(artifact)
+
+    async def get(self, ref: ArtifactRef, payload_type: type[Any]) -> Artifact[Any]:
+        return await self._store.get(ref, payload_type)
+
+    async def put_run(self, run: Run, *, replaces: Run | None = None) -> None:
+        replaces_json = replaces.model_dump_json() if replaces is not None else None
+        await self._put_run_step(self._factory_name, run.model_dump_json(), replaces_json)
+
+    async def get_run(self, run_id: str) -> Run:
+        raw: str | None = await self._get_run_step(self._factory_name, run_id)
+        if raw is None:
+            raise RunNotFound(f"run {run_id!r} not found")
+        return Run.model_validate_json(raw)
+
+    async def list_runs(
+        self,
+        *,
+        factory: str | None = None,
+        outcome: Any = None,
+        tenant: str | None = None,
+        tags: Sequence[str] | None = None,
+        goal_id: str | None = None,
+        limit: int = 100,
+    ) -> list[Run]:
+        return await self._store.list_runs(
+            factory=factory,
+            outcome=outcome,
+            tenant=tenant,
+            tags=tags,
+            goal_id=goal_id,
+            limit=limit,
+        )
+
+
+async def _run_initial(
+    reg: _DBOSFactoryRegistration,
+    store: Store,
+    run_id: str,
+    input_envelope: dict[str, Any] | None,
+    tenant: str | None,
+    tags: Sequence[str],
+) -> Run:
+    hook = _resolve_capability_hook(reg)
+    existing: Run | None = None
+    with contextlib.suppress(RunNotFound):
+        existing = await store.get_run(run_id)
+    if existing is not None:
+        if existing.factory != reg.factory.name:
+            raise RunConflict(
+                f"run {run_id!r} belongs to factory {existing.factory!r}, not {reg.factory.name!r}"
+            )
+        if existing.outcome != "running":
+            return existing
+        return await recover_factory(
+            reg.factory,
+            run_id,
+            store=store,
+            deps=reg.deps,
+            on_step=reg.on_step,
+            budget=reg.budget,
+            capability_hook=hook,
+        )
+    decoded_input = _decode_workflow_input(reg.factory, input_envelope)
+    return await run_factory(
+        reg.factory,
+        decoded_input,
+        store=store,
+        deps=reg.deps,
+        run_id=run_id,
+        on_step=reg.on_step,
+        budget=reg.budget,
+        capability_hook=hook,
+        tenant=tenant if tenant is not None else reg.tenant,
+        tags=tuple(tags) if tags else reg.tags,
+    )
+
+
+async def _run_resume(reg: _DBOSFactoryRegistration, store: Store, answer_json: str) -> Run:
+    hook = _resolve_capability_hook(reg)
+    answer = _ANSWER_ADAPTER.validate_json(answer_json)
+    existing: Run | None = None
+    with contextlib.suppress(RunNotFound):
+        existing = await store.get_run(answer.run_id)
+    if existing is not None and answer in existing.answers:
+        if existing.outcome != "running":
+            return existing
+        return await recover_factory(
+            reg.factory,
+            answer.run_id,
+            store=store,
+            deps=reg.deps,
+            on_step=reg.on_step,
+            budget=reg.budget,
+            capability_hook=hook,
+        )
+    return await resume_factory(
+        reg.factory,
+        answer,
+        store=store,
+        deps=reg.deps,
+        on_step=reg.on_step,
+        budget=reg.budget,
+        capability_hook=hook,
+    )
+
+
 def _ensure_workflows() -> tuple[Any, Any]:
-    """Register the two DBOS workflow functions once per process."""
+    """Register the DBOS workflow and store step functions once per process."""
     global _workflows_registered
     if _workflows_registered is not None:
         return _workflows_registered
 
     DBOS, _, _ = _import_dbos()
 
+    @DBOS.step(name="pydantic_ai_factory.dbos.store_get_run")
+    async def _dbos_store_get_run(factory_name: str, run_id: str) -> str | None:
+        reg = _require_dbos_registration(factory_name)
+        try:
+            run = await reg.store.get_run(run_id)
+        except RunNotFound:
+            return None
+        return run.model_dump_json()
+
+    @DBOS.step(name="pydantic_ai_factory.dbos.store_put_run")
+    async def _dbos_store_put_run(
+        factory_name: str, run_json: str, replaces_json: str | None
+    ) -> None:
+        reg = _require_dbos_registration(factory_name)
+        run_obj = Run.model_validate_json(run_json)
+        replaces_obj = Run.model_validate_json(replaces_json) if replaces_json is not None else None
+        await reg.store.put_run(run_obj, replaces=replaces_obj)
+
     @DBOS.workflow(name="pydantic_ai_factory.dbos.factory_run")
     async def _factory_run_workflow(
-        binding_id: str,
+        factory_name: str,
         run_id: str,
+        input_envelope: dict[str, Any] | None,
         wait_for_answers: bool,
         answer_timeout_seconds: float,
+        tenant: str | None = None,
+        tags: list[str] | None = None,
     ) -> str:
-        binding = _RUN_BINDINGS[binding_id]
-        run = await run_factory(
-            binding.factory,
-            binding.input_value,
-            store=binding.store,
-            deps=binding.deps,
-            run_id=run_id,
-            on_step=binding.on_step,
-            budget=binding.budget,
-            capability_hook=binding.capability_hook,
-            tenant=binding.tenant,
-            tags=binding.tags,
+        reg = _require_dbos_registration(factory_name)
+        proxy_store = cast(
+            Store,
+            _DBOSStoreProxy(factory_name, reg.store, _dbos_store_get_run, _dbos_store_put_run),
         )
+        run = await _run_initial(reg, proxy_store, run_id, input_envelope, tenant, tags or ())
         while wait_for_answers and run.outcome == "waiting":
             raw: Any = await DBOS.recv_async(
                 topic=_ANSWER_TOPIC,
@@ -124,31 +397,17 @@ def _ensure_workflows() -> tuple[Any, Any]:
             )
             if raw is None:
                 break
-            answer = _ANSWER_ADAPTER.validate_json(raw)
-            run = await resume_factory(
-                binding.factory,
-                answer,
-                store=binding.store,
-                deps=binding.deps,
-                on_step=binding.on_step,
-                budget=binding.budget,
-                capability_hook=binding.capability_hook,
-            )
+            run = await _run_resume(reg, proxy_store, str(raw))
         return run.run_id
 
     @DBOS.workflow(name="pydantic_ai_factory.dbos.factory_resume")
-    async def _factory_resume_workflow(binding_id: str, answer_json: str) -> str:
-        binding = _RESUME_BINDINGS[binding_id]
-        answer = _ANSWER_ADAPTER.validate_json(answer_json)
-        run = await resume_factory(
-            binding.factory,
-            answer,
-            store=binding.store,
-            deps=binding.deps,
-            on_step=binding.on_step,
-            budget=binding.budget,
-            capability_hook=binding.capability_hook,
+    async def _factory_resume_workflow(factory_name: str, answer_json: str) -> str:
+        reg = _require_dbos_registration(factory_name)
+        proxy_store = cast(
+            Store,
+            _DBOSStoreProxy(factory_name, reg.store, _dbos_store_get_run, _dbos_store_put_run),
         )
+        run = await _run_resume(reg, proxy_store, answer_json)
         return run.run_id
 
     _workflows_registered = (_factory_run_workflow, _factory_resume_workflow)
@@ -173,40 +432,40 @@ class DBOSRuntime:
     models: Mapping[str, Model] | None = None
     durability_factory: Callable[[AgentCallContext], AbstractCapability[Any]] | None = None
     _live_handles: dict[str, Any] = field(default_factory=lambda: {}, init=False, repr=False)
-    _live_bindings: dict[str, str] = field(default_factory=lambda: {}, init=False, repr=False)
 
     def workflow_id_for(self, factory_name: str, run_id: str) -> str:
         """Deterministic DBOS workflow ID for a factory run."""
         return f"{self.workflow_prefix}:{factory_name}:{run_id}"
 
     def _capability_hook(self) -> AgentCapabilityHook:
-        _, _, DBOSDurability = _import_dbos()
+        return _build_dbos_capability_hook(
+            models=self.models,
+            durability_factory=self.durability_factory,
+        )
 
-        def _hook(call: AgentCallContext) -> tuple[AbstractCapability[Any], ...]:
-            if has_durability_capability(call.agent):
-                return ()
-            if self.durability_factory is not None:
-                return (self.durability_factory(call),)
-            registered: dict[str, Model[Any]] = dict(self.models or {})
-            override = getattr(call.agent, "_override_model", None)
-            override_val = (
-                override.get() if override is not None and hasattr(override, "get") else None
-            )
-            active_model: Any = (
-                override_val.value
-                if override_val is not None and hasattr(override_val, "value")
-                else call.agent.model
-            )
-            if isinstance(active_model, Model):
-                registered.setdefault(call.agent_name, cast(Model[Any], active_model))
-            return (
-                DBOSDurability(
-                    name=f"{call.station}.{call.agent_name}",
-                    models=registered or None,
-                ),
-            )
-
-        return _hook
+    def _ensure_registered(
+        self,
+        factory: Factory,
+        store: Store,
+        *,
+        deps: Any = None,
+        on_step: OnStep | None = None,
+        budget: Budget | None = None,
+        tenant: str | None = None,
+        tags: Sequence[str] = (),
+    ) -> None:
+        register_dbos_factory(
+            factory,
+            store,
+            deps=deps,
+            on_step=on_step,
+            budget=budget,
+            capability_hook=self._capability_hook(),
+            models=self.models,
+            durability_factory=self.durability_factory,
+            tenant=tenant,
+            tags=tags,
+        )
 
     async def start(
         self,
@@ -227,24 +486,26 @@ class DBOSRuntime:
         run_wf, _ = _ensure_workflows()
 
         identifier = uuid.uuid4().hex if run_id is None else run_id
-        binding_id = uuid.uuid4().hex
-        _RUN_BINDINGS[binding_id] = _RunBinding(
-            factory=factory,
-            store=store,
+        self._ensure_registered(
+            factory,
+            store,
             deps=deps,
-            input_value=input,
             on_step=on_step,
             budget=budget,
-            capability_hook=self._capability_hook(),
             tenant=tenant,
-            tags=tuple(tags),
+            tags=tags,
         )
         wf_id = self.workflow_id_for(factory.name, identifier)
-        try:
-            with SetWorkflowID(wf_id):
-                await run_wf(binding_id, identifier, False, self.answer_timeout_seconds)
-        finally:
-            _RUN_BINDINGS.pop(binding_id, None)
+        with SetWorkflowID(wf_id):
+            await run_wf(
+                factory.name,
+                identifier,
+                _encode_workflow_input(input),
+                False,
+                self.answer_timeout_seconds,
+                tenant,
+                list(tags),
+            )
         return await store.get_run(identifier)
 
     async def start_durable(
@@ -270,29 +531,28 @@ class DBOSRuntime:
         run_wf, _ = _ensure_workflows()
 
         identifier = uuid.uuid4().hex if run_id is None else run_id
-        binding_id = uuid.uuid4().hex
-        _RUN_BINDINGS[binding_id] = _RunBinding(
-            factory=factory,
-            store=store,
+        self._ensure_registered(
+            factory,
+            store,
             deps=deps,
-            input_value=input,
             on_step=on_step,
             budget=budget,
-            capability_hook=self._capability_hook(),
             tenant=tenant,
-            tags=tuple(tags),
+            tags=tags,
         )
         wf_id = self.workflow_id_for(factory.name, identifier)
         with SetWorkflowID(wf_id):
             handle: WorkflowHandleAsync[str] = await DBOS.start_workflow_async(
                 run_wf,
-                binding_id,
+                factory.name,
                 identifier,
+                _encode_workflow_input(input),
                 True,
                 self.answer_timeout_seconds,
+                tenant,
+                list(tags),
             )
         self._live_handles[identifier] = handle
-        self._live_bindings[identifier] = binding_id
         return identifier, handle
 
     async def resume(
@@ -316,11 +576,24 @@ class DBOSRuntime:
                 raise RunConflict(problem.reason)
             raise ApprovalRefused(problem.reason)
 
+        self._ensure_registered(
+            factory,
+            store,
+            deps=deps,
+            on_step=on_step,
+            budget=budget,
+        )
         answer_json = answer.model_dump_json()
         wf_id = self.workflow_id_for(factory.name, answer.run_id)
 
-        if answer.run_id in self._live_handles:
-            handle = self._live_handles[answer.run_id]
+        handle = self._live_handles.get(answer.run_id)
+        if handle is None:
+            existing_status = await DBOS.get_workflow_status_async(wf_id)
+            if existing_status is not None and existing_status.status in ("PENDING", "ENQUEUED"):
+                handle = await DBOS.retrieve_workflow_async(wf_id)
+                self._live_handles[answer.run_id] = handle
+
+        if handle is not None:
             wf_status = await handle.get_status()
             if wf_status.status not in ("PENDING", "ENQUEUED"):
                 self._cleanup_live(answer.run_id)
@@ -341,27 +614,12 @@ class DBOSRuntime:
                         return await store.get_run(answer.run_id)
                     await asyncio.sleep(0.01)
 
-        binding_id = uuid.uuid4().hex
-        _RESUME_BINDINGS[binding_id] = _ResumeBinding(
-            factory=factory,
-            store=store,
-            deps=deps,
-            on_step=on_step,
-            budget=budget,
-            capability_hook=self._capability_hook(),
-        )
-        try:
-            with SetWorkflowID(f"{wf_id}:resume:{current.revision}"):
-                await resume_wf(binding_id, answer_json)
-        finally:
-            _RESUME_BINDINGS.pop(binding_id, None)
+        with SetWorkflowID(f"{wf_id}:resume:{current.revision}"):
+            await resume_wf(factory.name, answer_json)
         return await store.get_run(answer.run_id)
 
     def _cleanup_live(self, run_id: str) -> None:
         self._live_handles.pop(run_id, None)
-        binding_id = self._live_bindings.pop(run_id, None)
-        if binding_id is not None:
-            _RUN_BINDINGS.pop(binding_id, None)
 
     async def status(self, run_id: str, *, store: Store) -> Run:
         """Read the current persisted :class:`Run` record for ``run_id``."""
@@ -591,21 +849,6 @@ class _DBOSDispatcher:
         return items[:limit]
 
 
-@dataclass
-class _DBOSIntakeBinding:
-    runtime: DBOSRuntime
-    factory: Factory
-    store: Store
-    signal: Signal[Any]
-    scope_key: str
-    deps: Any
-    budget: Budget | None
-    tenant: str | None
-    tags: tuple[str, ...]
-    start_run: bool
-
-
-_INTAKE_BINDINGS: dict[str, _DBOSIntakeBinding] = {}
 _intake_workflow: Any = None
 
 
@@ -616,23 +859,40 @@ def _ensure_intake_workflow() -> Any:
     DBOS, _, _ = _import_dbos()
 
     @DBOS.workflow(name="pydantic_ai_factory.dbos.intake")
-    async def _dbos_intake_workflow(binding_id: str) -> dict[str, Any]:
-        binding = _INTAKE_BINDINGS[binding_id]
-        decision = await binding.factory.intake([binding.signal], store=binding.store)
+    async def _dbos_intake_workflow(
+        factory_name: str,
+        signal_json: str,
+        scope_key: str,
+        start_run: bool,
+        workflow_prefix: str = "factory",
+        answer_timeout_seconds: float = 86400.0,
+        tenant: str | None = None,
+        tags: list[str] | None = None,
+    ) -> dict[str, Any]:
+        reg = _require_dbos_registration(factory_name)
+        signal = _decode_signal(signal_json, reg.payload_types)
+        decision = await reg.factory.intake([signal], store=reg.store)
         if isinstance(decision, Declined):
             return {"kind": "declined", "reason": decision.reason}
-        if decision.scope_key is None and binding.scope_key != "default":
-            decision = decision.model_copy(update={"scope_key": binding.scope_key})
+        if decision.scope_key is None and scope_key != "default":
+            decision = decision.model_copy(update={"scope_key": scope_key})
         run_id: str | None = None
-        if binding.start_run:
-            run = await binding.runtime.start(
-                binding.factory,
+        if start_run:
+            runtime = DBOSRuntime(
+                workflow_prefix=workflow_prefix,
+                answer_timeout_seconds=answer_timeout_seconds,
+                models=reg.models,
+                durability_factory=reg.durability_factory,
+            )
+            run = await runtime.start(
+                reg.factory,
                 decision,
-                store=binding.store,
-                deps=binding.deps,
-                budget=binding.budget,
-                tenant=binding.tenant,
-                tags=binding.tags,
+                store=reg.store,
+                deps=reg.deps,
+                on_step=reg.on_step,
+                budget=reg.budget,
+                tenant=tenant if tenant is not None else reg.tenant,
+                tags=tuple(tags) if tags else reg.tags,
             )
             run_id = run.run_id
         return {
@@ -686,6 +946,16 @@ class DBOSSignalSink:
         """Durably deliver ``signal`` into DBOS intake and return a :class:`SignalReceipt`."""
         _, SetWorkflowID, _ = _import_dbos()
         intake_wf = _ensure_intake_workflow()
+        register_dbos_factory(
+            self._factory,
+            self._store,
+            deps=self._deps,
+            budget=self._budget,
+            models=self._runtime.models,
+            durability_factory=self._runtime.durability_factory,
+            tenant=self._tenant,
+            tags=self._tags,
+        )
         signal_id = idempotency_key or f"sig-{uuid.uuid4().hex[:12]}"
         workflow_id = (
             f"intake:{self._factory.name}:{scope_key}:{idempotency_key}"
@@ -693,24 +963,17 @@ class DBOSSignalSink:
             else f"intake:{self._factory.name}:{scope_key}:{uuid.uuid4().hex[:12]}"
         )
         duplicate = idempotency_key is not None and idempotency_key in self._seen
-        binding_id = uuid.uuid4().hex
-        _INTAKE_BINDINGS[binding_id] = _DBOSIntakeBinding(
-            runtime=self._runtime,
-            factory=self._factory,
-            store=self._store,
-            signal=signal,
-            scope_key=scope_key,
-            deps=self._deps,
-            budget=self._budget,
-            tenant=self._tenant,
-            tags=self._tags,
-            start_run=self._start_run,
-        )
-        try:
-            with SetWorkflowID(workflow_id):
-                result: dict[str, Any] = await intake_wf(binding_id)
-        finally:
-            _INTAKE_BINDINGS.pop(binding_id, None)
+        with SetWorkflowID(workflow_id):
+            result: dict[str, Any] = await intake_wf(
+                self._factory.name,
+                _encode_signal(signal),
+                scope_key,
+                self._start_run,
+                self._runtime.workflow_prefix,
+                self._runtime.answer_timeout_seconds,
+                self._tenant,
+                list(self._tags),
+            )
         if idempotency_key is not None:
             self._seen.add(idempotency_key)
         decision: Goal | Declined | None = None

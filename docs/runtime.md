@@ -42,16 +42,20 @@ pip install "pydantic-ai-factory[dbos]"
 ```python test="skip"
 from dbos import DBOS, DBOSConfig
 from pydantic_ai_factory import SQLiteStore
-from pydantic_ai_factory.runtime import DBOSRuntime
+from pydantic_ai_factory.runtime import DBOSRuntime, register_dbos_factory
+
+store = SQLiteStore("factory.db")
+register_dbos_factory(factory, store)
 
 DBOS(config=DBOSConfig(name="my-factory", system_database_url="sqlite:///dbos.sqlite"))
 DBOS.launch()
 
 runtime = DBOSRuntime()
-run = await factory.run("Build feature X", store=SQLiteStore("factory.db"), runtime=runtime)
+run = await factory.run("Build feature X", store=store, runtime=runtime)
 ```
 
-- Each factory run executes inside a DBOS workflow (`factory:<name>:<run_id>`).
+- Each factory run executes inside a DBOS workflow (`factory:<name>:<run_id>`) using JSON-serialisable workflow inputs.
+- Register factories and stores at process startup with `register_dbos_factory(factory, store)` before calling `DBOS.launch()` so DBOS workflows recovered after a process restart resolve them by `factory.name` without process-local bindings.
 - Every `ctx.run_agent(...)` call automatically receives Pydantic AI's `DBOSDurability` unless the agent already carries a durability capability.
 - `await runtime.start_durable(...)` launches a workflow that suspends on `DBOS.recv_async()` when a station waits for a human and wakes immediately when `await runtime.resume(...)` delivers the `Answer` via `DBOS.send_async()`.
 
