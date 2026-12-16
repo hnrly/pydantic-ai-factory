@@ -35,6 +35,8 @@ Before returning your final summary:
 
 1. Run the verification check mapped to every acceptance criterion.
 2. Call `record_spec_coverage` with **every** acceptance criterion from the design, whether it is satisfied (`true`/`false`), and the exact test name or command output that proved it.
+   - When a **Project Constitution** is configured, also pass `constitution_checks` confirming every non-negotiable architectural principle is respected.
+   - When **Delta Mode** (`delta_mode=True`) is enabled for a brownfield change, also pass `deltas` listing every `ADDED`, `MODIFIED`, or `REMOVED` requirement with its rationale.
 3. Never mark a criterion satisfied based on code inspection alone when an executable check is available.
 
 ## Anti-Rationalization Table

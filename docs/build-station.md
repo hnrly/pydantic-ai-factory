@@ -53,13 +53,17 @@ print(decision.judgement)
 
 - **`InnerLoopValidation`**: discovers `.factory/validation.yaml` (or `.yml`) in the workspace, runs fast deterministic checks via Pydantic AI's `Workspace`, auto-fixes failures with bounded `ModelRetry` rounds, and records a `ValidationReport` checked by a plain-code gate.
 - **`TestDriven`**: enforces Red → Green → Refactor by observing test commands run in the workspace and proving a failing test run occurred before a passing test run.
-- **`SpecDriven`**: guides implementation against the approved `Design` and verifies criterion-by-criterion coverage recorded via `record_spec_coverage`.
+- **`SpecDriven`**: guides implementation against the approved `Design`, optionally enforces project `constitution` principles and OpenSpec-style `delta_mode` (`ADDED`/`MODIFIED`/`REMOVED`), and verifies coverage recorded via `record_spec_coverage`.
+- **`SystematicDebugging`**: enforces four-phase root-cause investigation (reproduction, pattern analysis, single-variable hypotheses with architectural escalation, and regression-tested minimal fixes).
+- **`CodeSimplification`**: runs a focused, behaviour-preserving simplification pass over recently changed files verified by re-running tests.
 
 ```python
 from pydantic_ai_factory_software.methodologies import (
+    CodeSimplification,
     ElephantGoldfish,
     InnerLoopValidation,
     SpecDriven,
+    SystematicDebugging,
     TestDriven,
     list_software_methodologies,
 )
@@ -70,6 +74,8 @@ print(list_software_methodologies())
     'inner_loop_validation',
     'test_driven',
     'spec_driven',
+    'systematic_debugging',
+    'code_simplification',
     'elephant_goldfish',
     'compartmentalized_review',
     'holdout_verification',

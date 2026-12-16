@@ -207,11 +207,13 @@ def test_every_software_skill_parses_and_names_its_sources() -> None:
     names = sorted(folder.name for folder in SKILLS.iterdir() if (folder / "SKILL.md").is_file())
 
     assert names == [
+        "code-simplification",
         "design-doc",
         "design-read-code",
         "goldfish-readiness",
         "inner-loop-validation",
         "spec-driven",
+        "systematic-debugging",
         "test-driven",
     ]
     for name in names:

@@ -109,7 +109,9 @@ def discover_validation_config(root: Path | str) -> ValidationConfig | None:
     return None
 
 
-def bundled_software_skill(skill_name: str, skills_dir: str | Path | None = None) -> Skills[Any]:
+def bundled_software_skill(
+    skill_name: str, skills_dir: str | Path | Sequence[str | Path] | None = None
+) -> Skills[Any]:
     """Load a bundled software methodology skill with optional layered ``skills_dir`` overrides."""
     return load_layered_skills(
         "pydantic_ai_factory_software",
