@@ -737,7 +737,11 @@ def _effective_worker_model(
         return raw
     if spec.x_pydantic_factory is not None and spec.x_pydantic_factory.default_model:
         return spec.x_pydantic_factory.default_model
-    return "test"
+    raise OFSValidationError(
+        f"Worker {worker.name!r} resolves to model 'auto' (or unset); pass an explicit "
+        "`model=...` to load_ofs_directory / compile_ofs_bundle or configure a concrete "
+        "model / `x-pydantic-factory.default_model`."
+    )
 
 
 def _build_worker_skills(
