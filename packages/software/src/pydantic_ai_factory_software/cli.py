@@ -324,10 +324,9 @@ def _carry_on(
                 f" --store {shlex.quote(str(args.store))}" if args.store != DEFAULT_STORE else ""
             )
             out_flag = f" --out {shlex.quote(str(args.out))}" if args.out != DEFAULT_OUT else ""
-            default_model = os.environ.get("FACTORY_MODEL", DEFAULT_MODEL)
             model_flag = (
                 f" --model {shlex.quote(str(args.model))}"
-                if not args.offline and str(args.model) != default_model
+                if not args.offline and str(args.model) != DEFAULT_MODEL
                 else ""
             )
             say(f"Run {run.run_id} is waiting. It is saved in {args.store}.")
