@@ -1389,6 +1389,7 @@ version = "0.4.0"
 source = { editable = "packages/software" }
 dependencies = [
     { name = "pydantic-ai-factory" },
+    { name = "pydantic-ai-harness", extra = ["coder"] },
 ]
 
 [package.optional-dependencies]
@@ -1399,6 +1400,7 @@ anthropic = [
 [package.metadata]
 requires-dist = [
     { name = "pydantic-ai-factory", editable = "." },
+    { name = "pydantic-ai-harness", extras = ["coder"], specifier = ">=0.81,<0.82" },
     { name = "pydantic-ai-slim", extras = ["anthropic"], marker = "extra == 'anthropic'", specifier = ">=2.81,<3" },
 ]
 provides-extras = ["anthropic"]

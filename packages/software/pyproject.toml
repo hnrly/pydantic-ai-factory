@@ -21,7 +21,10 @@ classifiers = [
   "Programming Language :: Python :: 3.14",
   "Typing :: Typed",
 ]
-dependencies = ["pydantic-ai-factory==0.4.0"]
+dependencies = [
+  "pydantic-ai-factory>=0.4.0,<0.5",
+  "pydantic-ai-harness[coder]>=0.81,<0.82",
+]
 
 [project.scripts]
 factory = "pydantic_ai_factory_software.cli:entry"

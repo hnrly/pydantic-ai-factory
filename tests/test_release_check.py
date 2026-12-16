@@ -53,10 +53,12 @@ def _repo(
     (tmp_path / "src/pydantic_ai_factory").mkdir(parents=True)
     (tmp_path / "packages/software/src/pydantic_ai_factory_software").mkdir(parents=True)
     (tmp_path / "packages/evals/src/pydantic_ai_factory_evals").mkdir(parents=True)
+    software_compat = release._compat_spec(software_version)
+    evals_compat = release._compat_spec(evals_version)
     extras_block = (
         "\n[project.optional-dependencies]\n"
-        f'software = ["pydantic-ai-factory-software=={software_version}"]\n'
-        f'evals = ["pydantic-ai-factory-evals=={evals_version}"]\n'
+        f'software = ["pydantic-ai-factory-software{software_compat}"]\n'
+        f'evals = ["pydantic-ai-factory-evals{evals_compat}"]\n'
         'postgres = ["asyncpg>=0.30,<1"]\n'
         's3 = ["httpx>=0.27,<1"]\n'
         'dbos = ["pydantic-ai-slim[dbos]>=2.68,<3"]\n'
@@ -75,7 +77,8 @@ def _repo(
     )
     (tmp_path / "packages/software/pyproject.toml").write_text(
         f'[project]\nversion = "{software_version}"\n'
-        f'dependencies = ["pydantic-ai-factory=={software_version}"]\n',
+        f'dependencies = ["pydantic-ai-factory{software_compat}", '
+        '"pydantic-ai-harness[coder]>=0.81,<0.82"]\n',
         encoding="utf-8",
     )
     (tmp_path / "packages/software/src/pydantic_ai_factory_software/__init__.py").write_text(
@@ -83,7 +86,7 @@ def _repo(
     )
     (tmp_path / "packages/evals/pyproject.toml").write_text(
         f'[project]\nversion = "{evals_version}"\n'
-        f'dependencies = ["pydantic-ai-factory=={evals_version}", "pydantic-evals>=2.68,<3"]\n',
+        f'dependencies = ["pydantic-ai-factory{evals_compat}", "pydantic-evals>=2.68,<3"]\n',
         encoding="utf-8",
     )
     (tmp_path / "packages/evals/src/pydantic_ai_factory_evals/__init__.py").write_text(
@@ -122,11 +125,11 @@ def test_a_tag_is_refused_with_every_reason_it_cannot_be_released(tmp_path: Path
     assert release.problems("v0.3.0", root) == [
         "the tag is v0.3.0, but pyproject.toml says version 0.2.0",
         "the software package is version 0.1.0, the core is 0.2.0",
-        "the software package does not pin pydantic-ai-factory==0.2.0",
+        "the software package does not require pydantic-ai-factory>=0.2.0,<0.3",
         "the evals package is version 0.1.0, the core is 0.2.0",
-        "the evals package does not pin pydantic-ai-factory==0.2.0",
-        "the [software] extra does not pin pydantic-ai-factory-software==0.2.0",
-        "the [evals] extra does not pin pydantic-ai-factory-evals==0.2.0",
+        "the evals package does not require pydantic-ai-factory>=0.2.0,<0.3",
+        "the [software] extra does not require pydantic-ai-factory-software>=0.2.0,<0.3",
+        "the [evals] extra does not require pydantic-ai-factory-evals>=0.2.0,<0.3",
         "the core __version__ in src/pydantic_ai_factory/__init__.py is '0.1.0', expected '0.2.0'",
         "the software package __version__ in "
         "packages/software/src/pydantic_ai_factory_software/__init__.py "
