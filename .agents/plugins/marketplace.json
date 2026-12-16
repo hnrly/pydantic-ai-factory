@@ -1,0 +1,20 @@
+{
+  "name": "pydantic-ai-factory",
+  "interface": {
+    "displayName": "Pydantic AI Factory"
+  },
+  "plugins": [
+    {
+      "name": "factory",
+      "source": {
+        "source": "local",
+        "path": "./plugins/factory"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "NONE"
+      },
+      "category": "Coding"
+    }
+  ]
+}

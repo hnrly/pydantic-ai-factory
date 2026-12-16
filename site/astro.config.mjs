@@ -32,7 +32,7 @@ export default defineConfig({
       markdown: { processedDirs: ['../docs'] },
       // One entry per page. A pull request that adds a page adds its entry here.
       sidebar: [
-        { label: 'Start here', items: [{ label: 'Overview', slug: '' }, 'getting-started'] },
+        { label: 'Start here', items: [{ label: 'Overview', slug: '' }, 'getting-started', 'coding-agent-skills'] },
         { label: 'Concepts', items: ['factories', 'stations', 'agents', 'gates', 'approvals', 'stores', 'runtime', 'goals', 'methodologies'] },
         {
           label: 'Software Factory',

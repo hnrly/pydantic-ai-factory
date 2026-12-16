@@ -143,6 +143,21 @@ print(run.waiting.kind, run.waiting.output.title)
 
 See [The software factory](https://hnrly.github.io/pydantic-ai-factory/software-factory/) for all four stations, methodology packs, and workspace isolation.
 
+## Coding agent plugin & skills
+
+Install the `factory` plugin so Claude Code, Codex, Cursor, and [agentskills.io](https://agentskills.io)-compatible agents have up-to-date `pydantic-ai-factory` and `SoftwareFactory` skills (`building-ai-factories` and `building-software-factories`), modeled on [`pydantic/skills`](https://github.com/pydantic/skills):
+
+```bash
+# Claude Code
+claude plugin marketplace add hnrly/pydantic-ai-factory
+claude plugin install factory@pydantic-ai-factory
+
+# Cross-agent skills (agentskills.io)
+npx skills add hnrly/pydantic-ai-factory
+```
+
+See [Coding agent skills](https://hnrly.github.io/pydantic-ai-factory/coding-agent-skills/) for Codex, Cursor, and pairing with Pydantic's official `ai` and `pydantic-ai-harness` plugins.
+
 ## Examples
 
 Runnable offline factories in [`examples/`](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples):
@@ -154,7 +169,7 @@ Runnable offline factories in [`examples/`](https://github.com/hnrly/pydantic-ai
 
 Full documentation lives at **[hnrly.github.io/pydantic-ai-factory](https://hnrly.github.io/pydantic-ai-factory/)**:
 
-- **Start here**: [Overview](https://hnrly.github.io/pydantic-ai-factory/) · [Getting started](https://hnrly.github.io/pydantic-ai-factory/getting-started/)
+- **Start here**: [Overview](https://hnrly.github.io/pydantic-ai-factory/) · [Getting started](https://hnrly.github.io/pydantic-ai-factory/getting-started/) · [Coding agent skills](https://hnrly.github.io/pydantic-ai-factory/coding-agent-skills/)
 - **Core concepts**: [Factories](https://hnrly.github.io/pydantic-ai-factory/factories/) · [Stations](https://hnrly.github.io/pydantic-ai-factory/stations/) · [Agents](https://hnrly.github.io/pydantic-ai-factory/agents/) · [Gates](https://hnrly.github.io/pydantic-ai-factory/gates/) · [Approvals & Checkpoints](https://hnrly.github.io/pydantic-ai-factory/approvals/) · [Goals & Signals](https://hnrly.github.io/pydantic-ai-factory/goals/) · [Runtimes (DBOS & Temporal)](https://hnrly.github.io/pydantic-ai-factory/runtime/) · [Stores](https://hnrly.github.io/pydantic-ai-factory/stores/) · [Methodologies](https://hnrly.github.io/pydantic-ai-factory/methodologies/)
 - **Software Factory (experimental)**: [Overview](https://hnrly.github.io/pydantic-ai-factory/software-factory/) · [Design](https://hnrly.github.io/pydantic-ai-factory/design-station/) · [Build](https://hnrly.github.io/pydantic-ai-factory/build-station/) · [Quality](https://hnrly.github.io/pydantic-ai-factory/quality-station/) · [Release](https://hnrly.github.io/pydantic-ai-factory/release-station/)
 - **Operate & measure**: [Operating & security](https://hnrly.github.io/pydantic-ai-factory/operating/) · [Deploying](https://hnrly.github.io/pydantic-ai-factory/deploying/) · [Web board](https://hnrly.github.io/pydantic-ai-factory/board/) · [Triggers](https://hnrly.github.io/pydantic-ai-factory/triggers/) · [Open Factory Spec](https://hnrly.github.io/pydantic-ai-factory/ofs/) · [Observability](https://hnrly.github.io/pydantic-ai-factory/observability/) · [Evals](https://hnrly.github.io/pydantic-ai-factory/evals/) · [Software Factory Evals](https://hnrly.github.io/pydantic-ai-factory/measuring/)

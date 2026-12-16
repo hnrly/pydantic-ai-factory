@@ -1,0 +1,43 @@
+{
+  "name": "factory",
+  "version": "0.4.0",
+  "description": "Build typed, durable AI factories with pydantic-ai-factory — stations, plain-code gates, human checkpoints, goals and signals, structured control flow, methodologies, DBOS/Temporal runtimes, stores, triggers, web board, OFS YAML, and the experimental SoftwareFactory.",
+  "author": {
+    "name": "hnrly",
+    "email": "luke@hennerley.dev",
+    "url": "https://hnrly.com"
+  },
+  "homepage": "https://hnrly.github.io/pydantic-ai-factory/coding-agent-skills/",
+  "repository": "https://github.com/hnrly/pydantic-ai-factory",
+  "license": "MIT",
+  "keywords": [
+    "pydantic-ai-factory",
+    "pydantic-ai",
+    "pydantic-ai-harness",
+    "ai-factory",
+    "agents",
+    "durable-execution",
+    "temporal",
+    "dbos",
+    "python"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Pydantic AI Factory",
+    "shortDescription": "Build typed, durable AI factories on Pydantic AI.",
+    "longDescription": "Use Pydantic AI Factory skills to design and build typed stations, plain-code evidence gates, conditional human checkpoints, durable DBOS and Temporal runtimes, custom methodologies, and composable SoftwareFactory pipelines.",
+    "developerName": "hnrly",
+    "category": "Coding",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
+    "websiteURL": "https://hnrly.github.io/pydantic-ai-factory/",
+    "defaultPrompt": [
+      "Help me build a new AI factory with pydantic-ai-factory.",
+      "Add a plain-code evidence gate and conditional Checkpoint to this station.",
+      "Write a custom Methodology with bundled SKILL.md skills and a gate.",
+      "Configure SoftwareFactory with composable methodology packs and a workspace."
+    ]
+  }
+}

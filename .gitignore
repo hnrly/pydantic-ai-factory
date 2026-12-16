@@ -25,7 +25,10 @@ site/dist/
 .factory/
 
 # Local agent tooling and private working notes
-.agents/
+.agents/*
+!.agents/plugins/
+.agents/plugins/*
+!.agents/plugins/marketplace.json
 .claude/
 .factory-internal/
 skills-lock.json

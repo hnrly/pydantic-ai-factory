@@ -1,0 +1,18 @@
+{
+  "$schema": "https://cursor.com/schemas/cursor-plugin/marketplace.json",
+  "name": "pydantic-ai-factory",
+  "owner": {
+    "name": "hnrly",
+    "email": "luke@hennerley.dev"
+  },
+  "metadata": {
+    "description": "Pydantic AI Factory agent skills and plugin for building typed, durable AI factories on Pydantic AI."
+  },
+  "plugins": [
+    {
+      "name": "factory",
+      "source": "./plugins/factory",
+      "description": "Build typed, durable AI factories and composable SoftwareFactory pipelines with pydantic-ai-factory."
+    }
+  ]
+}
