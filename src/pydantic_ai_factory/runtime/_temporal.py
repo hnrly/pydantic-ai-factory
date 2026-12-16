@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
-import base64
+import asyncio
+import concurrent.futures
 import contextlib
 import json
+import threading
 import uuid
+from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel, TypeAdapter, ValidationError
 from pydantic_ai.agent import AbstractAgent
 from pydantic_ai.capabilities import AbstractCapability
 
@@ -51,7 +54,7 @@ try:
     from temporalio.client import Client, WorkflowHandle
     from temporalio.contrib.pydantic import pydantic_data_converter
     from temporalio.converter import DataConverter
-    from temporalio.worker import UnsandboxedWorkflowRunner, Worker
+    from temporalio.worker import UnsandboxedWorkflowRunner, Worker, WorkflowRunner
 except ImportError as error:  # pragma: no cover - covered when [temporal] is absent
     raise ImportError(
         "TemporalRuntime requires the [temporal] extra: "
@@ -73,9 +76,45 @@ class _FactoryRegistration:
     capability_hook: AgentCapabilityHook | None = None
     tenant: str | None = None
     tags: tuple[str, ...] = ()
+    loop: asyncio.AbstractEventLoop | None = None
+    loop_thread_id: int | None = None
 
 
 _FACTORY_REGISTRY: dict[str, _FactoryRegistration] = {}
+_ARTIFACT_CACHE_LIMIT = 256
+_STAGED_ARTIFACTS: dict[tuple[str, str], Artifact[Any]] = {}
+_LOADED_ARTIFACTS: OrderedDict[tuple[str, str], bytes] = OrderedDict()
+
+
+def _running_loop_info() -> tuple[asyncio.AbstractEventLoop | None, int | None]:
+    try:
+        return asyncio.get_running_loop(), threading.get_ident()
+    except RuntimeError:
+        return None, None
+
+
+def _cache_loaded_artifact(factory_name: str, digest: str, raw: bytes) -> None:
+    key = (factory_name, digest)
+    _LOADED_ARTIFACTS[key] = raw
+    _LOADED_ARTIFACTS.move_to_end(key)
+    while len(_LOADED_ARTIFACTS) > _ARTIFACT_CACHE_LIMIT:
+        _LOADED_ARTIFACTS.popitem(last=False)
+
+
+def _read_artifact_sync(
+    reg: _FactoryRegistration, ref: ArtifactRef, payload_type: type[PayloadT]
+) -> Artifact[PayloadT]:
+    """Read an immutable artifact from ``reg.store`` outside Temporal's workflow event loop.
+
+    Dispatches onto the worker's live asyncio event loop when called from a different thread
+    so loop-bound connection pools (such as ``PostgresStore``'s ``asyncpg`` pool) work across
+    cold replay without deadlocking Temporal debug mode.
+    """
+    loop = reg.loop
+    if loop is not None and loop.is_running() and reg.loop_thread_id != threading.get_ident():
+        return asyncio.run_coroutine_threadsafe(reg.store.get(ref, payload_type), loop).result()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, reg.store.get(ref, payload_type)).result()
 
 
 def register_temporal_factory(
@@ -94,6 +133,7 @@ def register_temporal_factory(
     Call this during worker startup so :class:`FactoryRunWorkflow` and its store activities
     resolve factories by ``factory.name`` without process-local caller bindings.
     """
+    loop, loop_thread_id = _running_loop_info()
     _FACTORY_REGISTRY[factory.name] = _FactoryRegistration(
         factory=factory,
         store=store,
@@ -103,12 +143,18 @@ def register_temporal_factory(
         capability_hook=capability_hook,
         tenant=tenant,
         tags=tuple(tags),
+        loop=loop,
+        loop_thread_id=loop_thread_id,
     )
 
 
 def unregister_temporal_factory(factory_name: str) -> None:
     """Remove ``factory_name`` from the worker-side Temporal factory registry."""
     _FACTORY_REGISTRY.pop(factory_name, None)
+    for key in [k for k in _STAGED_ARTIFACTS if k[0] == factory_name]:
+        _STAGED_ARTIFACTS.pop(key, None)
+    for key in [k for k in _LOADED_ARTIFACTS if k[0] == factory_name]:
+        _LOADED_ARTIFACTS.pop(key, None)
 
 
 def _require_registration(factory_name: str) -> _FactoryRegistration:
@@ -150,25 +196,39 @@ def _decode_workflow_input(factory: Factory, envelope: dict[str, Any] | None) ->
 
 
 @activity.defn(name="pydantic_ai_factory.temporal.store_put_artifact")
-async def _store_put_artifact_activity(factory_name: str, artifact_b64: str) -> str:
+async def _store_put_artifact_activity(factory_name: str, ref_json: str) -> str:
     reg = _require_registration(factory_name)
-    raw = base64.b64decode(artifact_b64.encode("ascii"))
-    record = cast("dict[str, Any]", json.loads(raw))
-    ref = ArtifactRef.model_validate(record["ref"])
-    artifact = decode_artifact(ref, raw, object)
-    saved_ref = await reg.store.put(artifact)
-    return saved_ref.model_dump_json()
+    loop, loop_thread_id = _running_loop_info()
+    if loop is not None:
+        reg.loop = loop
+        reg.loop_thread_id = loop_thread_id
+    ref = ArtifactRef.model_validate_json(ref_json)
+    key = (factory_name, ref.digest)
+    staged = _STAGED_ARTIFACTS.get(key)
+    if staged is not None:
+        saved_ref = await reg.store.put(staged)
+        _STAGED_ARTIFACTS.pop(key, None)
+        _cache_loaded_artifact(factory_name, saved_ref.digest, encode_artifact(staged))
+        return saved_ref.model_dump_json()
+    if await reg.store.exists(ref):
+        return ref.model_dump_json()
+    raise ArtifactNotFound(f"artifact {ref.digest} is not staged or persisted in the worker store")
 
 
 @activity.defn(name="pydantic_ai_factory.temporal.store_get_artifact")
 async def _store_get_artifact_activity(factory_name: str, ref_json: str) -> str | None:
     reg = _require_registration(factory_name)
+    loop, loop_thread_id = _running_loop_info()
+    if loop is not None:
+        reg.loop = loop
+        reg.loop_thread_id = loop_thread_id
     ref = ArtifactRef.model_validate_json(ref_json)
     try:
         artifact = await reg.store.get(ref, object)
     except ArtifactNotFound:
         return None
-    return base64.b64encode(encode_artifact(artifact)).decode("ascii")
+    _cache_loaded_artifact(factory_name, ref.digest, encode_artifact(artifact))
+    return ref.model_dump_json()
 
 
 @activity.defn(name="pydantic_ai_factory.temporal.store_exists_artifact")
@@ -243,34 +303,52 @@ def _store_activities() -> list[Any]:
 
 
 class _TemporalStoreProxy:
-    """Workflow-safe ``Store`` proxy delegating every read/write to a Temporal Activity."""
+    """Workflow-safe ``Store`` proxy keeping artifact payloads out of Temporal history.
+
+    Run metadata and lightweight :class:`ArtifactRef` handles flow through Temporal
+    activities for deterministic replay, while full artifact payloads are read from and
+    written to the worker's registered :class:`ArtifactStore` directly so large payloads
+    never bloat Temporal workflow event history.
+    """
 
     def __init__(self, factory_name: str, timeout: timedelta) -> None:
         self._factory_name = factory_name
         self._timeout = timeout
 
     async def put(self, artifact: Artifact[Any]) -> ArtifactRef:
-        encoded = base64.b64encode(encode_artifact(artifact)).decode("ascii")
-        ref_json: str = await workflow.execute_activity(
-            _store_put_artifact_activity,
-            args=[self._factory_name, encoded],
-            start_to_close_timeout=self._timeout,
-        )
+        ref = artifact.ref
+        key = (self._factory_name, ref.digest)
+        staged = not workflow.unsafe.is_replaying()
+        if staged:
+            _STAGED_ARTIFACTS[key] = artifact
+        try:
+            ref_json: str = await workflow.execute_local_activity(
+                _store_put_artifact_activity,
+                args=[self._factory_name, ref.model_dump_json()],
+                start_to_close_timeout=self._timeout,
+            )
+        finally:
+            if staged:
+                _STAGED_ARTIFACTS.pop(key, None)
         return ArtifactRef.model_validate_json(ref_json)
 
     async def get(self, ref: ArtifactRef, payload_type: type[PayloadT]) -> Artifact[PayloadT]:
-        b64: str | None = await workflow.execute_activity(
+        found_ref_json: str | None = await workflow.execute_local_activity(
             _store_get_artifact_activity,
             args=[self._factory_name, ref.model_dump_json()],
             start_to_close_timeout=self._timeout,
         )
-        if b64 is None:
+        if found_ref_json is None:
             raise ArtifactNotFound(f"no artifact stored for {ref.digest}")
-        raw = base64.b64decode(b64.encode("ascii"))
-        if workflow.unsafe.is_replaying():
-            record = cast("dict[str, Any]", json.loads(raw))
-            ref = ArtifactRef.model_validate(record["ref"])
-        return decode_artifact(ref, raw, payload_type)
+        found_ref = ArtifactRef.model_validate_json(found_ref_json)
+        raw = _LOADED_ARTIFACTS.get((self._factory_name, found_ref.digest))
+        if raw is not None:
+            return decode_artifact(found_ref, raw, payload_type)
+        reg = _require_registration(self._factory_name)
+        with workflow.unsafe.sandbox_unrestricted():
+            artifact = _read_artifact_sync(reg, found_ref, payload_type)
+        _cache_loaded_artifact(self._factory_name, found_ref.digest, encode_artifact(artifact))
+        return artifact
 
     async def exists(self, ref: ArtifactRef) -> bool:
         return bool(
@@ -512,10 +590,7 @@ class FactoryRunWorkflow:
             answer_json, seq = self._pending_answers.pop(0)
             try:
                 run_record = await self._run_resume(reg, proxy_store, answer_json)
-            except (ApprovalRefused, RunConflict) as error:
-                self._completed_errors[seq] = str(error)
-                continue
-            except Exception as error:
+            except (ApprovalRefused, RunConflict, ValidationError, ValueError) as error:
                 self._completed_errors[seq] = str(error)
                 continue
             self._outcome = str(run_record.outcome)
@@ -579,15 +654,26 @@ class TemporalRuntime:
         *,
         agents: Sequence[AbstractAgent[Any, Any]] = (),
         task_queue: str | None = None,
+        workflow_runner: WorkflowRunner | None = None,
     ) -> Worker:
-        """Create a Temporal :class:`Worker` registered with factory workflows and activities."""
+        """Create a Temporal :class:`Worker` registered with factory workflows and activities.
+
+        ``workflow_runner`` defaults to :class:`UnsandboxedWorkflowRunner` for compatibility
+        with Pydantic AI's ``TemporalDurability`` and local worker stores; pass a configured
+        :class:`SandboxedWorkflowRunner` to enable Temporal's workflow sandbox.
+        """
+        loop, loop_thread_id = _running_loop_info()
+        if loop is not None:
+            for reg in _FACTORY_REGISTRY.values():
+                reg.loop = loop
+                reg.loop_thread_id = loop_thread_id
         plugins = self.worker_plugins(*agents)
         return Worker(
             self.client,
             task_queue=task_queue or self.task_queue,
             workflows=[FactoryRunWorkflow, *intake_workflows()],
             activities=[*_store_activities(), *intake_activities()],
-            workflow_runner=UnsandboxedWorkflowRunner(),
+            workflow_runner=workflow_runner or UnsandboxedWorkflowRunner(),
             plugins=plugins,
         )
 

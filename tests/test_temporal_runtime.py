@@ -230,3 +230,126 @@ async def test_temporal_runtime_passes_temporal_engine_spec_to_capability_prefli
         runtime = TemporalRuntime(client=env.client)
         with pytest.raises(DurableCapabilityError, match="not supported on Temporal"):
             await runtime.start(factory, "go", store=store)
+
+
+@pytest.mark.anyio
+async def test_temporal_runtime_offloads_large_artifact_payloads_out_of_workflow_history(
+    tmp_path: Any,
+) -> None:
+    from temporalio.worker import Replayer, UnsandboxedWorkflowRunner
+
+    from pydantic_ai_factory import SQLiteStore
+    from pydantic_ai_factory.runtime import FactoryRunWorkflow
+    from pydantic_ai_factory.runtime import _temporal as temporal_mod  # pyright: ignore[reportPrivateUsage]
+
+    large_marker = "PAYLOAD_OFFLOAD_" + ("X" * 200_000)
+
+    @station
+    async def produce(_ctx: StationContext, prompt: str) -> str:
+        return f"{prompt}:{large_marker}"
+
+    @station
+    async def summarize(_ctx: StationContext, body: str) -> str:
+        return f"len={len(body)}"
+
+    factory = Factory("temporal-offload", [produce, summarize])
+    store = SQLiteStore(tmp_path / "offload.db")
+
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        runtime = TemporalRuntime(client=env.client)
+        async with runtime.worker():
+            run_id, handle = await runtime.start_durable(
+                factory, "go", store=store, run_id="t-offload"
+            )
+            await handle.result()
+            history = await handle.fetch_history()
+
+    saved = await store.get_run(run_id)
+    assert saved.outcome == "passed"
+    assert saved.output == f"len={len('go:' + large_marker)}"
+
+    history_json = history.to_json()
+    assert large_marker not in history_json
+    assert len(history_json) < len(large_marker)
+
+    # Cold replay in a fresh cache still reconstructs the workflow deterministically.
+    temporal_mod._LOADED_ARTIFACTS.clear()  # pyright: ignore[reportPrivateUsage]
+    replayer = Replayer(
+        workflows=[FactoryRunWorkflow],
+        workflow_runner=UnsandboxedWorkflowRunner(),
+    )
+    await replayer.replay_workflow(history)
+
+
+@pytest.mark.anyio
+async def test_temporal_runtime_worker_accepts_custom_workflow_runner() -> None:
+    from temporalio.worker import UnsandboxedWorkflowRunner
+
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        runtime = TemporalRuntime(client=env.client)
+        default_worker = runtime.worker()
+        default_cfg: dict[str, Any] = dict(default_worker.config())
+        assert isinstance(default_cfg["workflow_runner"], UnsandboxedWorkflowRunner)
+
+        custom_runner = UnsandboxedWorkflowRunner()
+        custom_worker = runtime.worker(
+            task_queue="pydantic-ai-factory-custom",
+            workflow_runner=custom_runner,
+        )
+        custom_cfg: dict[str, Any] = dict(custom_worker.config())
+        assert custom_cfg["workflow_runner"] is custom_runner
+
+
+@pytest.mark.anyio
+async def test_temporal_workflow_propagates_transient_resume_errors_instead_of_swallowing() -> None:
+    from pydantic_ai_factory.runtime import (
+        FactoryRunWorkflow,
+        register_temporal_factory,
+        unregister_temporal_factory,
+    )
+
+    @station(approval=True)
+    async def draft(_ctx: StationContext, prompt: str) -> str:
+        return f"draft:{prompt}"
+
+    factory = Factory("temporal-transient-err", [draft])
+    store = MemoryStore()
+    register_temporal_factory(factory, store)
+
+    try:
+        wf = FactoryRunWorkflow()
+
+        async def _fake_initial(*_args: Any, **_kwargs: Any) -> Any:
+            return await factory.run("hi", store=store, run_id="t-err")
+
+        async def _transient_resume(*_args: Any, **_kwargs: Any) -> Any:
+            raise ConnectionError("transient Temporal activity outage")
+
+        wf._run_initial = _fake_initial  # type: ignore[method-assign]
+        wf._run_resume = _transient_resume  # type: ignore[method-assign]
+        wf.deliver_answer("{}")
+
+        from temporalio import workflow as temporal_workflow
+
+        original_wait = temporal_workflow.wait_condition
+
+        async def _immediate_wait(*_args: Any, **_kwargs: Any) -> None:
+            return None
+
+        temporal_workflow.wait_condition = _immediate_wait  # type: ignore[assignment]
+        try:
+            with pytest.raises(ConnectionError, match="transient Temporal activity outage"):
+                await wf.run(
+                    factory.name,
+                    "t-err",
+                    {"kind": "json", "value": "hi"},
+                    True,
+                    10.0,
+                    10.0,
+                )
+        finally:
+            temporal_workflow.wait_condition = original_wait  # type: ignore[assignment]
+
+        assert wf._completed_errors == {}  # pyright: ignore[reportPrivateUsage]
+    finally:
+        unregister_temporal_factory(factory.name)
