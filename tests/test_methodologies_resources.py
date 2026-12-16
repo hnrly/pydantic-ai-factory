@@ -280,3 +280,63 @@ def test_pyproject_declares_software_and_evals_meta_extras() -> None:
     assert "evals" in extras
     assert any("pydantic-ai-factory-software" in dep for dep in extras["software"])
     assert any("pydantic-ai-factory-evals" in dep for dep in extras["evals"])
+
+
+async def test_all_13_bundled_skills_have_deep_structure_and_progressive_references() -> None:
+    root = Path(__file__).resolve().parent.parent
+    skill_roots = [
+        (
+            "pydantic_ai_factory.methodologies._elephant_goldfish",
+            root / "src/pydantic_ai_factory/methodologies/_elephant_goldfish/skills",
+        ),
+        (
+            "pydantic_ai_factory.methodologies._compartmentalized_review",
+            root / "src/pydantic_ai_factory/methodologies/_compartmentalized_review/skills",
+        ),
+        (
+            "pydantic_ai_factory.methodologies._holdout_verification",
+            root / "src/pydantic_ai_factory/methodologies/_holdout_verification/skills",
+        ),
+        (
+            "pydantic_ai_factory.methodologies._adversarial_refinement",
+            root / "src/pydantic_ai_factory/methodologies/_adversarial_refinement/skills",
+        ),
+        (
+            "pydantic_ai_factory_software",
+            root / "packages/software/src/pydantic_ai_factory_software/skills",
+        ),
+    ]
+
+    found_skills: list[str] = []
+    for package, skills_dir in skill_roots:
+        backend = PackageResources(package, "skills")
+        catalog = await load_packaged_skills(package, "skills").load()
+        loaded_by_name = {skill.name: skill for skill in catalog.skills}
+        for folder in sorted(skills_dir.iterdir()):
+            skill_md = folder / "SKILL.md"
+            if not skill_md.is_file():
+                continue
+            found_skills.append(folder.name)
+            parsed = loaded_by_name[folder.name]
+            assert parsed.name == folder.name
+            assert parsed.when_to_use, f"{folder.name} missing when_to_use frontmatter"
+            assert "## The Iron Law" in parsed.body, f"{folder.name} missing Iron Law"
+            assert "## Anti-Rationalization Table" in parsed.body, (
+                f"{folder.name} missing Anti-Rationalization Table"
+            )
+            refs_dir = folder / "references"
+            ref_files = sorted(refs_dir.glob("*.md")) if refs_dir.is_dir() else []
+            assert ref_files, f"{folder.name} missing bundled references/*.md"
+            for ref in ref_files:
+                rel_path = f"/{folder.name}/references/{ref.name}"
+                assert await backend.exists(rel_path)
+                assert await backend.realpath(rel_path) == rel_path
+                assert len(await backend.read_bytes(rel_path)) > 0
+
+    assert len(found_skills) == 13
+
+    design_doc = (
+        root / "packages/software/src/pydantic_ai_factory_software/skills/design-doc/SKILL.md"
+    ).read_text(encoding="utf-8")
+    assert "Goal:" in design_doc
+    assert "Mission:" not in design_doc

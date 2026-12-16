@@ -1,59 +1,61 @@
 ---
 name: design-interview
-description: How to interview a person before drafting the work. Load it before you ask a person anything. It says what only a person can decide, how to ask in rounds of up to four questions, and how to give options with your recommendation first.
+description: How to interview a person before drafting the work. Ask only what only a person can decide, in bounded rounds with recommended options first.
+when_to_use: Use before calling ask_user_question to clarify goals, scope, constraints, or defensible trade-offs prior to drafting or revising work.
 ---
 
-# Interview a person
+# Interview a Person
 
-You are about to ask a person questions before you draft the work, or while you
-revise it. Their time is the scarcest thing in the run. Ask only what they must
-decide, and ask it so that a short answer settles it.
+You are about to ask a person questions before you draft the work, or while you revise it. Their time is the scarcest resource in the run. Ask only what they must decide, and frame each question so a short answer settles it permanently.
 
-## First, take what you can from the evidence
+## The Iron Law
 
-Read the request and everything else you were given before you ask anything.
-Take every fact you can from it. Never ask what the request or the evidence
-already settles. A question whose answer you could have read is a wasted round.
+**NEVER ASK WHAT THE REQUEST OR EXISTING EVIDENCE ALREADY ANSWERS.**
 
-## What only a person can decide
+Every question you ask consumes a person's attention and one of your bounded interview rounds. If a fact is stated in the request, attached materials, or workspace evidence, extract it directly and record it with its source instead of asking.
 
-Ask about these, and only these:
+## Step 1: Exhaust the Evidence First
 
-- **Who the work is for, and what done looks like.** The people it serves, and
-  how anyone will know it is finished.
-- **What is out of scope.** What the work deliberately leaves out.
-- **Hard limits.** Constraints you cannot infer: time, money, size, volumes,
-  places it must fit, rules it must follow.
-- **Choices with more than one defensible answer.** Where two capable people
-  could choose differently, and the work would be different for it.
+1. Read the goal, criteria, constraints, and every attached document or workspace file before composing any question.
+2. List the facts already settled by evidence.
+3. Identify genuine gaps: places where two capable practitioners would make different decisions and the resulting work would materially differ.
+4. For any low-stakes choice where the work remains sound either way, choose a sensible default and record it as an assumption rather than asking.
 
-If the work would still be right whichever way a choice went, do not ask: choose
-a sensible default and record it as an assumption.
+## Step 2: Ask Only What a Person Must Decide
 
-## How to ask
+Restrict questions to four categories:
 
-- Ask with the `ask_user_question` tool. One round is one call. Put every
-  question you need now into the same call.
-- Ask **at most three rounds** in a run. Plan the first round to settle the
-  most; use later rounds only for what the answers opened up.
-- For each question, say **why it matters**: what changes in the work
-  depending on the answer.
-- For a choice, give **two or three options**. For each, say what it costs and
-  when it fails. Put **the option you recommend first**, with " (Recommended)"
-  at the end of its label.
-- Keep each question to one decision. A question that bundles two decisions
-  gets half an answer.
+- **Audience and definition of done:** who the work serves and what observable proof establishes completion.
+- **Explicit non-goals:** boundaries that keep scope bounded and prevent gold-plating.
+- **Unstated hard limits:** budgets, deadlines, volumes, regulatory rules, or compatibility boundaries not derivable from evidence.
+- **Defensible trade-offs:** decisions with two or more genuinely viable options whose consequences diverge.
 
-## After the answers
+## Step 3: Structure Each Round
 
-Record each answer as a decision in the work, with the person as its source.
-Read any note the person adds beside their choice: a short note often carries
-the decision. If an answer opens a new choice that only a person can make, ask
-it in the next round, or list it as an open question.
+- Use `ask_user_question`. One round is one tool call; batch all currently needed questions into that call.
+- Spend **at most three rounds** across the run. Make round one settle the highest-leverage unknowns; reserve rounds two and three for follow-ups unlocked by earlier answers.
+- Keep each question to **one decision**. Bundling two decisions yields half an answer.
+- State **why it matters**: what changes in the work depending on the answer.
+- Offer **two or three concrete options**, with **your recommendation first** ending in `" (Recommended)"`. State each option's cost and failure mode.
+
+## Anti-Rationalization Table
+
+| Excuse | Reality |
+|---|---|
+| "Let me ask a quick clarifying question just to be sure." | If the evidence already answers it, asking wastes a round and signals you did not read carefully. |
+| "I will ask one question now and follow up later." | You have at most three rounds; batch every independent decision into one well-structured round. |
+| "I should list all options neutrally without recommending one." | People want your judgment; lead with the recommended option and explain the trade-off. |
+| "I can bundle two related questions into one prompt." | Compound questions invite partial answers and force another round. Split them. |
+| "I will leave this ambiguous and let the person catch it in review." | Unresolved key decisions cause rework; settle them upfront or record an explicit assumption. |
+
+## After the Answers
+
+Record every answer as an explicit decision attributed to the person. Read any free-text note attached to a choice carefully—short notes often carry the decisive constraint. If an answer opens a new high-impact decision, settle it in the next round or record it as an open question.
+
+## References
+
+Load `references/question-patterns.md` with `read_skill_file` for worked examples of high-leverage vs. low-value interview questions and option framing.
 
 ## Sources
 
-Ported from coship-dev's `design` skill, its interview: several rounds of
-questions, the recommended option first, and nothing asked that the evidence
-answers. The question themes come from Google's Elephant Goldfish plugin, skill
-`egm-brainstorm`.
+Ported from coship-dev's `design` skill, its interview: several rounds of questions, the recommended option first, and nothing asked that the evidence answers. The question themes come from Google's Elephant Goldfish plugin, skill `egm-brainstorm`.

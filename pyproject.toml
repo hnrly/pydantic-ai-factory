@@ -83,9 +83,13 @@ dev = [
 ]
 
 # The board's built interface is git-ignored, and Hatchling leaves out ignored files,
-# so this puts it back into both the wheel and the sdist.
+# so this puts it back into both the wheel and the sdist, alongside bundled skill files.
 [tool.hatch.build]
-artifacts = ["src/pydantic_ai_factory/serve/_static/**"]
+artifacts = [
+  "src/pydantic_ai_factory/serve/_static/**",
+  "src/pydantic_ai_factory/methodologies/**/skills/**/SKILL.md",
+  "src/pydantic_ai_factory/methodologies/**/skills/**/references/**",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/pydantic_ai_factory"]
