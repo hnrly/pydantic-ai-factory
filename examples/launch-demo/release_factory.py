@@ -332,8 +332,12 @@ def offline_demo_model() -> FunctionModel:
         elif title == "ReleasePlan":
             marker = "A person asked for changes to your last output.\n"
             if marker in prompt:
-                note = prompt.split(marker, maxsplit=1)[1].splitlines()[0].strip()
-                extra_step = f"Apply reviewer note: {note}"
+                latest_note = " ".join(
+                    line.strip()
+                    for line in prompt.rsplit(marker, maxsplit=1)[1].splitlines()
+                    if line.strip()
+                )
+                extra_step = f"Apply reviewer note: {latest_note}"
             else:
                 extra_step = "Canary 10% traffic for 10 minutes with Logfire p99 alert watching."
             payload = {
