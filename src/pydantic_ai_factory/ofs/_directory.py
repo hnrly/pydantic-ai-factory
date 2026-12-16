@@ -1081,10 +1081,20 @@ def _normalize_cron(expr: str) -> str:
     return _CRON_DESCRIPTORS.get(stripped.lower(), stripped)
 
 
+def _default_goal_mapper(source_name: str) -> Any:
+    def _map(signal: Signal[Any]) -> Goal:
+        payload = signal.payload
+        if isinstance(payload, WebhookEvent):
+            return Goal(f"Handle webhook '{source_name}' payload: {payload.payload}")
+        return Goal(f"Handle trigger '{source_name}' payload: {payload}")
+
+    return _map
+
+
 def _automation_goal_mapper(automation: OFSAutomationSpec, base_mapper: Any) -> Any:
     prompt = automation.prompt.strip()
     if not prompt:
-        return base_mapper
+        return base_mapper if base_mapper is not None else _default_goal_mapper(automation.name)
 
     def _map(signal: Signal[Any]) -> Goal:
         if base_mapper is not None:
@@ -1156,14 +1166,17 @@ def build_ofs_triggers(
             elif provider == "webhook":
                 wh_name = str(flt.get("webhook") or trig.event)
                 wh_spec = spec.webhooks.get(wh_name)
-                delivery_hdr = (
-                    wh_spec.delivery_id_header
-                    if wh_spec and wh_spec.delivery_id_header
-                    else "X-Delivery-Id"
-                )
-                wh_secret = secret_map.get(wh_spec.secret_name) if wh_spec else None
                 if wh_spec is not None:
                     bound_webhooks.add(wh_spec.name)
+                    if not wh_spec.enabled:
+                        continue
+                    wh_secret = secret_map.get(wh_spec.secret_name)
+                    if not wh_secret:
+                        continue
+                    delivery_hdr = wh_spec.delivery_id_header or "X-Delivery-Id"
+                else:
+                    # Without a declared webhook spec & secret, never expose an unsigned endpoint.
+                    continue
                 built.append(
                     WebhookTrigger(
                         name=trig_name,
@@ -1176,11 +1189,15 @@ def build_ofs_triggers(
     for wh in spec.webhooks.values():
         if not wh.enabled or wh.name in bound_webhooks:
             continue
+        wh_secret = secret_map.get(wh.secret_name)
+        if not wh_secret:
+            continue
         built.append(
             WebhookTrigger(
                 name=wh.name,
-                secret=secret_map.get(wh.secret_name),
+                secret=wh_secret,
                 delivery_id_header=wh.delivery_id_header or "X-Delivery-Id",
+                to_goal=_default_goal_mapper(wh.name),
             )
         )
 
