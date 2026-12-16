@@ -42,20 +42,27 @@ Available sinks:
 Install `[web]` to serve a FastAPI Kanban board with live Server-Sent Events (`GET /api/board/events`), RBAC, cost/budget badges, and automatic secret redaction. The web process never holds model keys; it queues work on a `Dispatcher` (`SQLiteDispatcher` or `runtime.as_dispatcher()`) consumed by `work(...)`.
 
 ```python
+from fastapi import Request
 from pydantic_ai_factory import Actor, CheckpointAuthorizer, SQLiteStore
 from pydantic_ai_factory.serve import SQLiteDispatcher, board_app, work
 
 store = SQLiteStore("factory.db")
 dispatcher = SQLiteDispatcher("factory.db")
 
+
+def actor_from_verified_session(req: Request) -> Actor | None:
+    """Read the verified user attached by your auth middleware (never trust raw client headers)."""
+    user = getattr(req.state, "user", None)
+    if user is None:
+        return None
+    return Actor(id=user.id, roles=tuple(user.roles))
+
+
 app = board_app(
     build_factory,  # Callable[[Model | str], Factory]
     store=store,
     dispatcher=dispatcher,
-    actor_of=lambda req: Actor(
-        id=req.headers.get("X-User-Id", "anonymous"),
-        roles=tuple(r for r in req.headers.get("X-User-Roles", "").split(",") if r),
-    ),
+    actor_of=actor_from_verified_session,
     authorizer=CheckpointAuthorizer(),  # enforces Checkpoint(approvers=...) -> HTTP 403
 )
 ```
