@@ -273,10 +273,8 @@ def offline_demo_model() -> FunctionModel:
     so the deterministic Python gate rejects the audit and ``Rework`` triggers attempt 2, which
     remediates the finding and passes.
     """
-    security_attempts = 0
 
     def _respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        nonlocal security_attempts
         prompt = "\n".join(
             part.content
             for message in messages
@@ -302,8 +300,7 @@ def offline_demo_model() -> FunctionModel:
                 "affected_services": ["billing-api", "webhook-worker", "postgres-primary"],
             }
         elif title == "SecurityAudit":
-            security_attempts += 1
-            if security_attempts == 1 and "Previous gate failure" not in prompt:
+            if "Previous gate failure" not in prompt:
                 payload = {
                     "secrets_redacted": False,
                     "auth_boundaries_verified": True,
