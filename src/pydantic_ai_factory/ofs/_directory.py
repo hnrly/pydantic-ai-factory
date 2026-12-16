@@ -1385,19 +1385,52 @@ def _render_frontmatter_md(frontmatter: Mapping[str, Any], body: str) -> str:
     return f"---\n{fm_yaml}\n---\n"
 
 
-def _copy_contained_dir(src_root: Path, src_dir: Path, dst_dir: Path) -> None:
-    """Copy a contained subdirectory (such as ``skills/``) without following escaping symlinks."""
+def _ensure_contained_export_dir(dest_root: Path, rel_dir: str) -> Path:
+    """Create ``dest_root / rel_dir`` while refusing any symlink along the path."""
+    if not rel_dir or rel_dir == ".":
+        return dest_root
+    target = _resolve_contained_path(dest_root, rel_dir)
+    current = dest_root
+    for part in Path(rel_dir).parts:
+        current = current / part
+        if current.is_symlink():
+            raise OFSPathError(f"Export destination contains symlink {rel_dir!r}.")
+        current.mkdir(exist_ok=True)
+    return _resolve_contained_path(dest_root, rel_dir) if target else target
+
+
+def _write_contained_text(dest_root: Path, rel_path: str, content: str) -> Path:
+    """Write ``content`` to ``dest_root / rel_path`` without following symlinks."""
+    rel_parent = Path(rel_path).parent.as_posix()
+    if rel_parent not in {"", "."}:
+        _ensure_contained_export_dir(dest_root, rel_parent)
+    raw_target = dest_root / rel_path
+    if raw_target.is_symlink():
+        raise OFSPathError(f"Refusing to overwrite symlink at export target {rel_path!r}.")
+    resolved_target = _resolve_contained_path(dest_root, rel_path)
+    resolved_target.write_text(content, encoding="utf-8")
+    return resolved_target
+
+
+def _copy_contained_dir(src_root: Path, src_dir: Path, dest_root: Path, dst_rel: str) -> None:
+    """Copy a contained subdirectory without following escaping symlinks in source or destination."""
     rel = src_dir.relative_to(src_root.resolve()).as_posix()
     resolved_src = _resolve_contained_path(src_root, rel)
-    dst_dir.mkdir(parents=True, exist_ok=True)
+    _ensure_contained_export_dir(dest_root, dst_rel)
     for item in sorted(resolved_src.iterdir(), key=lambda p: p.name):
         item_rel = posixpath.join(rel, item.name)
         resolved_item = _resolve_contained_path(src_root, item_rel)
-        target = dst_dir / item.name
+        target_rel = posixpath.join(dst_rel, item.name)
         if resolved_item.is_dir():
-            _copy_contained_dir(src_root, resolved_item, target)
+            _copy_contained_dir(src_root, resolved_item, dest_root, target_rel)
         elif resolved_item.is_file():
-            shutil.copy2(resolved_item, target)
+            raw_target = dest_root / target_rel
+            if raw_target.is_symlink():
+                raise OFSPathError(
+                    f"Refusing to overwrite symlink at export target {target_rel!r}."
+                )
+            resolved_target = _resolve_contained_path(dest_root, target_rel)
+            shutil.copy2(resolved_item, resolved_target)
 
 
 def export_ofs_directory(
@@ -1464,8 +1497,7 @@ def export_ofs_directory(
         for orig_name in bundle.spec.workers:
             workers_written[orig_name] = bundle.workers.get(orig_name)
 
-    stages_dir = dest / "stages"
-    stages_dir.mkdir(parents=True, exist_ok=True)
+    _ensure_contained_export_dir(dest, "stages")
 
     station_list = list(factory.stations)
     for idx, st in enumerate(station_list):
@@ -1485,7 +1517,7 @@ def export_ofs_directory(
             if orig_stage is not None and orig_stage.prompt:
                 stage_prompt_text = orig_stage.prompt
         stage_rel = f"stages/{st.name}.md"
-        (dest / stage_rel).write_text(stage_prompt_text.strip() + "\n", encoding="utf-8")
+        _write_contained_text(dest, stage_rel, stage_prompt_text.strip() + "\n")
 
         next_target = station_list[idx + 1].name if idx + 1 < len(station_list) else "end"
         rule = rework_by_station.get(st.name)
@@ -1553,8 +1585,8 @@ def export_ofs_directory(
 
     # Write workers/<name>/worker.md (+ worker skills if present in bundle)
     for w_name, agent in workers_written.items():
-        w_dir = dest / "workers" / w_name
-        w_dir.mkdir(parents=True, exist_ok=True)
+        w_rel = f"workers/{w_name}"
+        _ensure_contained_export_dir(dest, w_rel)
         role = "foreman" if w_name == foreman_name else "custom"
         fm: dict[str, Any] = {"workerRole": role}
         if agent is not None:
@@ -1573,65 +1605,66 @@ def export_ofs_directory(
             if orig_w.runner:
                 fm["runner"] = orig_w.runner
             if orig_w.skills_dir is not None:
-                _copy_contained_dir(bundle.spec.root, orig_w.skills_dir, w_dir / "skills")
+                _copy_contained_dir(bundle.spec.root, orig_w.skills_dir, dest, f"{w_rel}/skills")
 
-        (w_dir / "worker.md").write_text(_render_frontmatter_md(fm, body), encoding="utf-8")
+        _write_contained_text(dest, f"{w_rel}/worker.md", _render_frontmatter_md(fm, body))
 
     # Copy/write bundle-level Warp artifacts (skills, runners, webhooks, automations, etc.)
     if bundle is not None:
         if bundle.spec.skills_dir is not None:
-            _copy_contained_dir(bundle.spec.root, bundle.spec.skills_dir, dest / "skills")
+            _copy_contained_dir(bundle.spec.root, bundle.spec.skills_dir, dest, "skills")
         for r_name, runner in bundle.runners.items():
-            r_dir = dest / "runners"
-            r_dir.mkdir(parents=True, exist_ok=True)
             payload = runner.model_dump(
                 mode="json", by_alias=True, exclude={"name"}, exclude_none=True
             )
-            (r_dir / f"{r_name}.yaml").write_text(
-                cast(str, yaml.safe_dump(payload, sort_keys=False)), encoding="utf-8"
+            _write_contained_text(
+                dest,
+                f"runners/{r_name}.yaml",
+                cast(str, yaml.safe_dump(payload, sort_keys=False)),
             )
         for wh_name, wh in bundle.webhooks.items():
-            wh_dir = dest / "webhooks"
-            wh_dir.mkdir(parents=True, exist_ok=True)
             payload = wh.model_dump(mode="json", by_alias=True, exclude={"name"}, exclude_none=True)
-            (wh_dir / f"{wh_name}.yaml").write_text(
-                cast(str, yaml.safe_dump(payload, sort_keys=False)), encoding="utf-8"
+            _write_contained_text(
+                dest,
+                f"webhooks/{wh_name}.yaml",
+                cast(str, yaml.safe_dump(payload, sort_keys=False)),
             )
         for a_name, auto in bundle.automations.items():
-            a_dir = dest / "automations" / a_name
-            a_dir.mkdir(parents=True, exist_ok=True)
             fm_auto = auto.model_dump(
                 mode="json", by_alias=True, exclude={"name", "prompt"}, exclude_none=True
             )
-            (a_dir / "automation.md").write_text(
-                _render_frontmatter_md(fm_auto, auto.prompt), encoding="utf-8"
+            _write_contained_text(
+                dest,
+                f"automations/{a_name}/automation.md",
+                _render_frontmatter_md(fm_auto, auto.prompt),
             )
         for s_slug, sc in bundle.scorers.items():
-            s_dir = dest / "scorers" / s_slug
-            s_dir.mkdir(parents=True, exist_ok=True)
             fm_sc = sc.model_dump(
                 mode="json", by_alias=True, exclude={"slug", "rubric"}, exclude_none=True
             )
-            (s_dir / "scorer.md").write_text(
-                _render_frontmatter_md(fm_sc, sc.rubric), encoding="utf-8"
+            _write_contained_text(
+                dest,
+                f"scorers/{s_slug}/scorer.md",
+                _render_frontmatter_md(fm_sc, sc.rubric),
             )
         for b_slug, suite in bundle.benchmarks.items():
-            b_dir = dest / "benchmarks" / b_slug
-            t_dir = b_dir / "tasks"
-            t_dir.mkdir(parents=True, exist_ok=True)
             suite_payload = suite.model_dump(
                 mode="json", by_alias=True, exclude={"slug", "tasks"}, exclude_none=True
             )
             suite_payload["tasks"] = [t.slug for t in suite.tasks]
-            (b_dir / "suite.yaml").write_text(
-                cast(str, yaml.safe_dump(suite_payload, sort_keys=False)), encoding="utf-8"
+            _write_contained_text(
+                dest,
+                f"benchmarks/{b_slug}/suite.yaml",
+                cast(str, yaml.safe_dump(suite_payload, sort_keys=False)),
             )
             for task in suite.tasks:
                 t_payload = task.model_dump(
                     mode="json", by_alias=True, exclude={"slug"}, exclude_none=True
                 )
-                (t_dir / f"{task.slug}.yaml").write_text(
-                    cast(str, yaml.safe_dump(t_payload, sort_keys=False)), encoding="utf-8"
+                _write_contained_text(
+                    dest,
+                    f"benchmarks/{b_slug}/tasks/{task.slug}.yaml",
+                    cast(str, yaml.safe_dump(t_payload, sort_keys=False)),
                 )
 
     # Assemble factory.yaml
@@ -1663,8 +1696,9 @@ def export_ofs_directory(
     if factory_ext_payload:
         factory_yaml["x-pydantic-factory"] = factory_ext_payload
 
-    (dest / "factory.yaml").write_text(
+    _write_contained_text(
+        dest,
+        "factory.yaml",
         cast(str, yaml.safe_dump(factory_yaml, sort_keys=False)),
-        encoding="utf-8",
     )
     return dest
