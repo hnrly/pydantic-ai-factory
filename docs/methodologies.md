@@ -147,7 +147,7 @@ from pydantic_ai_factory.methodologies import (
 )
 
 print(list_methodologies())
-#> ('elephant_goldfish', 'compartmentalized_review', 'holdout_verification', 'adversarial_refinement')
+#> ('elephant_goldfish', 'compartmentalized_review', 'holdout_verification', 'adversarial_refinement', 'verification_before_completion', 'compound_learning', 'fresh_context_loop')
 
 review = CompartmentalizedReview()
 holdout = HoldoutVerification(

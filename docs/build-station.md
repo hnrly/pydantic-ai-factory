@@ -65,5 +65,18 @@ from pydantic_ai_factory_software.methodologies import (
 )
 
 print(list_software_methodologies())
-#> ('inner_loop_validation', 'test_driven', 'spec_driven', 'elephant_goldfish', 'compartmentalized_review', 'holdout_verification', 'adversarial_refinement')
+"""
+(
+    'inner_loop_validation',
+    'test_driven',
+    'spec_driven',
+    'elephant_goldfish',
+    'compartmentalized_review',
+    'holdout_verification',
+    'adversarial_refinement',
+    'verification_before_completion',
+    'compound_learning',
+    'fresh_context_loop',
+)
+"""
 ```
