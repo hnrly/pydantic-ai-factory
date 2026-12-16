@@ -7,6 +7,7 @@ from importlib import resources
 from pathlib import Path
 
 import pydantic_ai_factory
+import pydantic_ai_factory_evals
 import pydantic_ai_factory_software
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +22,7 @@ def test_each_package_reports_the_version_it_is_built_with() -> None:
     assert pydantic_ai_factory_software.__version__ == _version(
         ROOT / "packages/software/pyproject.toml"
     )
+    assert pydantic_ai_factory_evals.__version__ == _version(ROOT / "packages/evals/pyproject.toml")
 
 
 def test_the_software_package_pins_the_core_it_was_built_with() -> None:
@@ -46,6 +48,10 @@ def test_the_core_declares_no_dependency_on_a_domain_package() -> None:
         assert not [name for name in names if name.startswith("pydantic-ai-factory")]
 
 
-def test_both_packages_ship_type_information() -> None:
-    for package in ("pydantic_ai_factory", "pydantic_ai_factory_software"):
+def test_all_packages_ship_type_information() -> None:
+    for package in (
+        "pydantic_ai_factory",
+        "pydantic_ai_factory_software",
+        "pydantic_ai_factory_evals",
+    ):
         assert resources.files(package).joinpath("py.typed").is_file()

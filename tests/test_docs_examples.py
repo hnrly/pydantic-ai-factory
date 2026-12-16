@@ -24,7 +24,7 @@ from pytest_examples import CodeExample, EvalExample, find_examples
 from scripted import SCRIPTS, sample_models
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCES = ("docs", "README.md", "packages/software/README.md")
+SOURCES = ("docs", "README.md", "packages/software/README.md", "packages/evals/README.md")
 
 
 def python_samples(*paths: str | Path) -> list[CodeExample]:

@@ -2,7 +2,7 @@
 
 Every change a user can see is listed here, newest first.
 
-## Unreleased
+## 0.4.0 (2026-12-14)
 
 ### Breaking changes
 
@@ -32,7 +32,7 @@ Every change a user can see is listed here, newest first.
 
 ### Storage, schema migrations & versioned draining
 
-- Add production storage: `PostgresStore` (`[postgres]` extra, JSONB runs with indexed columns, CAS `put_run`, and optional external `artifact_store`), `ObjectArtifactStore` (`[s3]` extra, composing natively with Pydantic AI Harness `MediaStore` / `S3MediaStore`), rich `list_runs` filters (`tenant`, `tags`, `mission_id`) with `Run.tenant` / `Run.tags`, and `store.prune()` (`PruneResult`) across all stores preserving active runs and referenced artifacts.
+- Add production storage: `PostgresStore` (`[postgres]` extra, JSONB runs with indexed columns, CAS `put_run`, and optional external `artifact_store`), `ObjectArtifactStore` (`[s3]` extra, composing natively with Pydantic AI Harness `MediaStore` / `S3MediaStore`), rich `list_runs` filters (`tenant`, `tags`, `goal_id`) with `Run.tenant` / `Run.tags`, and `store.prune()` (`PruneResult`) across all stores preserving active runs and referenced artifacts.
 - Add `v1` schema migration framework (`RUN_SCHEMA_VERSION`, `ARTIFACT_SCHEMA_VERSION`, `SQLITE_SCHEMA_VERSION`, `POSTGRES_SCHEMA_VERSION`, `SchemaMigration`, `SchemaRegistry`, `DEFAULT_RUN_MIGRATIONS`, `DEFAULT_ARTIFACT_MIGRATIONS`, `decode_run_migrated`, `decode_artifact_migrated`, `SQLiteStore.schema_version()`/`migrate()`, `PostgresStore.schema_version()`/`migrate()`, and `run_migrations`/`artifact_migrations` support across `MemoryStore`, `LocalStore`, `SQLiteStore`, `PostgresStore`, and `ObjectArtifactStore`) plus `VersionedFactory` (`DrainReport`, `VersionDrainStatus`, `ShapeDiff`, `compare_shapes`, `UnknownFactoryVersion`) so in-flight runs drain on their pinned `FactoryShape` while new runs start on `current`.
 
 ### Security hardening, load testing & release verification
@@ -48,11 +48,10 @@ Every change a user can see is listed here, newest first.
 - Add generic zero-config review and verification methodologies in `pydantic_ai_factory.methodologies` (re-exported in `pydantic_ai_factory_software.methodologies`): `CompartmentalizedReview` (3-stage read-only review harness with fixed `Budget`/`BudgetGuard` and deterministic scope/deduplication/severity post-filtering), `HoldoutVerification` (hidden verification scenarios outside the worker agent's context with flakiness detection), and `AdversarialRefinement` (blind Generator-Adversary replay gating), each bundling its default `SKILL.md` via `importlib.resources`.
 - Add `quality_station`, `QualityReport`, `RiskPolicy`, `quality_is_verified`, and `make_quality_gate` to `pydantic-ai-factory-software`: verifies an immutable `BuildBundle` across parallel clean-room deterministic checks, `CompartmentalizedReview`, and `HoldoutVerification`, with a deterministic `RiskPolicy` and risk-gated `Checkpoint` Green Lane, plus optional `quality=` wiring on `SoftwareFactory` with bounded rework back to Build.
 - Add `release_station`, `GitHubForge`, `Forge`, `StackedPRs`, `StackSlice`, `ReleaseReport`, `PullRequestRef`, `CICheckStatus`, `CIHealingAttempt`, `release_is_ready`, and `make_release_gate` to `pydantic-ai-factory-software`, with bounded 2-round CI self-healing and no auto-merge by default.
-- Add simplified 3-tier `SoftwareFactory` front-door: zero-config `SoftwareFactory()`, `SoftwareFactory.from_preset("standard" | "tdd-strict" | "fast-fix" | "minimal", ...)`, methodology keyword arguments (`design_method`, `build_methodologies`, `quality_review`, `quality_holdout`), and full station overrides including `release=`.
 
 ### Triggers, Web Board & Open Factory Spec
 
-- Add `pydantic_ai_factory.triggers` with `WebhookTrigger`, `CronTrigger` (`CronSchedule`), `GitHubTrigger`, `SlackTrigger`, typed event records (`WebhookEvent`, `CronEvent`, `GitHubEvent`, `SlackEvent`), `TriggerResult`, `TriggerError`, `TriggerSignatureError`, and optional FastAPI `trigger_router` for typed `Signal` / `Mission` intake.
+- Add `pydantic_ai_factory.triggers` with `WebhookTrigger`, `CronTrigger` (`CronSchedule`), `GitHubTrigger`, `SlackTrigger`, typed event records (`WebhookEvent`, `CronEvent`, `GitHubEvent`, `SlackEvent`), `TriggerResult`, `TriggerError`, `TriggerSignatureError`, and optional FastAPI `trigger_router` for typed `Signal` / `Goal` intake.
 - Upgrade the web board (`[web]`): live SSE updates (`GET /api/board/events`), RBAC with `Actor(id, roles)`, `Authorizer`, `CheckpointAuthorizer`, and `UnauthorizedAnswerError` (HTTP 403 on unauthorized checkpoint answers), cost and budget badges on board cards, and runtime-backed `RuntimeDispatcher` (`InProcessRuntime.as_dispatcher()` / `runtime_dispatcher()`).
 - Add optional Open Factory Spec `v0.1` interop (`pydantic-ai-factory[ofs]`, `pydantic_ai_factory.ofs`): `OFSSpec`, `load_ofs`, `loads_ofs`, `parse_ofs`, `compile_ofs`, `export_ofs`, `dumps_ofs`, and `dump_ofs` for `factory.yaml` with `x-pydantic-factory:` extensions, compiling workers onto Pydantic AI's native `AgentSpec` / `Agent.from_spec()`.
 
