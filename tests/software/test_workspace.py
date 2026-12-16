@@ -27,6 +27,7 @@ from pydantic_ai_factory_software import (
     SoftwareFactory,
     design_review,
     design_station,
+    rigorous,
 )
 
 GOAL = "Add a delete button to each task."
@@ -368,7 +369,9 @@ def test_software_factory_grounds_the_design_station_it_builds(repo: Path) -> No
         fish = "Stage: " in (info.instructions or "")
         return (pond if fish else designer)(messages, info)
 
-    software = SoftwareFactory(streaming(one_model), workspace=LocalWorkspace(repo))
+    software = SoftwareFactory(
+        streaming(one_model), workspace=LocalWorkspace(repo), methodologies=rigorous()
+    )
     run = software.run_sync(GOAL, store=MemoryStore())
 
     assert run.waiting is not None and run.waiting.kind == "approval"
@@ -384,7 +387,9 @@ def test_software_factory_without_a_workspace_is_not_grounded() -> None:
     design = design_station(streaming(designer), method=None)
 
     SoftwareFactory(streaming(designer), design=design).run_sync(GOAL, store=MemoryStore())
-    [review] = SoftwareFactory(streaming(designer)).methodologies()["design"]
+    [review] = SoftwareFactory(streaming(designer), methodologies=rigorous()).methodologies()[
+        "design"
+    ]
 
     assert isinstance(review, ElephantGoldfish) and review.capabilities == ()
 

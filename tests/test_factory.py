@@ -944,7 +944,7 @@ def test_the_software_factorys_digest_is_unchanged() -> None:
     # Every saved run records this digest. If it changes, runs saved before the change
     # can no longer be resumed, so a change must be deliberate: update the value here.
     assert SoftwareFactory(TestModel()).digest == (
-        "sha256:574218e57e60c6ce6fc78f996b6a499c92005d255a9232cee01733e8ebb53a58"
+        "sha256:cfd1678dba224078bb848d8666fc30c094b82d66cef6dd67c123c3ea2c4f3a78"
     )
 
 

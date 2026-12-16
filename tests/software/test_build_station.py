@@ -254,7 +254,9 @@ def test_software_factory_wires_design_to_build_end_to_end(tmp_path: Path) -> No
 
     assert completed.outcome == "passed"
     assert completed.output_ref is not None
-    bundle = store.get_sync(completed.output_ref, BuildBundle).payload
+    build_step = next(step for step in completed.steps if step.station == "build")
+    assert build_step.output_ref is not None
+    bundle = store.get_sync(build_step.output_ref, BuildBundle).payload
     assert bundle.base_sha == head_sha
     assert bundle.changed_files == ("app.py",)
     assert "built" in bundle.git_patch

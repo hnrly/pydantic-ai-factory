@@ -7,7 +7,8 @@ is the station a :class:`SoftwareFactory` runs, or any factory of your own.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -20,7 +21,7 @@ from pydantic_ai_harness.file_system import FileSystem
 from pydantic_ai_harness.repo_context import RepoContext
 from pydantic_ai_harness.skills import Skills
 
-from pydantic_ai_factory import AskPerson, FactoryDefinitionError, Station, station
+from pydantic_ai_factory import AskPerson, Checkpoint, FactoryDefinitionError, Station, station
 from pydantic_ai_factory.methodologies import ElephantGoldfish, Goldfish, Standard, packaged_skills
 
 from ._design import CheckPaths, Design, design_is_buildable, render_markdown
@@ -210,16 +211,21 @@ def design_station(
     model: Model | str,
     *,
     method: AbstractCapability[Any] | None = DEFAULT,
+    methods: Sequence[AbstractCapability[Any]] = (),
     workspace: AbstractCapability[Any] | None = None,
+    approval: bool | Checkpoint = True,
+    name: str = "design",
 ) -> Station[str, Design]:
     """The Design station: a designer that drafts a :class:`Design` a person approves.
 
     The designer may ask a person rounds of questions with
     :class:`~pydantic_ai_factory.AskPerson`, and is offered the software package's skills,
-    design-read-code and design-doc, beside any its method offers. ``method`` reviews each
-    draft; by default it is :func:`design_review`, and ``None`` gives a designer with no
-    method at all. A design that fails :func:`design_is_buildable` goes back to the
-    designer; one that passes waits for a person to approve it.
+    design-read-code and design-doc, beside any its methods offer. Pass ``methods=(...)``
+    to attach one or more methodology capabilities (uniform across all four software
+    station builders), or pass ``method=None`` for a designer with no method at all. When
+    neither ``methods`` nor ``method`` is given, the standalone station defaults to
+    :func:`design_review`. A design that fails :func:`design_is_buildable` goes back to
+    the designer; one that passes waits for a person to approve it.
 
     ``workspace``, a capability that supplies one such as ``LocalWorkspace(path)``, grounds
     the design in code. It is made read-only. The designer then gets read-only file tools,
@@ -230,25 +236,56 @@ def design_station(
     """
     if not isinstance(model, (Model, str)) or not model:  # pyright: ignore[reportUnnecessaryIsInstance]
         raise FactoryDefinitionError(
-            "station 'design'",
+            f"station {name!r}",
             ["give it a model, such as design_station('anthropic:claude-opus-5-5')"],
         )
     grounded = _read_only(workspace)
-    if method is DEFAULT:
-        method = design_review(workspace=grounded)
-    if method is not None and not isinstance(method, AbstractCapability):  # pyright: ignore[reportUnnecessaryIsInstance]
-        raise FactoryDefinitionError(
-            "station 'design'", [f"{method!r} is not a method; pass a capability or None"]
-        )
+    for item in methods:
+        if not isinstance(item, AbstractCapability):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise FactoryDefinitionError(
+                f"station {name!r}",
+                [f"{item!r} is not a method; pass AbstractCapability instances"],
+            )
+    resolved_methods: list[AbstractCapability[Any]]
+    if methods:
+        if method is DEFAULT or method is None:
+            resolved_methods = list(methods)
+        else:
+            if not isinstance(method, AbstractCapability):  # pyright: ignore[reportUnnecessaryIsInstance]
+                raise FactoryDefinitionError(
+                    f"station {name!r}",
+                    [f"{method!r} is not a method; pass a capability or None"],
+                )
+            resolved_methods = [method, *methods]
+    elif method is DEFAULT:
+        resolved_methods = [design_review(workspace=grounded)]
+    elif method is None:
+        resolved_methods = []
+    else:
+        if not isinstance(method, AbstractCapability):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise FactoryDefinitionError(
+                f"station {name!r}",
+                [f"{method!r} is not a method; pass a capability or None"],
+            )
+        resolved_methods = [method]
+
+    if grounded is not None:
+        resolved_methods = [
+            replace(m, capabilities=_file_tools(grounded))
+            if isinstance(m, ElephantGoldfish) and not m.capabilities
+            else m
+            for m in resolved_methods
+        ]
+
     designer = Agent(
         model,
         name="designer",
         output_type=Design,
         instructions=DESIGNER_INSTRUCTIONS,
         capabilities=[
-            # The method comes before the designer's skills, so its own skills come first
+            # Methods come before the designer's skills, so their own skills come first
             # in the one catalogue the designer sees.
-            *([method] if method is not None else []),
+            *resolved_methods,
             AskPerson(),
             designer_skills(),
             *([repository_skills(), *_file_tools(grounded), RepoContext()] if grounded else []),
@@ -258,4 +295,4 @@ def design_station(
             Caching(),
         ],
     )
-    return station(designer, name="design", version="2", gate=design_is_buildable, approval=True)
+    return station(designer, name=name, version="2", gate=design_is_buildable, approval=approval)

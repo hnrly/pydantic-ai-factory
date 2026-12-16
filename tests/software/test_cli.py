@@ -57,7 +57,7 @@ def design_text(tmp_path: Path) -> str:
 def test_answering_a_writes_the_reviewed_design_to_a_file_named_after_it(tmp_path: Path) -> None:
     terminal = Terminal("a")
 
-    code = factory(terminal, tmp_path, "run", GOAL, "--offline")
+    code = factory(terminal, tmp_path, "run", GOAL, "--offline", "--methodology", "rigorous")
 
     assert code == PASSED
     review = terminal.lines.index(
@@ -78,7 +78,7 @@ def test_answering_a_writes_the_reviewed_design_to_a_file_named_after_it(tmp_pat
 def test_the_design_is_shown_in_full_before_a_person_is_asked_to_decide(tmp_path: Path) -> None:
     terminal = Terminal("a")
 
-    factory(terminal, tmp_path, "run", GOAL, "--offline")
+    factory(terminal, tmp_path, "run", GOAL, "--offline", "--methodology", "rigorous")
 
     review = next(i for i, line in enumerate(terminal.lines) if "reviewed in" in line)
     shown = "\n".join(terminal.lines[:review])
@@ -88,13 +88,42 @@ def test_the_design_is_shown_in_full_before_a_person_is_asked_to_decide(tmp_path
 
 def test_show_prints_the_design_a_waiting_run_is_asking_about(tmp_path: Path) -> None:
     first = Terminal()
-    factory(first, tmp_path, "run", GOAL, "--offline", "--no-input")
+    factory(first, tmp_path, "run", GOAL, "--offline", "--no-input", "--methodology", "rigorous")
 
     shown = Terminal()
     main(["show", first.run_id, "--store", str(tmp_path / "store")], say=shown.say)
 
     assert "# To-do list" in shown.lines
     assert BLANK_RULE in shown.text
+
+
+def test_cli_methodology_flag_supports_composition_and_rejects_unknown_names(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    terminal = Terminal("a")
+    code = factory(terminal, tmp_path, "run", GOAL, "--offline", "--methodology", "bare+compound")
+    assert code == PASSED
+    assert design_text(tmp_path).startswith("# To-do list\n")
+
+    piped = Terminal()
+    assert (
+        factory(
+            piped,
+            tmp_path,
+            "run",
+            GOAL,
+            "--offline",
+            "--no-input",
+            "--methodology",
+            "bare|compound",
+        )
+        == WAITING
+    )
+    assert "--methodology 'bare|compound'" in piped.text
+
+    bad = Terminal()
+    assert factory(bad, tmp_path, "run", GOAL, "--offline", "--methodology", "not-a-pack") == USAGE
+    assert "unknown methodology" in capsys.readouterr().err
 
 
 def test_with_no_input_the_run_waits_and_is_approved_later_by_resume(tmp_path: Path) -> None:

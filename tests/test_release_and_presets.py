@@ -11,7 +11,12 @@ from pydantic_ai.capabilities import LocalWorkspace
 from pydantic_ai.models.test import TestModel
 
 from pydantic_ai_factory import FactoryDefinitionError, MemoryStore
-from pydantic_ai_factory.methodologies import CompartmentalizedReview
+from pydantic_ai_factory.methodologies import (
+    CompartmentalizedReview,
+    CompoundLearning,
+    ElephantGoldfish,
+    VerificationBeforeCompletion,
+)
 from pydantic_ai_factory_software import (
     BuildBundle,
     CheckResult,
@@ -20,15 +25,29 @@ from pydantic_ai_factory_software import (
     PullRequestRef,
     QualityReport,
     ReleaseReport,
+    RiskPolicy,
     SoftwareFactory,
+    SoftwareMethodologies,
     StackedPRs,
     ValidationReport,
+    bare,
+    bug_fix,
+    build_station,
+    compound,
+    design_station,
+    quality_station,
     release_station,
     render_release_markdown,
+    resolve_methodology_pack,
+    rigorous,
+    spec_kit,
+    superpowers,
 )
 from pydantic_ai_factory_software.methodologies import (
+    CodeSimplification,
     InnerLoopValidation,
     SpecDriven,
+    SystematicDebugging,
     TestDriven,
 )
 
@@ -219,66 +238,115 @@ def test_github_forge_and_stacked_prs_validate_configuration() -> None:
     sys.platform == "win32",
     reason="Pydantic AI's LocalWorkspace runs only on POSIX",
 )
-def test_software_factory_tier1_zero_config_and_presets(
+def test_software_factory_lightweight_default_and_composable_packs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("PYDANTIC_AI_FACTORY_MODEL", "test")
     default_factory = SoftwareFactory()
     assert [s.name for s in default_factory.stations] == ["design"]
+    assert default_factory.stations[0].methodologies == ()
 
     ws = LocalWorkspace(tmp_path)
     forge = _FakeForge(ci_sequence=[(CICheckStatus(name="ci", status="passed"),)])
 
-    standard = SoftwareFactory.from_preset(
-        "standard",
-        model=TestModel(),
+    lightweight = SoftwareFactory(
+        TestModel(),
         workspace=ws,
         checks=[("pytest", "pytest")],
         forge=forge,
     )
-    assert [s.name for s in standard.stations] == ["design", "build", "quality", "release"]
-    build_methods = standard.stations[1].methodologies
+    assert [s.name for s in lightweight.stations] == ["design", "build", "quality", "release"]
+    assert lightweight.stations[0].methodologies == ()
+    build_methods = lightweight.stations[1].methodologies
     assert any(isinstance(m, InnerLoopValidation) for m in build_methods)
+    assert any(isinstance(m, VerificationBeforeCompletion) for m in build_methods)
+    quality_reviews = [
+        m for m in lightweight.stations[2].methodologies if isinstance(m, CompartmentalizedReview)
+    ]
+    assert len(quality_reviews) == 1
+    assert len(quality_reviews[0].stages) == 1
 
-    strict = SoftwareFactory.from_preset(
-        "tdd-strict",
-        model=TestModel(),
+    stripped = SoftwareFactory(TestModel(), workspace=ws, methodologies=bare())
+    assert [s.name for s in stripped.stations] == ["design", "build", "quality"]
+    assert stripped.stations[0].methodologies == ()
+    assert stripped.stations[1].methodologies == ()
+    assert stripped.stations[2].methodologies == ()
+
+    composed = superpowers() | compound()
+    assert any(isinstance(m, ElephantGoldfish) for m in composed.design)
+    assert any(isinstance(m, TestDriven) for m in composed.build)
+    assert any(isinstance(m, SystematicDebugging) for m in composed.build)
+    assert any(isinstance(m, CodeSimplification) for m in composed.build)
+    assert any(isinstance(m, CompartmentalizedReview) for m in composed.quality)
+    assert any(isinstance(m, CompoundLearning) for m in composed.quality)
+    # Duplicate VerificationBeforeCompletion is deduplicated by methodology name.
+    vbc_count = sum(isinstance(m, VerificationBeforeCompletion) for m in composed.build)
+    assert vbc_count == 1
+
+    spec_factory = SoftwareFactory(
+        TestModel(),
         workspace=ws,
+        methodologies=spec_kit(constitution=("Keep functions small.",)),
         checks=[("pytest", "pytest")],
     )
-    assert [s.name for s in strict.stations] == ["design", "build", "quality"]
-    strict_methods = strict.stations[1].methodologies
-    assert any(isinstance(m, TestDriven) for m in strict_methods)
-    assert any(isinstance(m, SpecDriven) for m in strict_methods)
+    assert any(isinstance(m, SpecDriven) for m in spec_factory.stations[1].methodologies)
+    assert any(
+        isinstance(m, InnerLoopValidation) and len(m.checks) == 1
+        for m in spec_factory.stations[1].methodologies
+    )
 
-    fast = SoftwareFactory.from_preset("fast-fix", model=TestModel(), workspace=ws)
-    assert [s.name for s in fast.stations] == ["design", "build", "quality"]
+    bug_factory = SoftwareFactory(TestModel(), workspace=ws, methodologies=bug_fix())
+    assert bug_factory.stations[0].methodologies == ()
+    assert any(isinstance(m, SystematicDebugging) for m in bug_factory.stations[1].methodologies)
 
-    minimal = SoftwareFactory.from_preset("minimal", model=TestModel())
-    assert [s.name for s in minimal.stations] == ["design"]
-    assert minimal.stations[0].methodologies == ()
+    rigorous_factory = SoftwareFactory(TestModel(), workspace=ws, methodologies=rigorous())
+    assert any(isinstance(m, ElephantGoldfish) for m in rigorous_factory.stations[0].methodologies)
+    assert any(isinstance(m, TestDriven) for m in rigorous_factory.stations[1].methodologies)
+    assert any(isinstance(m, SpecDriven) for m in rigorous_factory.stations[1].methodologies)
 
-    with pytest.raises(FactoryDefinitionError, match="unknown preset"):
-        SoftwareFactory.from_preset("nonexistent", model=TestModel())  # type: ignore[arg-type]
+    cli_pack = resolve_methodology_pack("superpowers+compound", model=TestModel())
+    assert any(isinstance(m, TestDriven) for m in cli_pack.build)
+    assert any(isinstance(m, CompoundLearning) for m in cli_pack.quality)
+
+    with pytest.raises(FactoryDefinitionError, match="unknown methodology"):
+        resolve_methodology_pack("nonexistent")
 
 
 @pytest.mark.skipif(
     sys.platform == "win32",
     reason="Pydantic AI's LocalWorkspace runs only on POSIX",
 )
-def test_software_factory_tier2_methodology_kwargs_and_validation(tmp_path: Path) -> None:
+def test_uniform_methods_parameter_and_factory_validation(tmp_path: Path) -> None:
     ws = LocalWorkspace(tmp_path)
-    factory = SoftwareFactory(
+    forge = _FakeForge(ci_sequence=[(CICheckStatus(name="ci", status="passed"),)])
+
+    d = design_station(TestModel(), methods=(VerificationBeforeCompletion(),))
+    b = build_station(TestModel(), workspace=ws, methods=(TestDriven(),))
+    q = quality_station(
+        TestModel(),
+        methods=(CompartmentalizedReview(), CompoundLearning()),
+        risk_policy=RiskPolicy(green_lane_threshold=0.25),
+    )
+    r = release_station(forge=forge, model=TestModel(), methods=(CompoundLearning(),))
+
+    assert any(isinstance(m, VerificationBeforeCompletion) for m in d.methodologies)
+    assert any(isinstance(m, TestDriven) for m in b.methodologies)
+    assert any(isinstance(m, CompartmentalizedReview) for m in q.methodologies)
+    assert any(isinstance(m, CompoundLearning) for m in q.methodologies)
+    assert any(isinstance(m, CompoundLearning) for m in r.methodologies)
+
+    custom = SoftwareFactory(
         TestModel(),
         workspace=ws,
-        design_method=None,
-        build_methodologies=[TestDriven()],
-        quality_review=CompartmentalizedReview(),
+        methodologies=SoftwareMethodologies(build=(TestDriven(),), quality=(CompoundLearning(),)),
     )
-    assert [s.name for s in factory.stations] == ["design", "build", "quality"]
-    assert factory.stations[0].methodologies == ()
-    assert any(isinstance(m, TestDriven) for m in factory.stations[1].methodologies)
+    assert custom.stations[0].methodologies == ()
+    assert any(isinstance(m, TestDriven) for m in custom.stations[1].methodologies)
+    assert any(isinstance(m, CompoundLearning) for m in custom.stations[2].methodologies)
 
-    forge = _FakeForge(ci_sequence=[(CICheckStatus(name="ci", status="passed"),)])
     with pytest.raises(FactoryDefinitionError, match="release requires a quality station"):
         SoftwareFactory(TestModel(), release=release_station(forge=forge))
+    with pytest.raises(FactoryDefinitionError, match="forge requires a workspace"):
+        SoftwareFactory(TestModel(), forge=forge)
+    with pytest.raises(FactoryDefinitionError, match="SoftwareMethodologies"):
+        SoftwareFactory(TestModel(), methodologies="superpowers")  # type: ignore[arg-type]

@@ -30,8 +30,20 @@ from ._design import (
     design_is_buildable,
     render_markdown,
 )
-from ._factory import DEFAULT_SOFTWARE_MODEL, SoftwareFactory, SoftwarePreset
+from ._factory import DEFAULT_SOFTWARE_MODEL, SoftwareFactory
 from ._offline import offline_model
+from ._packs import (
+    METHODOLOGY_PACK_NAMES,
+    SoftwareMethodologies,
+    bare,
+    bug_fix,
+    compound,
+    default_methodologies,
+    resolve_methodology_pack,
+    rigorous,
+    spec_kit,
+    superpowers,
+)
 from ._quality import (
     DEFAULT_HIGH_RISK_PATTERNS,
     CleanRoomRunner,
@@ -87,6 +99,7 @@ __all__ = [
     "DESIGNER_INSTRUCTIONS",
     "DESIGN_GOLDFISH",
     "DESIGN_STANDARDS",
+    "METHODOLOGY_PACK_NAMES",
     "Alternative",
     "BuildBundle",
     "BuildSummary",
@@ -113,7 +126,7 @@ __all__ = [
     "RiskPolicy",
     "SnapshotCapture",
     "SoftwareFactory",
-    "SoftwarePreset",
+    "SoftwareMethodologies",
     "StackSlice",
     "StackedPRs",
     "Step",
@@ -121,8 +134,12 @@ __all__ = [
     "WorkspaceIsolationError",
     "WorkspaceSnapshot",
     "__version__",
+    "bare",
+    "bug_fix",
     "build_is_valid",
     "build_station",
+    "compound",
+    "default_methodologies",
     "design_is_buildable",
     "design_review",
     "design_station",
@@ -140,5 +157,9 @@ __all__ = [
     "render_markdown",
     "render_quality_markdown",
     "render_release_markdown",
+    "resolve_methodology_pack",
+    "rigorous",
+    "spec_kit",
+    "superpowers",
     "worktree_permissions",
 ]

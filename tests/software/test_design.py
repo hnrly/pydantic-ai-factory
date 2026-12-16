@@ -33,6 +33,7 @@ from pydantic_ai_factory_software import (
     design_review,
     design_station,
     render_markdown,
+    rigorous,
 )
 from pydantic_ai_factory_software._offline import offline_model
 
@@ -276,7 +277,9 @@ def test_the_goldfish_use_the_designers_model_unless_given_their_own() -> None:
             return pond(messages, info)
         return designer(messages, info)
 
-    run = SoftwareFactory(FunctionModel(both)).run_sync(GOAL, store=MemoryStore())
+    run = SoftwareFactory(FunctionModel(both), methodologies=rigorous()).run_sync(
+        GOAL, store=MemoryStore()
+    )
 
     assert run.waiting is not None and run.waiting.kind == "approval"
     assert len(designer.seen) == 1
@@ -284,19 +287,21 @@ def test_the_goldfish_use_the_designers_model_unless_given_their_own() -> None:
 
 
 def test_the_factory_names_its_station_agent_and_methodology_before_a_run() -> None:
-    software = SoftwareFactory(FunctionModel(Designer(TODO)))
+    lightweight = SoftwareFactory(FunctionModel(Designer(TODO)))
+    assert isinstance(lightweight, Factory)
+    assert lightweight.name == "software"
+    assert [station.name for station in lightweight.stations] == ["design"]
+    assert lightweight.stations[0].approval
+    assert [agent.name for agent in lightweight.agents()["design"]] == ["designer"]
+    assert lightweight.methodologies()["design"] == ()
+    assert [rule.limit for rule in lightweight.rework] == [2]
 
-    assert isinstance(software, Factory)
-    assert software.name == "software"
-    assert [station.name for station in software.stations] == ["design"]
-    assert software.stations[0].approval
-    assert [agent.name for agent in software.agents()["design"]] == ["designer"]
+    software = SoftwareFactory(FunctionModel(Designer(TODO)), methodologies=rigorous())
     assert [str(m.ref) for m in software.methodologies()["design"]] == ["elephant-goldfish@2"]
     [review] = software.methodologies()["design"]
     assert isinstance(review, ElephantGoldfish)
     assert (review.rounds, review.clean_rounds, review.settle_contests) == (4, 2, True)
     assert tuple(review.goldfish) == DESIGN_GOLDFISH
-    assert [rule.limit for rule in software.rework] == [2]
 
 
 def test_the_factory_cannot_be_changed_once_made() -> None:
@@ -635,6 +640,7 @@ def test_the_package_exports_the_factory_design_build_workspaces_and_scripted_mo
             "DESIGNER_INSTRUCTIONS",
             "DESIGN_GOLDFISH",
             "DESIGN_STANDARDS",
+            "METHODOLOGY_PACK_NAMES",
             "Alternative",
             "BuildBundle",
             "BuildSummary",
@@ -661,7 +667,7 @@ def test_the_package_exports_the_factory_design_build_workspaces_and_scripted_mo
             "RiskPolicy",
             "SnapshotCapture",
             "SoftwareFactory",
-            "SoftwarePreset",
+            "SoftwareMethodologies",
             "StackSlice",
             "StackedPRs",
             "Step",
@@ -669,8 +675,12 @@ def test_the_package_exports_the_factory_design_build_workspaces_and_scripted_mo
             "WorkspaceIsolationError",
             "WorkspaceSnapshot",
             "__version__",
+            "bare",
+            "bug_fix",
             "build_is_valid",
             "build_station",
+            "compound",
+            "default_methodologies",
             "design_is_buildable",
             "design_review",
             "design_station",
@@ -688,6 +698,10 @@ def test_the_package_exports_the_factory_design_build_workspaces_and_scripted_mo
             "render_markdown",
             "render_quality_markdown",
             "render_release_markdown",
+            "resolve_methodology_pack",
+            "rigorous",
+            "spec_kit",
+            "superpowers",
             "worktree_permissions",
         ]
     )
