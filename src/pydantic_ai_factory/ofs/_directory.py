@@ -969,6 +969,7 @@ def _compile_scope(
     allow_imports: bool,
     factory_version: str = "1",
     factory_budget: Budget | None = None,
+    entry_input_type: type[Any] = Goal,
 ) -> Factory:
     ordered_names = _ordered_stage_names(start, stages)
     compiled_stations: list[Station[Any, Any]] = []
@@ -977,6 +978,7 @@ def _compile_scope(
 
     for idx, st_name in enumerate(ordered_names):
         st_spec = stages[st_name]
+        stage_input_type = entry_input_type if idx == 0 else str
         if st_spec.extends is not None:
             raise OFSResolutionError(
                 f"Blueprint stage {st_name!r} uses shared component extends={st_spec.extends!r}, "
@@ -993,6 +995,7 @@ def _compile_scope(
                 gates=gates,
                 methodologies=methodologies,
                 allow_imports=allow_imports,
+                entry_input_type=stage_input_type,
             )
             ext = st_spec.x_pydantic_factory
             sub_gate = (
@@ -1011,7 +1014,7 @@ def _compile_scope(
             compiled = _compile_leaf_stage(
                 st_spec,
                 worker_agents[worker_name],
-                input_type=Goal if idx == 0 else str,
+                input_type=stage_input_type,
                 spec=spec,
                 model=model,
                 gates=gates,
