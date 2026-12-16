@@ -39,6 +39,8 @@ DEFAULT_SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("slack_token", re.compile(r"\b(?:xox[abprs]|xapp)-[A-Za-z0-9-]{20,}")),
     ("aws_access_key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
     ("google_api_key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
+    ("pydantic_ai_gateway_key", re.compile(r"\bpaig_[A-Za-z0-9_-]{16,}")),
+    ("logfire_token", re.compile(r"\bpylf_v\d+_[A-Za-z0-9_-]{16,}")),
     (
         "private_key_block",
         re.compile(

@@ -44,6 +44,8 @@ _FAKE_AWS = "AKIA" + "0123456789ABCDEF"
 _FAKE_PEM = "-----BEGIN " + "PRIVATE KEY-----\nMIIEvQIBADANBg==\n-----END " + "PRIVATE KEY-----"
 _FAKE_URL = "https://service:" + "s3cr3tP4ss" + "@db.internal:5432/factory"
 _FAKE_BEARER = "Bearer " + ("eyJhbGciOiJIUzI1NiJ9." + "payload1234567890")
+_FAKE_PAIG = "paig_" + ("AbCdEf0123456789" * 2)
+_FAKE_LOGFIRE = "pylf_v1_" + ("us_0123456789abcdef" * 2)
 
 
 class _Report(BaseModel):
@@ -52,11 +54,16 @@ class _Report(BaseModel):
 
 
 def test_secret_redactor_scrubs_credentials_and_sensitive_keys() -> None:
-    text = f"openai={_FAKE_OPENAI} gh={_FAKE_GH} aws={_FAKE_AWS} db={_FAKE_URL} auth={_FAKE_BEARER}"
+    text = (
+        f"openai={_FAKE_OPENAI} gh={_FAKE_GH} aws={_FAKE_AWS} db={_FAKE_URL} "
+        f"auth={_FAKE_BEARER} gw={_FAKE_PAIG} lf={_FAKE_LOGFIRE}"
+    )
     cleaned = redact_text(text)
     assert _FAKE_OPENAI not in cleaned
     assert _FAKE_GH not in cleaned
     assert _FAKE_AWS not in cleaned
+    assert _FAKE_PAIG not in cleaned
+    assert _FAKE_LOGFIRE not in cleaned
     assert "s3cr3tP4ss" not in cleaned
     assert "eyJhbGciOiJIUzI1NiJ9" not in cleaned
     assert "https://service:[REDACTED]@db.internal:5432/factory" in cleaned

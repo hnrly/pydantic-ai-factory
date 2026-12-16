@@ -64,7 +64,7 @@ run = await factory.run("Ship release", store=store, runtime=runtime)
 
 - Register factories and stores at startup with `register_dbos_factory(factory, store)` (and `unregister_dbos_factory(factory.name)` for teardown) so DBOS workflows and `DBOSSignalSink` recover cleanly across process restarts with JSON-serialisable workflow inputs.
 - `await runtime.start_durable(...)` suspends on `DBOS.recv_async()` at human `Waiting` pauses and resumes immediately when `await runtime.resume(...)` delivers the `Answer` via `DBOS.send_async()`.
-- Use `runtime.as_dispatcher()` to back `board_app` or `trigger_router`.
+- Use `runtime.as_dispatcher(factory, store=store)` to back `board_app` or `trigger_router`.
 
 ### 3. `TemporalRuntime` (`[temporal]` extra)
 

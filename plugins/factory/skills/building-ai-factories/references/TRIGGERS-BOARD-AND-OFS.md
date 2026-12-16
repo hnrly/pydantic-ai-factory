@@ -67,10 +67,10 @@ app = board_app(
 )
 ```
 
-Run the worker in a separate process (with model keys):
+Run the worker in a separate process (with model keys). `work(...)` is synchronous and takes the `build_factory` callable plus `model=`:
 
 ```python
-await work(build_factory("anthropic:claude-opus-5-5"), store=store, dispatcher=dispatcher)
+work(build_factory, store=store, dispatcher=dispatcher, model="anthropic:claude-opus-5-5")
 ```
 
 Use `install_log_redaction()` and `SecretRedactor` (`DEFAULT_REDACTOR`) to keep tokens and API keys out of OpenTelemetry spans, logs, and board responses.

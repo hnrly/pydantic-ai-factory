@@ -61,6 +61,18 @@ Inspect a factory statically before starting any run:
 | `factory.check(run, answer)` | Returns `None` if `answer` is valid for `run`, else `AnswerProblem(reason=..., stale=...)`. |
 | `check_durable_capabilities(factory)` | Raises `DurableCapabilityError` if any capability declares `durable_unsupported_reason`. |
 
+## Pydantic AI Gateway & Logfire Observability
+
+- **Pydantic AI Gateway**: Set `PYDANTIC_AI_GATEWAY_API_KEY` and prefix any model string with `gateway/` (for example `"gateway/anthropic:claude-opus-5-5"` or `"gateway/openai:gpt-5"`).
+- **Logfire tracing**: Every factory emits OpenTelemetry spans (`factory`, `station`, `agent`, `gate`, `answer`) tagged with `factory.run.id`. Configure Logfire once at start-up with `LOGFIRE_TOKEN`:
+
+```python
+import logfire
+
+logfire.configure(service_name="my-factory")
+logfire.instrument_pydantic_ai()  # traces model & tool calls inside each station span
+```
+
 ## Debugging Run Outcomes
 
 | `run.outcome` | `step.outcome` | Meaning & Where to Look |

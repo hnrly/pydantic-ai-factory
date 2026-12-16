@@ -14,6 +14,8 @@ pip install "pydantic-ai-factory[coder]" "pydantic-ai-slim[anthropic]"
 export ANTHROPIC_API_KEY=...
 ```
 
+If you route models through [Pydantic AI Gateway](https://ai.pydantic.dev/gateway/), set `PYDANTIC_AI_GATEWAY_API_KEY` and prefix any model string with `gateway/` (for example `"gateway/anthropic:claude-opus-5-5"`). To trace every station, agent, gate, and human answer in [Logfire](observability.md#switch-it-on-with-logfire), add `logfire.configure()` and `logfire.instrument_pydantic_ai()` at start-up.
+
 The core is built on [Pydantic AI Harness](https://pydantic.dev/docs/ai/harness/). The `coder` extra adds the harness's Coder, which the builder uses to write files. Run the sample in an empty folder: the app is written there.
 
 ## Your first factory

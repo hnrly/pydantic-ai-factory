@@ -31,10 +31,9 @@ bug_factory = Factory(
         build_station(
             "anthropic:claude-opus-5-5",
             workspace=ws,
-            checks=(("tests", "pytest -q"),),
             methods=(SystematicDebugging(), TestDriven()),
         ),
-        quality_station("anthropic:claude-opus-5-5", workspace=ws, checks=(("tests", "pytest -q"),)),
+        quality_station("anthropic:claude-opus-5-5", repo_path=".", checks=(("tests", "pytest -q"),)),
     ],
 )
 ```
