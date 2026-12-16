@@ -50,6 +50,12 @@ def test_claude_codex_and_cursor_marketplace_manifests_point_to_factory_plugin()
     codex_plugins = codex["plugins"]
     assert len(codex_plugins) == 1
     assert codex_plugins[0]["name"] == "factory"
+    assert codex_plugins[0]["policy"]["installation"] in {
+        "NOT_AVAILABLE",
+        "AVAILABLE",
+        "INSTALLED_BY_DEFAULT",
+    }
+    assert codex_plugins[0]["policy"]["authentication"] in {"ON_INSTALL", "ON_USE"}
     assert (ROOT / codex_plugins[0]["source"]["path"]).resolve() == PLUGIN_DIR.resolve()
 
     cursor = _load_json(ROOT / ".cursor-plugin" / "marketplace.json")
