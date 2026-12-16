@@ -221,7 +221,7 @@ def test_export_and_round_trip_factory_via_factory_yaml(tmp_path: Path) -> None:
     assert isinstance(exported.stations[0].worker, AgentSpec)
     assert exported.stations[0].worker.name == "drafter"
     assert exported.stations[0].x_pydantic_factory is not None
-    assert exported.stations[0].x_pydantic_factory.gate == f"{__name__}:sample_non_empty_gate"
+    assert exported.stations[0].x_pydantic_factory.gate == "non_empty"
     assert exported.stations[0].x_pydantic_factory.output_format == "markdown"
     assert exported.stations[1].rework is not None
     assert exported.stations[1].rework.to == "draft"
@@ -232,7 +232,8 @@ def test_export_and_round_trip_factory_via_factory_yaml(tmp_path: Path) -> None:
         exported
     )
 
-    reloaded = load_ofs(yaml_file, model=TestModel(), allow_imports=True)
+    non_empty_gate = Gate("non_empty", "1", sample_non_empty_gate)
+    reloaded = load_ofs(yaml_file, model=TestModel(), gates={"non_empty": non_empty_gate})
     assert reloaded.name == "release-notes"
     assert [s.name for s in reloaded.stations] == ["draft", "review"]
     assert reloaded.stations[0].gate is not None
