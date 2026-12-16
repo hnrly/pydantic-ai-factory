@@ -25,14 +25,17 @@ def test_each_package_reports_the_version_it_is_built_with() -> None:
     assert pydantic_ai_factory_evals.__version__ == _version(ROOT / "packages/evals/pyproject.toml")
 
 
-def test_the_software_package_pins_the_core_it_was_built_with() -> None:
+def test_the_software_package_declares_core_range_and_coder_extra() -> None:
     software = tomllib.loads(
         (ROOT / "packages/software/pyproject.toml").read_text(encoding="utf-8")
     )
+    major, minor, *_ = (int(part) for part in pydantic_ai_factory.__version__.split("."))
+    upper = f"0.{minor + 1}" if major == 0 else str(major + 1)
+    expected_core = f"pydantic-ai-factory>={pydantic_ai_factory.__version__},<{upper}"
 
-    assert software["project"]["dependencies"] == [
-        f"pydantic-ai-factory=={pydantic_ai_factory.__version__}"
-    ]
+    deps: list[str] = software["project"]["dependencies"]
+    assert expected_core in deps
+    assert any(dep.startswith("pydantic-ai-harness[coder]") for dep in deps)
 
 
 def test_the_core_declares_no_dependency_on_a_domain_package() -> None:
