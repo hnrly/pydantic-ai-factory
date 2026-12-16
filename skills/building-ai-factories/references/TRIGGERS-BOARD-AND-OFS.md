@@ -77,10 +77,44 @@ Use `install_log_redaction()` and `SecretRedactor` (`DEFAULT_REDACTOR`) to keep 
 
 ## Open Factory Spec (`pydantic_ai_factory.ofs`)
 
-Install `[ofs]` to load or export Open Factory Spec `v0.1` (`factory.yaml`) documents. Station workers use Pydantic AI's native `AgentSpec` (`Agent.from_spec()`), while Python gates, methodologies, and output formats sit under `x-pydantic-factory:`:
+Install `[ofs]` to load, run, and export **Warp Open Factory Spec (OFS) directories** (`schemaVersion: "0.2.0"`) as well as backwards-compatible **single-file YAML manifests** (`ofs_version: "0.1"`).
+
+### Warp OFS Directories (`schemaVersion: "0.2.0"`)
+
+`load_ofs(path)` auto-detects a Warp OFS directory (`factory.yaml`, `stages/*.md`, `workers/<name>/worker.md`, `skills/*/SKILL.md` and `workers/<name>/skills/*/SKILL.md` compiled with `pydantic_ai_harness.Skills(..., read_files=True)`, `automations/`, `webhooks/`, `runners/`, `scorers/`, `benchmarks/`) or a single-file YAML manifest:
 
 ```python
-from pydantic_ai_factory import Gate, MemoryStore, Verdict
+from pathlib import Path
+from pydantic_ai_factory import Goal, MemoryStore
+from pydantic_ai_factory.ofs import (
+    export_ofs_directory,
+    load_ofs,
+    load_ofs_bundle,
+    load_ofs_directory,
+)
+
+# Load just the runnable Factory (auto-detects directory vs single file):
+factory = load_ofs(Path("briefs-factory"), model="anthropic:claude-opus-5-5", gates={"non_empty": non_empty})
+
+# Or load the full OFSDirectoryBundle (factory + compiled triggers + worker agents + Warp metadata):
+bundle = load_ofs_bundle(Path("briefs-factory"), model="anthropic:claude-opus-5-5", gates={"non_empty": non_empty})
+run = bundle.factory.run_sync(Goal("Summarise Q4"), store=MemoryStore())
+
+# Export a Python Factory or OFSDirectoryBundle back to a Warp OFS 0.2.0 directory:
+export_ofs_directory(factory, Path("out/briefs-ofs"), default_model="anthropic:claude-opus-5-5")
+reloaded = load_ofs_directory(Path("out/briefs-ofs"), model="anthropic:claude-opus-5-5")
+```
+
+Security defaults:
+- **Registry-only resolution (`allow_imports=False`)**: gates and methodologies resolve strictly from explicit `gates={...}` / `methodologies={...}` registries and the seven built-in core methodologies (`elephant_goldfish`, `compartmentalized_review`, `holdout_verification`, `adversarial_refinement`, `verification_before_completion`, `compound_learning`, `fresh_context_loop`). Only pass `allow_imports=True` for trusted manifests using dotted `module:attr` paths.
+- **Contained path resolution**: all directory file references are validated inside the OFS root (`OFSPathError` on `..` traversal, absolute paths, or escaping symlinks).
+
+### Single-File YAML Manifests (`ofs_version: "0.1"`)
+
+For lightweight single-file `factory.yaml` specs, station workers use Pydantic AI's native `AgentSpec` (`Agent.from_spec()`), while Python gates, methodologies, and output formats sit under `x-pydantic-factory:`:
+
+```python
+from pydantic_ai_factory import Gate, Verdict
 from pydantic_ai_factory.ofs import dumps_ofs, loads_ofs
 
 SPEC = """
@@ -108,4 +142,4 @@ factory = loads_ofs(SPEC, model="anthropic:claude-opus-5-5", gates={"non_empty":
 yaml_out = dumps_ofs(factory)
 ```
 
-Use `load_ofs(path, ...)` / `dump_ofs(factory, path)` for files, or `parse_ofs` + `compile_ofs` to inspect the validated `OFSSpec` before compiling.
+Use `parse_ofs_directory` / `compile_ofs_bundle` (for directories) or `parse_ofs` / `compile_ofs` (for single files) to inspect validated specs before compiling.

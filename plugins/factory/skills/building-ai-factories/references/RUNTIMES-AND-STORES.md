@@ -50,15 +50,19 @@ Durable workflows on Postgres or SQLite with zero separate broker, composing nat
 ```python
 from dbos import DBOS, DBOSConfig
 from pydantic_ai_factory import SQLiteStore
-from pydantic_ai_factory.runtime import DBOSRuntime
+from pydantic_ai_factory.runtime import DBOSRuntime, register_dbos_factory
 
 DBOS(config=DBOSConfig(name="my-factory", system_database_url="sqlite:///dbos.sqlite"))
 DBOS.launch()
 
+store = SQLiteStore("factory.db")
+register_dbos_factory(factory, store)  # startup registry keyed by factory.name
+
 runtime = DBOSRuntime()
-run = await factory.run("Ship release", store=SQLiteStore("factory.db"), runtime=runtime)
+run = await factory.run("Ship release", store=store, runtime=runtime)
 ```
 
+- Register factories and stores at startup with `register_dbos_factory(factory, store)` (and `unregister_dbos_factory(factory.name)` for teardown) so DBOS workflows and `DBOSSignalSink` recover cleanly across process restarts with JSON-serialisable workflow inputs.
 - `await runtime.start_durable(...)` suspends on `DBOS.recv_async()` at human `Waiting` pauses and resumes immediately when `await runtime.resume(...)` delivers the `Answer` via `DBOS.send_async()`.
 - Use `runtime.as_dispatcher()` to back `board_app` or `trigger_router`.
 
@@ -84,7 +88,7 @@ async with runtime.worker(agents=[my_durable_agent]):
 ```
 
 - `await runtime.start_durable(...)` pauses on human `Waiting` checkpoints and accepts answers via Temporal signals (`answer` / `runtime.signal_answer(...)`) or synchronous updates (`submit_answer` / `runtime.resume(...)`), cooperative `cancel` signals, and live `status` queries.
-- Register factories and stores on the worker at startup with `register_temporal_factory(factory, store)` so replay never depends on caller-local bindings.
+- Register factories and stores on the worker at startup with `register_temporal_factory(factory, store)` so replay never depends on caller-local bindings. Artifact payloads are offloaded via the worker's `ArtifactStore` (passing lightweight `ArtifactRef` handles through workflow history), and `runtime.worker(..., workflow_runner=...)` accepts a custom Temporal workflow runner.
 
 ## Durable Capability Preflight
 
