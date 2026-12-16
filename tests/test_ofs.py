@@ -1,4 +1,4 @@
-"""Tests for Open Factory Spec (OFS) v0.1 interop (``pydantic_ai_factory.ofs``)."""
+"""Tests for the OFS-inspired single-file YAML manifest codec (``pydantic_ai_factory.ofs``)."""
 
 from __future__ import annotations
 
@@ -140,7 +140,7 @@ async def test_loads_ofs_compiles_with_agent_from_spec_and_runs_end_to_end() -> 
     assert done.outcome == "passed"
 
 
-def test_compile_ofs_resolves_dotted_gate_import_path() -> None:
+def test_compile_ofs_rejects_dotted_import_by_default_and_allows_opt_in() -> None:
     yaml_text = f"""
 ofs_version: "0.1"
 name: dotted-gate
@@ -152,13 +152,30 @@ stations:
     x-pydantic-factory:
       gate: {__name__}:sample_non_empty_gate
 """
-    factory = loads_ofs(yaml_text, model=TestModel())
+    with pytest.raises(OFSResolutionError, match="allow_imports=True"):
+        loads_ofs(yaml_text, model=TestModel())
+
+    factory = loads_ofs(yaml_text, model=TestModel(), allow_imports=True)
     assert factory.stations[0].gate is not None
     assert factory.stations[0].gate.name == "sample_non_empty_gate"
 
 
-def test_compile_ofs_resolves_builtin_elephant_goldfish_methodology() -> None:
-    yaml_text = """
+@pytest.mark.parametrize(
+    "methodology_name",
+    [
+        "elephant_goldfish",
+        "compartmentalized_review",
+        "holdout_verification",
+        "adversarial_refinement",
+        "verification_before_completion",
+        "compound_learning",
+        "fresh_context_loop",
+    ],
+)
+def test_compile_and_export_ofs_supports_all_seven_builtin_methodologies(
+    methodology_name: str,
+) -> None:
+    yaml_text = f"""
 ofs_version: "0.1"
 name: builtin-methodology
 stations:
@@ -167,10 +184,13 @@ stations:
       name: drafter
       instructions: Draft a design.
     x-pydantic-factory:
-      methodology: elephant_goldfish
+      methodology: {methodology_name}
 """
     factory = loads_ofs(yaml_text, model=TestModel())
     assert factory.stations[0].name == "draft"
+    exported = export_ofs(factory, default_model="test")
+    assert exported.stations[0].x_pydantic_factory is not None
+    assert exported.stations[0].x_pydantic_factory.methodology == methodology_name
 
 
 def test_export_and_round_trip_factory_via_factory_yaml(tmp_path: Path) -> None:
@@ -212,13 +232,38 @@ def test_export_and_round_trip_factory_via_factory_yaml(tmp_path: Path) -> None:
         exported
     )
 
-    reloaded = load_ofs(yaml_file, model=TestModel())
+    reloaded = load_ofs(yaml_file, model=TestModel(), allow_imports=True)
     assert reloaded.name == "release-notes"
     assert [s.name for s in reloaded.stations] == ["draft", "review"]
     assert reloaded.stations[0].gate is not None
     assert isinstance(reloaded.stations[1].approval, Checkpoint)
     assert reloaded.stations[1].approval.approvers == ("security",)
     assert reloaded.budget is not None and reloaded.budget.max_cost_usd == pytest.approx(1.25)
+
+
+def test_export_ofs_preserves_multiple_methodologies_on_station_round_trip() -> None:
+    from pydantic_ai_factory.methodologies import compound_learning, verification_before_completion
+
+    drafter = Agent(
+        "test",
+        name="drafter",
+        instructions="Draft with verification.",
+        capabilities=[verification_before_completion(), compound_learning()],
+    )
+    original = Factory("multi-method", [station(drafter, name="draft")])
+    exported = export_ofs(original, default_model="test")
+    ext = exported.stations[0].x_pydantic_factory
+    assert ext is not None
+    assert ext.methodology is None
+    assert ext.methodologies == ["verification_before_completion", "compound_learning"]
+
+    reloaded = compile_ofs(exported, model=TestModel())
+    re_exported = export_ofs(reloaded, default_model="test")
+    assert re_exported.stations[0].x_pydantic_factory is not None
+    assert re_exported.stations[0].x_pydantic_factory.methodologies == [
+        "verification_before_completion",
+        "compound_learning",
+    ]
 
 
 def test_export_ofs_preserves_instructions_provider_and_gate_identity() -> None:
