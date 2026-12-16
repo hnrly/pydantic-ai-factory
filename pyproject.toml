@@ -44,7 +44,7 @@ temporal = ["pydantic-ai-slim[temporal]>=2.81,<3"]
 postgres = ["asyncpg>=0.30,<1"]
 # Object-storage artifacts via Pydantic AI Harness's S3MediaStore (S3/R2/GCS).
 s3 = ["httpx>=0.27,<1"]
-# Open Factory Spec v0.1 YAML loader/exporter (`pydantic_ai_factory.ofs`).
+# Open Factory Spec loader/exporter (`pydantic_ai_factory.ofs`: Warp OFS directories + single-file YAML).
 ofs = ["pyyaml>=6.0,<7"]
 # Thin meta-extras so users can install companion packages in one command:
 # `pip install "pydantic-ai-factory[software]"` / `pip install "pydantic-ai-factory[evals]"`.
@@ -158,8 +158,8 @@ containers = ["pydantic_ai_factory"]
 # Highest layer first. A layer in brackets may not exist yet; it is added by a later change.
 layers = [
   "(serve)",
-  "(triggers)",
   "(ofs)",
+  "(triggers)",
   "(runtime)",
   "(cli)",
   "(methodologies)",
