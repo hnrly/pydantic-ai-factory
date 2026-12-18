@@ -305,7 +305,10 @@ SCRIPTS: dict[str, Script] = {
             {"title": "To-do list", "steps": ["Write index.html", "Add a box for new tasks"]}
         ],
     },
-    "docs/agents.md": {"builder": ["Built index.html."], "reviewer": [REVIEW]},
+    "docs/agents.md": {
+        "builder": [call("write_file", path="index.html", content=PAGE), "Built index.html."],
+        "reviewer": [call("read_file", path="index.html"), REVIEW],
+    },
     "docs/gates.md": {"designer": [DESIGN, DESIGN_WITH_BLANK]},
     "docs/approvals.md": {
         "designer": [DESIGN, DESIGN_WITH_BLANK],
@@ -343,7 +346,12 @@ SCRIPTS: dict[str, Script] = {
     "docs/evals.md": {},
     "README.md": {
         **SOFTWARE,
-        "writer": ["# Pydantic AI Factory v0.4.0\n\nTyped, durable AI factories on Pydantic AI."],
+        "writer": [
+            {
+                "headline": "Pydantic AI Factory v0.4.0",
+                "summary": "Typed, durable AI factories on Pydantic AI.",
+            }
+        ],
     },
     "packages/software/README.md": SOFTWARE,
     "packages/evals/README.md": {},

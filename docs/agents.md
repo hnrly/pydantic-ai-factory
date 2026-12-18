@@ -5,21 +5,38 @@ description: How a station runs Pydantic AI agents with ctx.run_agent, and what 
 
 # Agents in stations
 
-A station runs a Pydantic AI agent with `ctx.run_agent(agent, prompt)`. The agent is ordinary: the same agent runs on its own with `agent.run_sync(...)`. What `ctx.run_agent` adds is the record.
+A station runs a Pydantic AI agent with `ctx.run_agent(agent, prompt)`. The agent is ordinary: the same agent runs on its own with `agent.run_sync(...)`. What `ctx.run_agent` adds is the record. This example uses `Coder` from Pydantic AI Harness (`pip install "pydantic-ai-factory[coder]"`).
 
 ```python
 from pydantic_ai import Agent
+from pydantic_ai.capabilities import LocalWorkspace
+from pydantic_ai.workspaces import ReadOnlyWorkspace
+from pydantic_ai_harness import Coder
 
 from pydantic_ai_factory import MemoryStore, StationContext, station
 
-builder = Agent("anthropic:claude-opus-5-5", name="builder", instructions="Build what the design says.")
-reviewer = Agent("anthropic:claude-opus-5-5", name="reviewer", instructions="Say what is wrong, if anything.")
+builder = Agent(
+    "anthropic:claude-opus-5-5",
+    name="builder",
+    instructions="Build what the design says.",
+    capabilities=[LocalWorkspace("."), Coder()],
+)
+reviewer = Agent(
+    "anthropic:claude-opus-5-5",
+    name="reviewer",
+    instructions="Check the code against the design. Say what is wrong, if anything.",
+    capabilities=[Coder(sub_agents=False)],
+)
 
 
 @station
 async def build(ctx: StationContext, design: str) -> str:
-    await ctx.run_agent(builder, design)
-    review = await ctx.run_agent(reviewer, design)
+    built = await ctx.run_agent(builder, design)
+    review = await ctx.run_agent(
+        reviewer,
+        design,
+        workspace=ReadOnlyWorkspace(built.workspace),
+    )
     return review.output
 
 
