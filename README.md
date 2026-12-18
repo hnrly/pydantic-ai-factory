@@ -86,7 +86,7 @@ store = MemoryStore()
 
 goal = Goal(
     "Announce pydantic-ai-factory v0.4.0.",
-    criteria=("Headline is under 80 characters.",),
+    criteria=("Headline is at most 80 characters.",),
 )
 
 waiting = notes.run_sync(goal, store=store)
