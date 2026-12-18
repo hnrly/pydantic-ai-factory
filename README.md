@@ -30,17 +30,21 @@ pip install pydantic-ai-factory "pydantic-ai-slim[anthropic]"
 export ANTHROPIC_API_KEY=...
 ```
 
-Wrap any Pydantic AI agent in a typed station, add a plain-code gate and a human checkpoint, and run a goal through a `Factory`:
+Equip any Pydantic AI agent with Pydantic AI Harness capabilities, wrap it in a typed station with a plain-code gate and human checkpoint, and run a `Goal` through a `Factory`:
 
 ```python
+from pydantic import BaseModel
 from pydantic_ai import Agent
+from pydantic_ai.capabilities import Caching
+from pydantic_ai_harness import DetectLoops, Planning, WrapUpAtLimits
+
 from pydantic_ai_factory import (
     Artifact,
     Checkpoint,
     Evidence,
     Factory,
+    Goal,
     MemoryStore,
-    StationContext,
     Verdict,
     failed,
     gate,
@@ -48,31 +52,50 @@ from pydantic_ai_factory import (
     station,
 )
 
-writer = Agent("anthropic:claude-opus-5-5", name="writer", instructions="Draft a short launch note.")
+
+class ReleaseNote(BaseModel):
+    headline: str
+    summary: str
+
+
+writer = Agent(
+    "anthropic:claude-opus-5-5",
+    name="writer",
+    output_type=ReleaseNote,
+    instructions="Draft a short, factual launch note.",
+    capabilities=[Caching(), Planning(), DetectLoops(), WrapUpAtLimits()],
+)
 
 
 @gate(version="1")
-def has_headline(output: Artifact[str], evidence: Evidence) -> Verdict:
-    if output.payload.lstrip().startswith("# "):
-        return passed("has a headline")
-    return failed("missing '# ' headline")
+def has_concise_headline(output: Artifact[ReleaseNote], _evidence: Evidence) -> Verdict:
+    headline = output.payload.headline.strip()
+    if headline and len(headline) <= 80:
+        return passed("headline is concise")
+    return failed("headline must be non-empty and at most 80 characters")
 
 
-@station(gate=has_headline, approval=Checkpoint(reason="Sign off before publishing"))
-async def draft(ctx: StationContext, goal: str) -> str:
-    return (await ctx.run_agent(writer, goal)).output
-
-
-factory = Factory(name="notes", stations=(draft,))
+draft = station(
+    writer,
+    name="draft",
+    gate=has_concise_headline,
+    approval=Checkpoint(reason="Sign off before publishing"),
+)
+notes = Factory("notes", [draft])
 store = MemoryStore()
 
-waiting = factory.run_sync("Announce v0.4.0.", store=store)
+goal = Goal(
+    "Announce pydantic-ai-factory v0.4.0.",
+    criteria=("Headline is under 80 characters.",),
+)
+
+waiting = notes.run_sync(goal, store=store)
 print(waiting.outcome, waiting.waiting.kind)
 #> waiting approval
 
-done = factory.resume_sync(waiting.approve(by="ada"), store=store)
-print(done.outcome)
-#> passed
+done = notes.resume_sync(waiting.approve(by="ada"), store=store)
+print(done.outcome, done.output.headline)
+#> passed Pydantic AI Factory v0.4.0
 ```
 
 Read [Getting started](https://hnrly.github.io/pydantic-ai-factory/getting-started/) for a multi-station factory with Pydantic AI Harness `Coder`, read-only review, and `SQLiteStore`.
