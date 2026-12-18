@@ -5,7 +5,7 @@ description: How a station runs Pydantic AI agents with ctx.run_agent, and what 
 
 # Agents in stations
 
-A station runs a Pydantic AI agent with `ctx.run_agent(agent, prompt)`. The agent is ordinary: the same agent runs on its own with `agent.run_sync(...)`. What `ctx.run_agent` adds is the record.
+A station runs a Pydantic AI agent with `ctx.run_agent(agent, prompt)`. The agent is ordinary: the same agent runs on its own with `agent.run_sync(...)`. What `ctx.run_agent` adds is the record. This example uses `Coder` from Pydantic AI Harness (`pip install "pydantic-ai-factory[coder]"`).
 
 ```python
 from pydantic_ai import Agent
