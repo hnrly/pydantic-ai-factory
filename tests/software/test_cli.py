@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import shlex
 from pathlib import Path
 
 import pytest
@@ -132,7 +133,12 @@ def test_with_no_input_the_run_waits_and_is_approved_later_by_resume(tmp_path: P
     assert factory(first, tmp_path, "run", GOAL, "--offline", "--no-input") == WAITING
     assert first.asked == []
     assert not (tmp_path / "designs").exists()
-    assert f"factory resume {first.run_id} --approve --offline" in first.text
+    store_arg = shlex.quote(str(tmp_path / "store"))
+    out_arg = shlex.quote(str(tmp_path / "designs"))
+    assert (
+        f"factory resume {first.run_id} --approve"
+        f" --store {store_arg} --out {out_arg} --offline" in first.text
+    )
 
     later = Terminal()
     assert factory(later, tmp_path, "resume", first.run_id, "--approve", "--offline") == PASSED
@@ -334,8 +340,29 @@ def test_a_run_left_waiting_on_a_question_says_to_resume_it_with_an_answer(
     factory(terminal, tmp_path, "run", GOAL, "--offline", "--no-input")
 
     run_id = next(line.split()[1] for line in terminal.lines if line.startswith("Run "))
-    assert f'factory resume {run_id} --answer "YOUR ANSWER" --offline' in terminal.text
+    store_arg = shlex.quote(str(tmp_path / "store"))
+    out_arg = shlex.quote(str(tmp_path / "designs"))
+    assert (
+        f'factory resume {run_id} --answer "YOUR ANSWER"'
+        f" --store {store_arg} --out {out_arg} --offline" in terminal.text
+    )
     assert "--approve" not in terminal.text
+
+
+def test_suggested_resume_command_works_verbatim_with_custom_store_and_out(
+    tmp_path: Path,
+) -> None:
+    first = Terminal()
+    code = factory(
+        first, tmp_path, "run", GOAL, "--offline", "--no-input", "--methodology", "bug-fix"
+    )
+    assert code == WAITING
+    hint = next(line for line in first.lines if line.startswith("Answer it with: "))
+    suggested_argv = shlex.split(hint.removeprefix("Answer it with: factory "))
+
+    resumed = Terminal()
+    assert main(suggested_argv, ask=resumed.ask, say=resumed.say) == PASSED
+    assert design_text(tmp_path).startswith("# To-do list\n")
 
 
 @pytest.mark.parametrize(

@@ -1,6 +1,6 @@
 # The software factory, served as a board
 
-This folder serves the software factory to other people, from one short file. A person types a mission into a web page. The factory designs the software, and the design waits on the board for a person to approve it, ask for changes or reject it. The work is done by a separate worker, so the web process never needs a model key.
+This folder serves the software factory to other people, from one short file. A person types a goal into a web page. The factory designs the software, and the design waits on the board for a person to approve it, ask for changes or reject it. The work is done by a separate worker, so the web process never needs a model key.
 
 [`board.py`](board.py) is the whole service, in 20 lines. Its heart is this:
 

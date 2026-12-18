@@ -45,6 +45,8 @@ from ._packs import METHODOLOGY_PACK_NAMES, resolve_methodology_pack
 
 PASSED, ENDED, USAGE, WAITING = 0, 1, 2, 3
 DEFAULT_MODEL = "anthropic:claude-opus-5-5"
+DEFAULT_STORE = Path(".factory")
+DEFAULT_OUT = Path("designs")
 
 Ask = Callable[[str], str]
 Say = Callable[[str], None]
@@ -62,7 +64,7 @@ def _parser() -> argparse.ArgumentParser:
 
     def store(command: argparse.ArgumentParser) -> None:
         command.add_argument(
-            "--store", type=Path, default=Path(".factory"), help="where runs and artifacts are kept"
+            "--store", type=Path, default=DEFAULT_STORE, help="where runs and artifacts are kept"
         )
 
     def shared(command: argparse.ArgumentParser) -> None:
@@ -84,7 +86,7 @@ def _parser() -> argparse.ArgumentParser:
         )
         store(command)
         command.add_argument(
-            "--out", type=Path, default=Path("designs"), help="where approved designs are written"
+            "--out", type=Path, default=DEFAULT_OUT, help="where approved designs are written"
         )
         command.add_argument(
             "--by", default=getpass.getuser(), help="who is deciding (default: your user name)"
@@ -318,9 +320,21 @@ def _carry_on(
                 if getattr(args, "methodology", None)
                 else ""
             )
+            store_flag = (
+                f" --store {shlex.quote(str(args.store))}" if args.store != DEFAULT_STORE else ""
+            )
+            out_flag = f" --out {shlex.quote(str(args.out))}" if args.out != DEFAULT_OUT else ""
+            model_flag = (
+                f" --model {shlex.quote(str(args.model))}"
+                if not args.offline and str(args.model) != DEFAULT_MODEL
+                else ""
+            )
             say(f"Run {run.run_id} is waiting. It is saved in {args.store}.")
             flag = '--answer "YOUR ANSWER"' if run.waiting.kind == "tool-calls" else "--approve"
-            say(f"Answer it with: factory resume {run.run_id} {flag}{methodology_flag}{offline}")
+            say(
+                f"Answer it with: factory resume {run.run_id} {flag}"
+                f"{methodology_flag}{model_flag}{store_flag}{out_flag}{offline}"
+            )
             return WAITING
         run = factory.resume_sync(answer, store=store)
 

@@ -26,7 +26,7 @@ factory = Factory(
 | `to` | Optional earlier station to send work back to (defaults to the same station). |
 | `limit` | Maximum rework attempts before stopping. |
 | `identical_failure_limit` | Circuit breaker stopping early when the exact same failure reasons repeat. |
-| `on_limit` | `"fail"` (default), `"continue"`, or `"escalate"` (pauses for human judgement). |
+| `on_limit` | `"halt"` (default), `"continue"`, or `"escalate"` (pauses for human judgement). |
 
 Rework applies only to `"failed"` judgements — never to `"did_not_run"` errors.
 
@@ -57,7 +57,7 @@ factory = Factory(
 
 ### 2. Concurrent Fan-Out / Fan-In (`Parallel`)
 
-`Parallel` is itself a `Station` that runs branch stations concurrently on the same input and returns their combined outputs as a typed tuple (or passes them to a `gate=`):
+`Parallel` is itself a `Station` that runs branch stations concurrently on the same input and returns their combined outputs as a `dict[str, Any]` keyed by branch station name (or passes that mapping to a `gate=`):
 
 ```python
 from pydantic_ai_factory import Factory, Parallel
