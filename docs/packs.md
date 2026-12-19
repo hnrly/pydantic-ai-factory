@@ -61,4 +61,4 @@ Every station builder, `design_station`, `build_station`, `quality_station` and 
 
 ## Examples
 
-[Bug Factory](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/bug-factory), [Feature Factory](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/feature-factory), [Spec Kit Factory](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/spec-kit-factory), and [Autonomous Fix Loop](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/autonomous-fix-loop).
+[Bug factory](examples/bug-factory.md), [Feature factory](examples/feature-factory.md), [Spec Kit factory](examples/spec-kit-factory.md) and [Autonomous fix loop](examples/autonomous-fix-loop.md).
