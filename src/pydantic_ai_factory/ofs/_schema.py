@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic_ai import AgentSpec
 
 OFS_VERSION: Literal["0.1"] = "0.1"
+"""The version of the single-file `factory.yaml` format."""
 
 
 class OFSError(Exception):

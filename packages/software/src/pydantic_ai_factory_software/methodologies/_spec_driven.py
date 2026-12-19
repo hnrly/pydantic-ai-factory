@@ -24,6 +24,7 @@ from pydantic_ai_factory.methodologies import (
 from ._validation import bundled_software_skill
 
 DeltaOperation = Literal["ADDED", "MODIFIED", "REMOVED"]
+"""What a spec delta does to a requirement: adds, modifies or removes it."""
 
 
 class SpecCriterionStatus(Record):

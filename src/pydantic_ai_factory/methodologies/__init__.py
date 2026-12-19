@@ -104,6 +104,7 @@ BUILTIN_METHODOLOGIES: tuple[str, ...] = (
     "compound_learning",
     "fresh_context_loop",
 )
+"""The names of the seven built-in methodologies, as `list_methodologies()` returns them."""
 
 
 def list_methodologies() -> tuple[str, ...]:

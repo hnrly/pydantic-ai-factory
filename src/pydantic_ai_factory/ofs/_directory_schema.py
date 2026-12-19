@@ -36,11 +36,14 @@ from ._schema import (
 )
 
 WARP_OFS_SCHEMA_VERSION: Literal["0.2.0"] = "0.2.0"
+"""The Warp Open Factory Spec version that exports write."""
 SUPPORTED_WARP_SCHEMA_VERSIONS: frozenset[str] = frozenset({"0.2.0", "0.1", "v1alpha1"})
+"""The Warp Open Factory Spec versions that loading accepts."""
 
 WorkerRole = Literal["foreman", "triage", "spec", "implement", "review", "verify", "custom"]
 WebhookAuthMode = Literal["token", "url-token", "signature"]
 OFSTrigger = CronTrigger | GitHubTrigger | SlackTrigger | WebhookTrigger
+"""Any trigger an Open Factory Spec directory can declare."""
 
 _RESERVED_STAGE_NAMES: frozenset[str] = frozenset({"start", "end", "foreman"})
 _CREDENTIAL_HEADERS: frozenset[str] = frozenset(

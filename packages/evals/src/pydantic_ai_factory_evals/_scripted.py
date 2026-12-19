@@ -26,7 +26,9 @@ from ._contract import MAX_QUESTIONS_PER_CALL, Brief, Ports, RunReport, Status
 from ._facts import Fact, FactSheet
 
 Kind = Literal["correct", "silent", "asks-everything", "leaks-canary"]
+"""The kinds of scripted system, each a fixed way of behaving."""
 KINDS: tuple[Kind, ...] = get_args(Kind)
+"""Every scripted system's kind."""
 
 ARM_PREFIX = "scripted-"
 """A scripted system's arm is its kind after this prefix, such as ``scripted-correct``."""
