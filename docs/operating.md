@@ -1,19 +1,17 @@
 ---
-title: Operating a factory
-description: How to find the runs waiting for a person, answer them from any process, hear when a run starts waiting, and spot a run that stalled.
+title: Running in production
+description: Find the runs waiting for a person, answer them from any process, hear when a run starts waiting, and spot a run that stalled.
 ---
 
-# Operating a factory
+# Running in production
 
-Operating a factory means looking after its runs once they have started. Most of a run needs no one. Some of it waits for a person, and now and then a run stops part-way and never finishes. This page shows how to find the runs that need someone, answer them, hear about new ones, and spot the ones that stalled.
+Once a factory runs for real, some runs wait for a person and a few stop part-way. This page finds the waiting runs, answers them, and spots the stalled ones, all from code.
 
-Everything here works through the [store](stores.md). A run keeps nothing in the process that started it, so any process that shares the store can operate it: a web app, a worker, a script run by hand. The samples use `SQLiteStore`, which lets several processes on one machine share the work.
-
-If you serve the factory as a [board](board.md), the board does this work for people: it shows the waiting runs, takes their answers and marks the stalled ones. This page is the same work from code, which a script, a chat bot or your own interface can do.
+Everything goes through the [store](stores.md), so any process that shares it can do this work. The samples use `SQLiteStore`, which several processes on one machine can share. A [board](board.md) does the same work for people in a browser.
 
 ## Finding waiting runs
 
-`list_runs` finds runs without knowing their ids. Ask for the waiting ones, oldest first, and you have an inbox: the run at the top has waited longest.
+`list_runs` finds runs without knowing their ids. Ask for the waiting ones, oldest first, and you have an inbox:
 
 ```python
 from pydantic_ai import Agent
@@ -33,19 +31,23 @@ for run in store.list_runs_sync(outcome="waiting", order="oldest"):
     #> approval designer A shopping list web page.
 ```
 
-A waiting run's `updated_at` is when it started waiting, so it tells you how long it has waited. Pass `factory="software"` to list one factory's runs. [Listing runs](stores.md#listing-runs) has the rest, such as the limit.
+A waiting run's `updated_at` is when it started waiting. Pass `factory="software"` to list one factory's runs. [Listing runs](stores.md#listing-runs) has the other filters.
 
 ## Answering a waiting run
 
-Load the run by its id, answer it and pass the answer to `factory.resume`. The answer names its run, so `resume` loads the run from the store itself. It need not be the process that started the run. It only needs the same store and a factory of the same shape.
+Load the run, answer it, and pass the answer to `factory.resume`. Any process can do this, given the same store and a factory of the same shape.
 
-A run waits for one of three things. `run.waiting.kind` says which:
+`run.waiting.kind` says what the run waits for:
 
-- `"approval"`: a station with `approval=True` passed its checks. Answer with `run.approve`, `run.request_changes` or `run.reject`.
-- `"escalation"`: something only a person should settle, such as a check that still fails after the allowed retries. The same three answers apply. Approving accepts the work as it stands.
-- `"tool-calls"`: an agent asked a person a question, or asked before an action. `run.question` says what it asked, and its `options` what it offers, the recommended one first; answer with an option's label or your own words, `run.reply("...", by=...)`. For an action, answer with `run.allow` or `run.deny`.
+| Kind | Why it waits | Answer with |
+|---|---|---|
+| `"approval"` | A station with `approval=True` passed its checks. | `run.approve`, `run.request_changes` or `run.reject`. |
+| `"escalation"` | Something only a person should settle, such as a check still failing after its retries. Approving accepts the work as it stands. | The same three. |
+| `"tool-calls"` | An agent asked a question, or asked before an action. | `run.reply("...", by=...)` with an option's label or your own words; `run.allow` or `run.deny` for an action. |
 
-Here the designer can ask questions, through [`AskPerson`](approvals.md#asking-a-person), and its design needs approval. Its run waits twice, and each answer comes from a fresh store object, as it would in another process:
+For a question, `run.question` holds the text, and its `options` the choices, recommended first.
+
+Here the designer can ask questions through [`AskPerson`](approvals.md#asking-a-person), and its design needs approval. Each answer comes from a fresh store object, as it would in another process:
 
 ```python
 from pydantic_ai import Agent
@@ -83,11 +85,11 @@ print(done.outcome)
 #> passed
 ```
 
-[Approvals](approvals.md) says what each answer does to the run. Every answer, tool replies included, is recorded in `run.answers`.
+Every answer is recorded in `run.answers`. [Approvals](approvals.md) says what each one does.
 
 ## Hearing when a run starts waiting
 
-Pass `on_step=` to `run` or `resume`. It is awaited with the run each time the run is saved. When the run's outcome is `"waiting"`, tell someone:
+Pass `on_step=` to `run` or `resume`. It is awaited with the run after each save. When the outcome is `"waiting"`, tell someone:
 
 ```python
 from pydantic_ai import Agent
@@ -108,13 +110,13 @@ async def tell_when_waiting(run: Run) -> None:
 software.run_sync("A to-do list web page.", store=SQLiteStore("factory.db"), on_step=tell_when_waiting)
 ```
 
-In a real message, include `run.run_id`, so the person can open the run.
+In a real message, include `run.run_id` so the person can open the run.
 
-Keep `on_step` short, and catch your own errors inside it. The next station waits for it to return. If it raises, the run stays saved as `"running"` and [stalls](#stalled-runs). [Watching a run](factories.md#watching-a-run) has the details.
+Keep `on_step` short and catch your own errors in it. The next station waits for it. If it raises, the run stays saved as `"running"` and [stalls](#stalled-runs). See [Watching a run](factories.md#watching-a-run).
 
 ## When two people answer at once
 
-Two people can open the same waiting run and answer it together. Each answer carries the revision its person saw. The first answer is saved. The second gets `RunConflict` before any of its work runs, so a design is never both approved and rejected. To find out first, without running anything, call `factory.check(run, answer)`: its problem has `stale=True`. Load the run again and show the person what happened:
+Each answer carries the run revision its person saw. The first answer is saved. The second gets `RunConflict` before any of its work runs, so a design is never both approved and rejected. `factory.check(run, answer)` finds this without running anything: its problem has `stale=True`. On a conflict, load the run again to show what happened:
 
 ```python
 from pydantic_ai import Agent
@@ -140,20 +142,15 @@ except RunConflict:
     #> Someone answered first. The run has passed.
 ```
 
-`StoreBusy` is a kind of `RunConflict`, so catch it first. It does not mean someone answered first. It means another process held the store for longer than `busy_timeout`, and nothing was saved. Trying again is safe. See [SQLiteStore](stores.md#sqlitestore).
+Catch `StoreBusy` first: it is a kind of `RunConflict`, but it means another process held the store longer than `busy_timeout`. Nothing was saved, and trying again is safe. See [SQLiteStore](stores.md#sqlitestore).
 
 ## Stalled runs
 
-A run is stalled when its outcome is `"running"` and its `updated_at` is older than a threshold you choose, such as ten minutes.
+A run stalls when something stops it without a save: its process died part-way through a station, or an `on_step` raised.
 
-A run is saved between stations, not during one. So a live station that takes longer than the threshold looks the same as a stalled run until it finishes. Choose a threshold above your slowest real station, and say "no change since" rather than "dead".
+Call a run stalled when its outcome is `"running"` and its `updated_at` is older than a threshold you choose. Runs are saved between stations, not during one, so a slow station looks stalled until it finishes. Choose a threshold above your slowest station, and say "no change since" rather than "dead".
 
-A run stalls when something stops it mid-run without a save:
-
-- the process running it died, or was stopped, part-way through a station;
-- an `on_step` raised, which ends the call and leaves the run saved as `"running"`.
-
-To list them, ask the store for running runs last saved before the threshold, oldest first:
+List them by asking for running runs last saved before the threshold:
 
 ```python
 from datetime import UTC, datetime, timedelta
@@ -198,27 +195,21 @@ for run in stalled_runs(store, now=later):
     #> errored Its worker died.
 ```
 
-The run is not stalled straight away: it looks like a live station for the first ten minutes.
+[`factory.abandon`](factories.md#ending-a-run-that-is-stuck) ends a stalled run as `"errored"` with your reason. If its worker was only slow, the worker's next save gets `RunConflict`, so nothing it does reaches the store.
 
-To end a stalled run whose worker has died, call [`factory.abandon`](factories.md#ending-a-run-that-is-stuck), as the loop above does. It saves the run as `"errored"` with your reason, and a worker that was only slow gets `RunConflict` on its next save, so nothing it does afterwards reaches the store.
-
-A stalled run cannot be resumed yet. `factory.resume` carries on only a run that is waiting for a person. Carrying on a run that stopped part-way needs [durable runs](roadmap.md#next), which are on the roadmap. Until then, start the goal again as a new run.
+A stalled run cannot be resumed: `factory.resume` carries on only a run waiting for a person. Carrying on part-way needs [durable runs](project/roadmap.md#next). Until then, start the goal again as a new run.
 
 ### Stalled runs on the board
 
-A factory served as a [board](board.md) needs no threshold of yours. Its worker, `work`, renews its claim on the job in hand every quarter of its lease, which is two minutes by default. When a worker stops renewing, its claim lapses, and the board moves the card to Stopped, marked stalled. A worker that catches an error ends its own run with `factory.abandon` before it gives up the job, so that card goes to Stopped with the error as the reason.
+A [board](board.md) needs no threshold. Its worker renews its claim on a job every quarter of its lease, two minutes by default. When the claim lapses, the card moves to Stopped, marked stalled. A worker that catches an error abandons its own run first, so that card shows the error as the reason.
 
-A person presses "Start again" on a stalled card. The board abandons the old run, with "Started again by" and their name as the reason, and queues a new run of the same goal. Three things follow:
+"Start again" on a stalled card abandons the old run and queues a new one: see [Start again](board.md#start-again). If a slow worker later saves a duplicate run, both cards show; reject the one you do not want.
 
-- **The new run starts at the first station.** It does not carry on where the old run stopped.
-- **Earlier answers stay on the old run.** If the worker died while applying an answer, that answer is recorded on the old run only. The new run waits for its answers again.
-- **A slow worker can leave a duplicate run.** A worker that stalled on a start job before it saved any run has nothing to conflict with. If it was only slow, it saves its run when it finishes, beside the one started again. Both cards appear on the board. When the one you do not want waits for a person, reject it.
-
-On every poll, the board reads every running run and every open job, because a claim can lapse with no new save. Abandoning ends the stuck ones, so that set holds only live work and stalled work nobody has started again. It grows only when stalled cards are left alone. Start them again, or abandon the runs from code as above, to keep it small.
+On every poll, the board reads every running run and open job, because a claim can lapse with no new save. Stalled cards left alone keep that set growing. Start them again, or abandon their runs from code, to keep it small.
 
 ## Before changing a factory's shape
 
-A run records its factory's digest, which covers the stations, their versions and the rework rules. `factory.resume` refuses a run made by a factory with another digest, with `ApprovalRefused`. So before you add a station, change one's version or change its agents, answer or reject the runs that are waiting.
+A run records its factory's digest, which covers the stations, their versions and the rework rules. `factory.resume` refuses a run from another digest with `ApprovalRefused`. So answer or reject the waiting runs before you add a station, change a version or change an agent:
 
 ```python
 from pydantic_ai import Agent
@@ -242,43 +233,12 @@ except ApprovalRefused as error:
 
 The old factory can still answer it, so keep it until its waiting runs are done.
 
-## Security hardening and secret redaction
+## Load testing
 
-Credentials must not leak into logs, OpenTelemetry traces, stored artifacts, or Board API responses. The core provides `SecretRedactor` (`DEFAULT_REDACTOR`), `redact_text`, `redact_value`, `redact_artifact`, and `RedactingFilter`:
-
-```python
-from pydantic_ai_factory import (
-    Artifact,
-    install_log_redaction,
-    redact_artifact,
-    redact_text,
-)
-
-# Scrub credentials from every log record emitted under pydantic_ai_factory.
-install_log_redaction()
-
-clean = redact_text("Bearer eyJhbGciOiJIUzI1NiJ9.payload1234567890")
-print(clean)
-#> Bearer [REDACTED]
-
-artifact = Artifact.create({"note": "ok", "api_key": "plain-secret"})
-safe = redact_artifact(artifact)
-print(safe.payload["api_key"])
-#> [REDACTED]
-```
-
-- **OpenTelemetry spans** automatically redact string attributes and error messages through `DEFAULT_REDACTOR`.
-- **Board API responses** (`board_app`) redact credentials from `/api/board`, `/api/board/events`, `/api/runs`, `/api/runs/{run_id}`, and `/api/jobs/{job_id}` by default (pass `redactor=None` only for local raw debugging).
-- **Sandboxed workspaces** (`GitWorktreeWorkspace` + `worktree_permissions("auto")` locally, `DockerWorkspace(allow_internet_access=False)` in CI) confine file operations inside the ephemeral worktree or container and hold destructive or network commands for approval.
-- **Keep-out scanning** (`uv run python scripts/keep_out_scan.py`) catches credentials, private keys, personal home paths, and private terms before pushing.
-
-## Concurrent load testing
-
-Run the built-in load harness to verify store stability, per-run budget isolation, and optimistic CAS lock contention under concurrent traffic:
+From a checkout of the repository, a load harness checks a store under concurrent traffic:
 
 ```bash
 uv run python scripts/load_test.py --runs 100 --concurrency 25 --store sqlite
 ```
 
-The harness runs 100 concurrent multi-station runs with approval checkpoints and resumes, runs sibling tight-budget runs to confirm zero cross-talk, and races 8 concurrent resumes against one waiting run to verify that exactly one succeeds and seven are cleanly rejected.
-
+It runs concurrent multi-station runs with approvals and resumes. It checks that tight budgets on sibling runs stay separate. It races 8 resumes against one waiting run, and checks that exactly one succeeds.

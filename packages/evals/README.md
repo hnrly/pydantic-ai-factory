@@ -45,5 +45,5 @@ print(len(frontier.frontier), policy.select(preference="balanced").arm)
 ## Documentation
 
 - [Measuring factories and stations](https://hnrly.github.io/pydantic-ai-factory/evals/)
-- [Software Factory Evals](https://hnrly.github.io/pydantic-ai-factory/measuring/)
+- [Software Factory Evals](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/project/measuring.md)
 - [Changelog](https://github.com/hnrly/pydantic-ai-factory/blob/main/CHANGELOG.md)

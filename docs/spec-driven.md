@@ -111,4 +111,4 @@ The bundled `spec-driven` skill tells the builder to follow the design's steps i
 
 ## Packs that use it
 
-`spec_kit(constitution=..., delta_mode=...)` and `rigorous()` put it on the Build station. See [the software factory](software-factory.md#composable-methodology-packs). On the command line, `--methodology spec-kit` cannot set a constitution or delta mode; build the pack in Python for those.
+`spec_kit(constitution=..., delta_mode=...)` and `rigorous()` put it on the Build station. See [the software factory](packs.md). On the command line, `--methodology spec-kit` cannot set a constitution or delta mode; build the pack in Python for those.

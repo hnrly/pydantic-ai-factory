@@ -190,13 +190,9 @@ Runnable offline factories in [`examples/`](https://github.com/hnrly/pydantic-ai
 
 ## Documentation
 
-Full documentation lives at **[hnrly.github.io/pydantic-ai-factory](https://hnrly.github.io/pydantic-ai-factory/)**:
+The documentation lives at **[hnrly.github.io/pydantic-ai-factory](https://hnrly.github.io/pydantic-ai-factory/)**. Start with [Installation](https://hnrly.github.io/pydantic-ai-factory/installation/) and [Getting started](https://hnrly.github.io/pydantic-ai-factory/getting-started/), then read the [concepts](https://hnrly.github.io/pydantic-ai-factory/factories/), the [methodologies](https://hnrly.github.io/pydantic-ai-factory/methodologies/), the [software factory](https://hnrly.github.io/pydantic-ai-factory/software-factory/), the guides on [running in production](https://hnrly.github.io/pydantic-ai-factory/operating/) and the [examples](https://hnrly.github.io/pydantic-ai-factory/examples/).
 
-- **Start here**: [Overview](https://hnrly.github.io/pydantic-ai-factory/) · [Getting started](https://hnrly.github.io/pydantic-ai-factory/getting-started/) · [Coding agent skills](https://hnrly.github.io/pydantic-ai-factory/coding-agent-skills/)
-- **Core concepts**: [Factories](https://hnrly.github.io/pydantic-ai-factory/factories/) · [Stations](https://hnrly.github.io/pydantic-ai-factory/stations/) · [Agents](https://hnrly.github.io/pydantic-ai-factory/agents/) · [Gates](https://hnrly.github.io/pydantic-ai-factory/gates/) · [Approvals & Checkpoints](https://hnrly.github.io/pydantic-ai-factory/approvals/) · [Goals & Signals](https://hnrly.github.io/pydantic-ai-factory/goals/) · [Runtimes (DBOS & Temporal)](https://hnrly.github.io/pydantic-ai-factory/runtime/) · [Stores](https://hnrly.github.io/pydantic-ai-factory/stores/) · [Methodologies](https://hnrly.github.io/pydantic-ai-factory/methodologies/)
-- **Software Factory (experimental)**: [Overview](https://hnrly.github.io/pydantic-ai-factory/software-factory/) · [Design](https://hnrly.github.io/pydantic-ai-factory/design-station/) · [Build](https://hnrly.github.io/pydantic-ai-factory/build-station/) · [Quality](https://hnrly.github.io/pydantic-ai-factory/quality-station/) · [Release](https://hnrly.github.io/pydantic-ai-factory/release-station/)
-- **Operate & measure**: [Operating & security](https://hnrly.github.io/pydantic-ai-factory/operating/) · [Deploying](https://hnrly.github.io/pydantic-ai-factory/deploying/) · [Web board](https://hnrly.github.io/pydantic-ai-factory/board/) · [Triggers](https://hnrly.github.io/pydantic-ai-factory/triggers/) · [Open Factory Spec](https://hnrly.github.io/pydantic-ai-factory/ofs/) · [Observability](https://hnrly.github.io/pydantic-ai-factory/observability/) · [Evals](https://hnrly.github.io/pydantic-ai-factory/evals/) · [Software Factory Evals](https://hnrly.github.io/pydantic-ai-factory/measuring/)
-- **Project**: [Roadmap](https://hnrly.github.io/pydantic-ai-factory/roadmap/) · [Decisions](https://hnrly.github.io/pydantic-ai-factory/decisions/) · [Changelog](https://github.com/hnrly/pydantic-ai-factory/blob/main/CHANGELOG.md) · [Security](https://github.com/hnrly/pydantic-ai-factory/blob/main/SECURITY.md)
+The [changelog](CHANGELOG.md), [roadmap](docs/project/roadmap.md), [design decisions](docs/project/decisions.md) and [security policy](SECURITY.md) live in this repository.
 
 ## Develop
 
@@ -214,7 +210,7 @@ npm --prefix web/board ci && npm --prefix web/board run build  # the web board; 
 npm --prefix site ci && npm --prefix site run build            # the docs site; needs Node 22
 ```
 
-See [Contributing](https://hnrly.github.io/pydantic-ai-factory/contributing/) for how changes are shaped and reviewed.
+See [Contributing](docs/project/contributing.md) for how changes are shaped and reviewed.
 
 ## Licence
 

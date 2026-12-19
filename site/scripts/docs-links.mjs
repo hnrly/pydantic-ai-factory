@@ -18,7 +18,7 @@ export default function docsLinks() {
         if (!existsSync(absolute)) {
           throw new Error(`${path.relative(root, source)}: link to a missing file: ${node.url}`);
         }
-        if (!relative.startsWith('..') && /\.mdx?$/.test(relative)) {
+        if (!relative.startsWith('..') && !relative.startsWith('project/') && /\.mdx?$/.test(relative)) {
           const slug = relative.replace(/\.mdx?$/, '').replace(/(^|\/)(index|README)$/, '');
           node.url = `${base}/${slug ? slug.replace(/\/$/, '') + '/' : ''}${fragment ? '#' + fragment : ''}`;
         } else {

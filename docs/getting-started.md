@@ -7,16 +7,14 @@ description: Build a small factory with a design station and a build station, ap
 
 A factory is a line of stations, each doing one job, with a person approving the work that matters. This page builds one with two stations. `design` writes a short design and waits for you to approve it. `build` then writes the app, has a second agent review it, and hands on both the change it made and the review.
 
-## Install
+This page needs the `coder` extra, which gives the builder file tools. See [Installation](installation.md) for other models and extras.
 
 ```bash
 pip install "pydantic-ai-factory[coder]" "pydantic-ai-slim[anthropic]"
 export ANTHROPIC_API_KEY=...
 ```
 
-If you route models through [Pydantic AI Gateway](https://ai.pydantic.dev/gateway/), set `PYDANTIC_AI_GATEWAY_API_KEY` and prefix any model string with `gateway/` (for example `"gateway/anthropic:claude-opus-5-5"`). To trace every station, agent, gate, and human answer in [Logfire](observability.md#switch-it-on-with-logfire), add `logfire.configure()` and `logfire.instrument_pydantic_ai()` at start-up.
-
-The core is built on [Pydantic AI Harness](https://pydantic.dev/docs/ai/harness/). The `coder` extra adds the harness's Coder, which the builder uses to write files. Run the sample in an empty folder: the app is written there.
+Run the sample in an empty folder: the app is written there.
 
 ## Your first factory
 

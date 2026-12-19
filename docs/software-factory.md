@@ -54,47 +54,9 @@ print(run.waiting.output.title)
 | [Quality](quality-station.md) | `QualityReport` | Runs clean-room checks, `CompartmentalizedReview`, optional `HoldoutVerification`, and deterministic `RiskPolicy` Green Lane checks. | Ready (experimental) |
 | [Release](release-station.md) | `ReleaseReport` | Delivers the change as single or `StackedPRs` pull requests via `GitHubForge` with check evidence for a person to merge. | Ready (experimental) |
 
-## Composable methodology packs
+## Methodology packs
 
-Combine frozen `SoftwareMethodologies` packs with `|` to tune every station:
-
-```python
-from pydantic_ai_factory_software import (
-    SoftwareFactory,
-    bare,
-    bug_fix,
-    compound,
-    rigorous,
-    spec_kit,
-    superpowers,
-)
-
-pack = superpowers() | compound()
-print(len(pack.design), len(pack.build), len(pack.quality))
-#> 1 5 2
-
-stripped = SoftwareFactory("anthropic:claude-opus-5-5", methodologies=bare())
-print(stripped.methodologies()["design"])
-#> ()
-```
-
-Each pack puts these [methodologies](methodologies.md) on each station. No pack adds one to Release.
-
-| Pack | Design | Build | Quality | Green Lane threshold |
-|---|---|---|---|---|
-| `bare()` | none | none | none | 0.4 (default) |
-| `default_methodologies()` | none | [`InnerLoopValidation`](inner-loop-validation.md), [`VerificationBeforeCompletion`](verification-before-completion.md) | [`CompartmentalizedReview`](compartmentalized-review.md), one `general` stage | 0.4 |
-| `superpowers()` | [`ElephantGoldfish`](elephant-goldfish.md), up to 2 rounds | `InnerLoopValidation`, [`TestDriven`](test-driven.md), [`SystematicDebugging`](systematic-debugging.md), `VerificationBeforeCompletion` | `CompartmentalizedReview`, all three stages | 0.4 (default) |
-| `spec_kit(constitution=..., delta_mode=...)` | `ElephantGoldfish`, up to 2 rounds | `InnerLoopValidation`, [`SpecDriven`](spec-driven.md), `VerificationBeforeCompletion` | `CompartmentalizedReview`, all three stages | 0.4 (default) |
-| `compound(lessons_dir=...)` | none | [`CodeSimplification`](code-simplification.md), `VerificationBeforeCompletion` | [`CompoundLearning`](compound-learning.md) | 0.4 (default) |
-| `bug_fix()` | none | `SystematicDebugging`, `InnerLoopValidation`, `VerificationBeforeCompletion` | `CompartmentalizedReview`, one `regression` stage | 0.5 |
-| `rigorous(holdout=...)` | `ElephantGoldfish` through `design_review()`: up to 4 rounds, until 2 clean rounds | `InnerLoopValidation`, `TestDriven`, `SpecDriven`, `CodeSimplification`, `VerificationBeforeCompletion` | `CompartmentalizedReview`, all three stages, plus [`HoldoutVerification`](holdout-verification.md) when `holdout` is given | 0.2 |
-
-The Green Lane threshold is the highest risk score a change may have and still skip the person at the Quality checkpoint. A pack that sets none gets `RiskPolicy()`, whose threshold is 0.4. `a | b` adds `b`'s methodologies to each station of `a`. Where both have a methodology with the same name, or both set a risk policy, `b`'s wins.
-
-Every station builder (`design_station`, `build_station`, `quality_station`, `release_station`) also accepts a uniform `methods=` sequence of Pydantic AI capabilities.
-
-Runnable examples: [Bug Factory](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/bug-factory), [Feature Factory](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/feature-factory), [Spec Kit Factory](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/spec-kit-factory), and [Autonomous Fix Loop](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/autonomous-fix-loop).
+The factory's methodologies come from a pack. The default is `default_methodologies()`; `bare()` has none. [Methodology packs](packs.md) lists every pack and what it puts on each station.
 
 ## Options
 
