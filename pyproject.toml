@@ -4,13 +4,13 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pydantic-ai-factory"
-version = "0.1.1"
-description = "AI factories that prove their work. Built on Pydantic AI."
+version = "0.4.0"
+description = "Typed, durable AI factories that prove their work. Built on Pydantic AI."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
-keywords = ["pydantic-ai", "agents", "factory", "methodology"]
+keywords = ["pydantic-ai", "agents", "factory", "methodology", "durable-execution", "temporal", "dbos", "llm"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
@@ -22,38 +22,75 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
-  "pydantic-ai-slim>=2.68,<3",
+  "pydantic-ai-slim>=2.81,<3",
+  # Capabilities the core builds on, such as Skills and AskUser. Heavy harness extras are
+  # optional extras below.
+  "pydantic-ai-harness[skills]>=0.81,<0.82",
   "pydantic>=2.14,<3",
   "opentelemetry-api>=1.30,<2",
   "typing-extensions>=4.12",
 ]
 
+[project.optional-dependencies]
+# The harness's Coder: file editing and shell tools for agents that write code.
+coder = ["pydantic-ai-harness[coder]>=0.81,<0.82"]
+# The board's web process: `board_app` in `pydantic_ai_factory.serve`.
+web = ["fastapi>=0.115,<1", "uvicorn>=0.32,<1"]
+# Durable execution on DBOS (Postgres or SQLite system DB, zero broker).
+dbos = ["pydantic-ai-slim[dbos]>=2.81,<3"]
+# Durable execution on Temporal (activities, signals, updates, queries).
+temporal = ["pydantic-ai-slim[temporal]>=2.81,<3"]
+# Production Postgres store (JSONB runs, indexed filters, CAS, prune).
+postgres = ["asyncpg>=0.30,<1"]
+# Object-storage artifacts via Pydantic AI Harness's S3MediaStore (S3/R2/GCS).
+s3 = ["httpx>=0.27,<1"]
+# Open Factory Spec loader/exporter (`pydantic_ai_factory.ofs`: Warp OFS directories + single-file YAML).
+ofs = ["pyyaml>=6.0,<7"]
+# Thin meta-extras so users can install companion packages in one command:
+# `pip install "pydantic-ai-factory[software]"` / `pip install "pydantic-ai-factory[evals]"`.
+software = ["pydantic-ai-factory-software>=0.4.0,<0.5"]
+evals = ["pydantic-ai-factory-evals>=0.4.0,<0.5"]
+
 [project.urls]
 Homepage = "https://github.com/hnrly/pydantic-ai-factory"
+Documentation = "https://hnrly.github.io/pydantic-ai-factory/"
 Repository = "https://github.com/hnrly/pydantic-ai-factory"
+Issues = "https://github.com/hnrly/pydantic-ai-factory/issues"
 Changelog = "https://github.com/hnrly/pydantic-ai-factory/blob/main/CHANGELOG.md"
 
 [tool.uv.workspace]
-members = ["packages/software"]
+members = ["packages/software", "packages/evals"]
 
 [tool.uv.sources]
 pydantic-ai-factory-software = { workspace = true }
+pydantic-ai-factory-evals = { workspace = true }
 
 [dependency-groups]
 dev = [
+  "pydantic-ai-factory[web,dbos,temporal,postgres,s3,ofs]",
   "pydantic-ai-factory-software",
+  "pydantic-ai-factory-evals",
   "anyio>=4,<5",
+  # FastAPI's TestClient, for the board's tests.
+  "httpx>=0.28,<1",
   "import-linter>=2.16,<3",
   "opentelemetry-sdk>=1.30,<2",
   # The getting-started sample builds with Pydantic AI Harness. Its docs test needs
   # `coder`; the `live` tests need `anthropic`, the provider the samples name.
-  "pydantic-ai-harness[coder,anthropic]>=0.68,<0.69",
-  # The evaluation set in evals/ is built on it.
-  "pydantic-evals>=2.68,<3",
+  "pydantic-ai-harness[coder,anthropic]>=0.81,<0.82",
   "pyright>=1.1.410,<2",
   "pytest>=9,<10",
   "pytest-examples>=0.0.18,<0.1",
   "ruff>=0.17,<0.18",
+]
+
+# The board's built interface is git-ignored, and Hatchling leaves out ignored files,
+# so this puts it back into both the wheel and the sdist, alongside bundled skill files.
+[tool.hatch.build]
+artifacts = [
+  "src/pydantic_ai_factory/serve/_static/**",
+  "src/pydantic_ai_factory/methodologies/**/skills/**/SKILL.md",
+  "src/pydantic_ai_factory/methodologies/**/skills/**/references/**",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -72,14 +109,18 @@ extend-exclude = ["*.md", "*.mdx"]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "S101"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["pydantic_ai_factory", "pydantic_ai_factory_software"]
+known-first-party = [
+  "pydantic_ai_factory",
+  "pydantic_ai_factory_software",
+  "pydantic_ai_factory_evals",
+]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]
 "packages/*/tests/**" = ["S101"]
 
 [tool.pyright]
-include = ["src", "packages/software/src", "tests", "scripts", "evals"]
+include = ["src", "packages/software/src", "packages/evals/src", "tests", "scripts", "evals"]
 pythonVersion = "3.11"
 typeCheckingMode = "strict"
 venvPath = "."
@@ -92,18 +133,23 @@ pythonpath = ["."]
 addopts = "-ra --strict-config --strict-markers"
 markers = [
   "live: makes real, paid model requests; skipped unless selected with -m live",
+  "posix_only: builds a LocalWorkspace, directly or through the library; skipped on Windows",
 ]
 filterwarnings = ["error"]
 
 # The package boundaries are part of the design, so they are checked on every change.
 [tool.importlinter]
-root_packages = ["pydantic_ai_factory", "pydantic_ai_factory_software"]
+root_packages = [
+  "pydantic_ai_factory",
+  "pydantic_ai_factory_software",
+  "pydantic_ai_factory_evals",
+]
 
 [[tool.importlinter.contracts]]
-name = "The generic core never imports a domain package"
+name = "The generic core never imports a domain or sibling package"
 type = "forbidden"
 source_modules = ["pydantic_ai_factory"]
-forbidden_modules = ["pydantic_ai_factory_software"]
+forbidden_modules = ["pydantic_ai_factory_software", "pydantic_ai_factory_evals"]
 
 [[tool.importlinter.contracts]]
 name = "Core layers import downwards only"
@@ -111,6 +157,10 @@ type = "layers"
 containers = ["pydantic_ai_factory"]
 # Highest layer first. A layer in brackets may not exist yet; it is added by a later change.
 layers = [
+  "(serve)",
+  "(ofs)",
+  "(triggers)",
+  "(runtime)",
   "(cli)",
   "(methodologies)",
   "(stores)",

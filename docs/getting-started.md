@@ -10,21 +10,23 @@ A factory is a line of stations, each doing one job, with a person approving the
 ## Install
 
 ```bash
-pip install pydantic-ai-factory "pydantic-ai-harness[coder,anthropic]"
+pip install "pydantic-ai-factory[coder]" "pydantic-ai-slim[anthropic]"
 export ANTHROPIC_API_KEY=...
 ```
 
-The builder uses [Pydantic AI Harness](https://pydantic.dev/docs/ai/harness/) to write files. Run the sample in an empty folder: the app is written there.
+If you route models through [Pydantic AI Gateway](https://ai.pydantic.dev/gateway/), set `PYDANTIC_AI_GATEWAY_API_KEY` and prefix any model string with `gateway/` (for example `"gateway/anthropic:claude-opus-5-5"`). To trace every station, agent, gate, and human answer in [Logfire](observability.md#switch-it-on-with-logfire), add `logfire.configure()` and `logfire.instrument_pydantic_ai()` at start-up.
+
+The core is built on [Pydantic AI Harness](https://pydantic.dev/docs/ai/harness/). The `coder` extra adds the harness's Coder, which the builder uses to write files. Run the sample in an empty folder: the app is written there.
 
 ## Your first factory
 
 ```python
 from pydantic import BaseModel
 from pydantic_ai import Agent
-from pydantic_ai.capabilities import Hooks, LocalWorkspace
+from pydantic_ai.capabilities import Caching, Hooks, LocalWorkspace
 from pydantic_ai.workspaces import ReadOnlyWorkspace
 from pydantic_ai_harness import Coder
-from pydantic_ai_harness.filesystem import FileChangeRequestedEvent
+from pydantic_ai_harness.file_system import FileChangeRequestedEvent
 
 from pydantic_ai_factory import Factory, MemoryStore, StationContext, station
 
@@ -32,7 +34,7 @@ designer = Agent(
     "anthropic:claude-opus-5-5",
     name="designer",
     instructions="Write a short design: what the app does, and how to check it works.",
-    model_settings={"cache": True},
+    capabilities=[Caching()],
 )
 builder = Agent(
     "anthropic:claude-opus-5-5",
@@ -73,7 +75,7 @@ run = software.run_sync("A to-do list web page where I can add tasks and tick th
 print(run.waiting.output)
 #> One page, index.html. Type a task and press Enter to add it; tick its box to mark it done.
 
-done = software.resume_sync(run, run.approve(by="ada"), store=store)
+done = software.resume_sync(run.approve(by="ada"), store=store)
 print(done.output.review)
 #> The page matches the design: tasks can be added and ticked off. Nothing is wrong.
 print(done.output.diff)
@@ -93,7 +95,7 @@ The designer wrote a design, and the factory stopped to wait for you, because th
 
 `station(designer, approval=True)` turns one agent into a station. `build` runs two agents, so it is written as a function.
 
-`model_settings={"cache": True}` asks the provider to cache the stable start of each request, so the designer is not charged in full for the same instructions twice. `Coder` turns caching on for the builder and reviewer by itself.
+`Caching()` asks the provider to cache the stable start of each request, so the designer is not charged in full for the same instructions twice. `Coder` turns caching on for the builder and reviewer by itself.
 
 `Coder(sub_agents=False)` takes away the reviewer's `delegate_task` tool. A sub-agent starts from a fresh context and reads the project again, so a review handed to one costs about twice as much and says nothing new. The builder keeps the tool.
 

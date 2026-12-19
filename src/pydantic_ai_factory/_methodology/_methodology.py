@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import inspect
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar, Self, cast
 
-from pydantic_ai import CapabilityEvent, RunContext
+from pydantic_ai import AgentStreamEvent, CapabilityEvent, RunContext
 from pydantic_ai.agent import AbstractAgent
 from pydantic_ai.capabilities import AbstractCapability
 
@@ -22,7 +22,9 @@ class MethodologyDefinitionError(DefinitionError):
 
 
 @dataclass(kw_only=True)
-class EvidenceRecorded(CapabilityEvent, namespace="pydantic_ai_factory", name="evidence"):
+class EvidenceRecorded(
+    CapabilityEvent, namespace="pydantic_ai_factory", name="evidence", dispatch="immediate"
+):
     """The event :meth:`Methodology.record` emits into the agent's event stream."""
 
     methodology: str
@@ -59,6 +61,10 @@ class Methodology(AbstractCapability[Any]):
         if problems:
             raise MethodologyDefinitionError(f"methodology {cls.__qualname__!r}", problems)
 
+    def __post_init__(self) -> None:
+        if self.id is None:
+            self.id = self.name
+
     async def record(self, ctx: RunContext[Any], payload: Any) -> None:
         """Record ``payload`` as evidence of this methodology at work.
 
@@ -79,12 +85,9 @@ class Methodology(AbstractCapability[Any]):
                     "add the type to evidence"
                 ],
             )
-        event = await ctx.emit(
+        await ctx.emit(
             EvidenceRecorded(methodology=self.name, version=self.version, payload=payload)
         )
-        for capability in ctx.capabilities.values():
-            if isinstance(capability, EvidenceCollector):
-                capability.recorded.append(event)
 
     def judge(self, output: Artifact[Any], evidence: Evidence) -> Verdict:
         """Judge the station's output from the evidence. Plain code: no model, no I/O."""
@@ -124,13 +127,38 @@ def _problems_with(cls: type[Methodology]) -> list[str]:
 
 @dataclass
 class EvidenceCollector(AbstractCapability[Any]):
-    """Collects the evidence methodologies record during one agent run.
+    """Collects :class:`EvidenceRecorded` events emitted during one agent run.
 
-    ``ctx.run_agent`` adds a fresh one to each run it makes. It has no hooks: it only
-    holds what :meth:`Methodology.record` hands it.
+    ``ctx.run_agent`` attaches one only when the agent carries methodologies. It listens
+    through :meth:`on_event` so methodologies communicate strictly through
+    ``CapabilityEvent``, and returns a fresh instance from :meth:`for_run` so reused
+    collectors never leak state across runs.
     """
 
+    id: str | None = field(default="evidence_collector", kw_only=True)
     recorded: list[EvidenceRecorded] = field(default_factory=lambda: [])
+    _sink: Callable[[EvidenceRecorded], None] | None = field(
+        default=None, repr=False, compare=False
+    )
+
+    async def for_run(self, ctx: RunContext[Any]) -> Self:
+        del ctx
+        return type(self)(id=self.id, _sink=self._sink)
+
+    @property
+    def has_on_event(self) -> bool:
+        """Immediate ``EvidenceRecorded`` events do not require model response streaming."""
+        return False
+
+    def listens_to(self, event: AgentStreamEvent) -> bool:
+        return isinstance(event, EvidenceRecorded)
+
+    async def on_event(self, ctx: RunContext[Any], *, event: AgentStreamEvent) -> None:
+        del ctx
+        if isinstance(event, EvidenceRecorded):
+            self.recorded.append(event)
+            if self._sink is not None:
+                self._sink(event)
 
 
 def methodologies_of(agent: AbstractAgent[Any, Any]) -> tuple[Methodology, ...]:

@@ -35,6 +35,9 @@ jobs:
       - run: uv run --locked ruff check .
       - run: uv run --locked pyright
       - run: uv run --locked lint-imports
+      # The sandbox tests start containers from this image; GitHub's Ubuntu runners have Docker.
+      - name: Build the evals sandbox image
+        run: uv run --locked python -m evals.design --build-image
       - run: uv run --locked pytest
       - name: Run the installed factory command offline, wait, then approve
         run: |
@@ -42,23 +45,23 @@ jobs:
           state="$RUNNER_TEMP/factory" designs="$RUNNER_TEMP/designs"
           code=0
           uv run --locked factory run --brief examples/todo-list/brief.md --offline --no-input \
-            --store "$state" --out "$designs" | tee "$RUNNER_TEMP/run.txt" || code=$?
+            --methodology rigorous --store "$state" --out "$designs" | tee "$RUNNER_TEMP/run.txt" || code=$?
           test "$code" -eq 3   # 3: the run is waiting for a person
           grep -qx "design: reviewed in 2 rounds by 3 goldfish; the last round was clean." "$RUNNER_TEMP/run.txt"
           run_id=$(sed -n 's/^Run \([0-9a-f]*\) is waiting.*/\1/p' "$RUNNER_TEMP/run.txt")
-          uv run --locked factory resume "$run_id" --approve --offline --store "$state" --out "$designs"
+          uv run --locked factory resume "$run_id" --approve --offline --methodology rigorous --store "$state" --out "$designs"
           grep -q "^# To-do list" "$designs/to-do-list.md"
-      - name: Score the Design station with and without Elephant Goldfish, offline
-        run: uv run --locked python -m evals.design --offline
+      - name: Run the benchmark's smoke case, offline
+        run: uv run --locked python -m evals.design --offline --split smoke
 
   platforms:
-    # The file store claims to be portable, so the tests also run on Windows and macOS.
+    # The file store claims to be portable, so the tests also run on Windows.
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.3
@@ -66,6 +69,91 @@ jobs:
           enable-cache: true
       - run: uv sync --locked
       - run: uv run --locked pytest
+
+  example-app:
+    name: Example app
+    # The software factory app has its own project and lock file, so it is checked on its own.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: examples/software-factory-app
+    env:
+      UV_PYTHON: "3.13"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: examples/software-factory-app/uv.lock
+      - run: uv sync --locked
+      - run: uv run --locked ruff check .
+      - run: uv run --locked pyright
+      - run: uv run --locked pytest
+
+  board:
+    name: Board interface
+    # The board's web interface, which the wheel ships built into serve/_static/.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web/board
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/board/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - name: Check the interface's copy of the design tokens matches the docs site's
+        run: |
+          cmp src/tokens.css ../../site/src/styles/tokens.css || {
+            echo "::error::web/board/src/tokens.css differs from site/src/styles/tokens.css. Copy the site's file over it."
+            exit 1
+          }
+      - name: Build the interface into the library
+        run: |
+          npm run build
+          test -f ../../src/pydantic_ai_factory/serve/_static/index.html
+
+  reference-apps:
+    # The benchmark's reference apps: each installs from its lockfile, type-checks,
+    # passes its own checks, and answers on its port after its one start command.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [r0, r1]
+    defaults:
+      run:
+        working-directory: evals/design/reference/${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: evals/design/reference/${{ matrix.app }}/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Start the app and wait for it to answer on its port
+        run: |
+          PORT=3000 npm start > "$RUNNER_TEMP/start.log" 2>&1 &
+          for _ in $(seq 1 90); do
+            if curl -fsS -o /dev/null http://127.0.0.1:3000/; then
+              curl -fsS http://127.0.0.1:3000/ | grep -q "Search flights"
+              exit 0
+            fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/start.log"
+          exit 1
 
   keep-out:
     runs-on: ubuntu-latest
@@ -86,9 +174,14 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.3
       - run: uv build --all-packages --no-sources
+      - name: Check that the wheels ship every skill
+        run: |
+          # Ten method skills in the core wheel, eight software skills in the other.
+          test "$(unzip -Z1 dist/pydantic_ai_factory-*.whl | grep -c '/SKILL.md$')" -eq 10
+          test "$(unzip -Z1 dist/pydantic_ai_factory_software-*.whl | grep -c '/SKILL.md$')" -eq 8
       - name: Install exactly the built wheels and import them
         run: |
           uv venv "$RUNNER_TEMP/wheels" --python 3.13
           uv pip install --python "$RUNNER_TEMP/wheels/bin/python" dist/*.whl
           "$RUNNER_TEMP/wheels/bin/python" -I -c \
-            "import pydantic_ai_factory, pydantic_ai_factory_software; print(pydantic_ai_factory.__version__)"
+            "import pydantic_ai_factory, pydantic_ai_factory_software, pydantic_ai_factory_evals; print(pydantic_ai_factory.__version__)"

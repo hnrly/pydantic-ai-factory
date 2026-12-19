@@ -19,6 +19,7 @@ from pydantic import (
     ValidationError,
 )
 
+from .._redaction import DEFAULT_REDACTOR, SecretRedactor
 from ..contracts import Digest, FactoryError, MethodologyRef, Name, Record, digest_of
 
 PayloadT = TypeVar("PayloadT")
@@ -83,7 +84,7 @@ class Artifact(Record, Generic[PayloadT]):
     produced_by: Producer | None = None
     inputs: tuple[ArtifactRef, ...] = ()
     supersedes: ArtifactRef | None = None
-    mission_id: Name | None = None
+    goal_id: Name | None = None
     methodologies: tuple[MethodologyRef, ...] = ()
     created_at: AwareDatetime
 
@@ -104,9 +105,10 @@ class Artifact(Record, Generic[PayloadT]):
         produced_by: Producer | None = None,
         inputs: Sequence[ArtifactRef] = (),
         supersedes: ArtifactRef | None = None,
-        mission_id: str | None = None,
+        goal_id: str | None = None,
         methodologies: Sequence[MethodologyRef] = (),
         created_at: datetime | None = None,
+        schema_version: int = SCHEMA_VERSION,
     ) -> Artifact[NewPayloadT]:
         """Record ``payload`` as an artifact and compute its digest.
 
@@ -129,11 +131,12 @@ class Artifact(Record, Generic[PayloadT]):
                         "type": payload.__class__.__name__ if type is None else type,
                         "digest": _PLACEHOLDER,
                     },
+                    "schema_version": schema_version,
                     "payload": copy,
                     "produced_by": produced_by,
                     "inputs": tuple(inputs),
                     "supersedes": supersedes,
-                    "mission_id": mission_id,
+                    "goal_id": goal_id,
                     "methodologies": tuple(methodologies),
                     "created_at": (created_at or datetime.now(UTC)),
                 }
@@ -168,7 +171,7 @@ class Artifact(Record, Generic[PayloadT]):
     ) -> Artifact[PayloadT]:
         """Make the corrected artifact that replaces this one.
 
-        The new artifact keeps this one's type, inputs, mission and methodologies, and
+        The new artifact keeps this one's type, inputs, goal and methodologies, and
         records this one's ref in ``supersedes``. It does not inherit the producer:
         say who made the correction with ``produced_by``, or leave it empty.
         """
@@ -179,9 +182,10 @@ class Artifact(Record, Generic[PayloadT]):
             produced_by=produced_by,
             inputs=self.inputs,
             supersedes=self.ref,
-            mission_id=self.mission_id,
+            goal_id=self.goal_id,
             methodologies=self.methodologies,
             created_at=created_at,
+            schema_version=self.schema_version,
         )
 
     @classmethod
@@ -285,3 +289,34 @@ def verify_body(ref: ArtifactRef, body: dict[str, Any]) -> None:
         raise ArtifactCorrupt(
             f"artifact {ref} does not match its digest: expected {ref.digest}, found {actual}"
         )
+
+
+def redact_artifact(
+    artifact: Artifact[PayloadT],
+    *,
+    redactor: SecretRedactor = DEFAULT_REDACTOR,
+) -> Artifact[PayloadT]:
+    """Return a content-addressed copy of ``artifact`` with secrets redacted from its payload.
+
+    When the payload contains no matching secrets, ``artifact`` is returned unchanged so
+    its digest stays identical. When secrets are redacted, the returned artifact carries
+    a freshly computed digest covering the redacted body and passes :meth:`Artifact.verify`.
+    """
+    adapter = _adapter(artifact._payload_type)  # pyright: ignore[reportPrivateUsage]
+    dumped = adapter.dump_python(artifact.payload, mode="json")
+    redacted_json = redactor.redact_value(dumped)
+    if redacted_json == dumped:
+        return artifact
+    validated: PayloadT = adapter.validate_json(json.dumps(redacted_json))
+    return Artifact.create(
+        validated,
+        payload_type=artifact._payload_type,  # pyright: ignore[reportPrivateUsage]
+        type=artifact.ref.type,
+        produced_by=artifact.produced_by,
+        inputs=artifact.inputs,
+        supersedes=artifact.supersedes,
+        goal_id=artifact.goal_id,
+        methodologies=artifact.methodologies,
+        created_at=artifact.created_at,
+        schema_version=artifact.schema_version,
+    )

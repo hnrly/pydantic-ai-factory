@@ -4,12 +4,13 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pydantic-ai-factory-software"
-version = "0.1.1"
-description = "The software factory for Pydantic AI Factory, starting with the Design station."
+version = "0.4.0"
+description = "Experimental four-station software factory (Design, Build, Quality, Release) for Pydantic AI Factory."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
+keywords = ["pydantic-ai", "agents", "software-factory", "code-generation", "methodology"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
@@ -20,22 +21,33 @@ classifiers = [
   "Programming Language :: Python :: 3.14",
   "Typing :: Typed",
 ]
-dependencies = ["pydantic-ai-factory==0.1.1"]
+dependencies = [
+  "pydantic-ai-factory>=0.4.0,<0.5",
+  "pydantic-ai-harness[coder]>=0.81,<0.82",
+]
 
 [project.scripts]
 factory = "pydantic_ai_factory_software.cli:entry"
 
 [project.optional-dependencies]
 # The model provider the samples name. Install another provider's extra to use its models.
-anthropic = ["pydantic-ai-slim[anthropic]>=2.68,<3"]
+anthropic = ["pydantic-ai-slim[anthropic]>=2.81,<3"]
 
 [project.urls]
 Homepage = "https://github.com/hnrly/pydantic-ai-factory"
+Documentation = "https://hnrly.github.io/pydantic-ai-factory/software-factory/"
 Repository = "https://github.com/hnrly/pydantic-ai-factory"
+Issues = "https://github.com/hnrly/pydantic-ai-factory/issues"
 Changelog = "https://github.com/hnrly/pydantic-ai-factory/blob/main/CHANGELOG.md"
 
 [tool.uv.sources]
 pydantic-ai-factory = { workspace = true }
+
+[tool.hatch.build]
+artifacts = [
+  "src/pydantic_ai_factory_software/skills/**/SKILL.md",
+  "src/pydantic_ai_factory_software/skills/**/references/**",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/pydantic_ai_factory_software"]

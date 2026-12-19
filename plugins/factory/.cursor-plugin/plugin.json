@@ -1,0 +1,30 @@
+{
+  "name": "factory",
+  "displayName": "Pydantic AI Factory",
+  "version": "0.4.0",
+  "description": "Build typed, durable AI factories with pydantic-ai-factory — stations, plain-code gates, human checkpoints, goals and signals, structured control flow, methodologies, DBOS/Temporal runtimes, stores, triggers, web board, OFS YAML, and the experimental SoftwareFactory.",
+  "author": {
+    "name": "hnrly",
+    "email": "luke@hennerley.dev"
+  },
+  "homepage": "https://hnrly.github.io/pydantic-ai-factory/coding-agent-skills/",
+  "repository": "https://github.com/hnrly/pydantic-ai-factory",
+  "license": "MIT",
+  "keywords": [
+    "pydantic-ai-factory",
+    "pydantic-ai",
+    "ai-factory",
+    "agents",
+    "durable-execution",
+    "python"
+  ],
+  "category": "development",
+  "tags": [
+    "pydantic-ai",
+    "agents",
+    "factory",
+    "durable-execution",
+    "methodologies"
+  ],
+  "skills": "./skills/"
+}

@@ -26,7 +26,7 @@ from pydantic_ai_factory import (
     Producer,
     Untyped,
 )
-from pydantic_ai_factory.artifacts import decode_artifact, encode_artifact
+from pydantic_ai_factory.artifacts import decode_artifact, encode_artifact, to_markdown
 from pydantic_ai_factory.contracts import canonical_json, digest_of
 
 pytestmark = pytest.mark.anyio
@@ -77,7 +77,7 @@ def test_the_digest_of_a_known_artifact_never_changes() -> None:
     # If this digest changes, every stored artifact and every approval is invalidated.
     # Change it only on purpose, together with SCHEMA_VERSION.
     assert design().ref.digest == (
-        "sha256:7831714553c35f4f7719268196d888bde03a8c3ad81c3564129e256204a38422"
+        "sha256:5698a0aa1f1f1790744b4a6300acc0f885f2714aa05fb48bdffd0685874cd120"
     )
     assert design().body() == {
         "schema_version": 1,
@@ -85,7 +85,7 @@ def test_the_digest_of_a_known_artifact_never_changes() -> None:
         "produced_by": None,
         "inputs": [],
         "supersedes": None,
-        "mission_id": None,
+        "goal_id": None,
         "methodologies": [],
         "created_at": "2026-01-02T03:04:05+00:00",
     }
@@ -107,11 +107,11 @@ def test_the_same_content_always_gives_the_same_digest() -> None:
         design(produced_by=PRODUCER),
         design(inputs=[BRIEF.ref]),
         design(supersedes=BRIEF.ref),
-        design(mission_id="m-1"),
+        design(goal_id="m-1"),
         design(methodologies=[STAMP]),
         design(created_at=WHEN + timedelta(seconds=1)),
     ],
-    ids=["payload", "type", "producer", "inputs", "supersedes", "mission", "methodology", "time"],
+    ids=["payload", "type", "producer", "inputs", "supersedes", "goal", "methodology", "time"],
 )
 def test_any_change_to_the_record_changes_the_digest(other: Artifact[Design]) -> None:
     assert other.ref.digest != design().ref.digest
@@ -130,13 +130,11 @@ def test_the_type_defaults_to_the_payload_class_name() -> None:
 
 
 def test_an_artifact_records_how_it_was_made() -> None:
-    made = design(
-        produced_by=PRODUCER, inputs=[BRIEF.ref], mission_id="mission-1", methodologies=[STAMP]
-    )
+    made = design(produced_by=PRODUCER, inputs=[BRIEF.ref], goal_id="goal-1", methodologies=[STAMP])
 
     assert made.inputs == (BRIEF.ref,)
     assert made.produced_by == PRODUCER
-    assert made.mission_id == "mission-1"
+    assert made.goal_id == "goal-1"
     assert [str(ref) for ref in made.methodologies] == ["review@1"]
     assert made.created_at == WHEN
 
@@ -191,9 +189,7 @@ def test_an_artifact_can_be_used_in_a_set() -> None:
 
 
 def test_a_correction_is_a_new_artifact_that_names_the_old_one() -> None:
-    first = design(
-        produced_by=PRODUCER, inputs=[BRIEF.ref], mission_id="m-1", methodologies=[STAMP]
-    )
+    first = design(produced_by=PRODUCER, inputs=[BRIEF.ref], goal_id="m-1", methodologies=[STAMP])
     before = first.model_dump_json()
 
     second = first.supersede(Design(summary="Evenly, rounding to pennies"), created_at=WHEN)
@@ -201,7 +197,7 @@ def test_a_correction_is_a_new_artifact_that_names_the_old_one() -> None:
     assert first.model_dump_json() == before
     assert second.supersedes == first.ref
     assert second.ref != first.ref
-    assert (second.ref.type, second.inputs, second.mission_id, second.methodologies) == (
+    assert (second.ref.type, second.inputs, second.goal_id, second.methodologies) == (
         "Design",
         (BRIEF.ref,),
         "m-1",
@@ -238,9 +234,9 @@ async def test_a_str_payload_round_trips_through_a_store(store: ArtifactStore) -
         ({"type": ""}, "ref.type"),
         ({"type": " padded "}, "ref.type"),
         ({"created_at": datetime(2026, 1, 1)}, "created_at"),
-        ({"mission_id": ""}, "mission_id"),
+        ({"goal_id": ""}, "goal_id"),
     ],
-    ids=["empty-type", "padded-type", "naive-time", "empty-mission"],
+    ids=["empty-type", "padded-type", "naive-time", "empty-goal"],
 )
 def test_invalid_details_are_refused_with_the_field_named(
     details: dict[str, Any], message: str
@@ -550,3 +546,43 @@ def test_encode_and_decode_are_the_two_halves_a_store_needs() -> None:
 def test_a_ref_must_carry_a_real_digest() -> None:
     with pytest.raises(ValidationError):
         ArtifactRef(type="Design", digest="sha256:nope")
+
+
+class Step(BaseModel):
+    title: str
+    done: bool
+
+
+class Owner(BaseModel):
+    name: str
+
+
+class Project(BaseModel):
+    title: str
+    owner: Owner
+    steps: list[Step]
+    labels: dict[str, str]
+    notes: list[str] = Field(default_factory=lambda: [], title="Things to remember")
+
+
+def test_to_markdown_writes_nested_models_lists_of_models_and_mappings_as_sections() -> None:
+    project = Project(
+        title="Launch",
+        owner=Owner(name="Ada"),
+        steps=[Step(title="Write it", done=True), Step(title="Ship it", done=False)],
+        labels={"team": "web"},
+    )
+
+    assert to_markdown(project) == (
+        "# Launch\n\n"
+        "## Owner\n\n### Name\n\nAda\n\n"
+        "## Steps\n\n### Write it\n\n#### Done\n\nYes\n\n### Ship it\n\n#### Done\n\nNo\n\n"
+        "## Labels\n\n- **team**: web\n\n"
+        "## Things to remember\n\nNone.\n"
+    )
+
+
+def test_to_markdown_writes_plain_values_without_headings() -> None:
+    assert to_markdown("Hello") == "Hello\n"
+    assert to_markdown(["a", "b"]) == "- a\n- b\n"
+    assert to_markdown([]) == "None.\n"

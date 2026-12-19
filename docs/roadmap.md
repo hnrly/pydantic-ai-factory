@@ -9,45 +9,37 @@ This page says what the library can do today and what comes next. The library is
 
 ## Today
 
-The first delivery is complete. It is the core contract and one real station.
+The `0.4.0` pre-release covers the generic core, durable runtimes, production storage, the full four-station Software Factory (experimental), event triggers, the web board, Open Factory Spec interop, evaluation tooling, security hardening, and a non-software reference factory. The library is still pre-1.0, and breaking changes may be made in `0.x` releases until the API stabilises.
 
 | You can | Read |
 |---|---|
-| Build a factory of your own, run a mission through it and approve the result | [Getting started](getting-started.md) |
-| Run the software factory on a mission, from Python or a terminal | [The software factory](software-factory.md) |
-| Declare typed stations that run agents, or none | [Stations](stations.md) |
-| Judge their output with plain code over recorded evidence | [Gates](gates.md) |
-| Join stations into a factory with bounded rework | [Factories and rework](factories.md) |
+| Build a factory of your own, run a goal through it and approve the result | [Getting started](getting-started.md) |
+| Run the full Software Factory (Design, Build, Quality, Release) with composable methodology packs and isolated workspaces | [The software factory](software-factory.md) |
+| Declare typed stations, plain-code gates, conditional checkpoints, budgets, routes, and parallel branches | [Stations](stations.md), [Gates](gates.md), [Factories and rework](factories.md) |
+| Run durably with local crash recovery, DBOS, or Temporal | [Runtime](runtime.md) |
+| Persist runs and artifacts in SQLite, Postgres, or S3-compatible object storage with v1 schema locks and `VersionedFactory` draining | [Stores](stores.md) |
 | Wait for a person to approve, settle an escalation or answer an agent's tool call, and resume from the store in another process | [Approvals and escalation](approvals.md) |
-| Commit to a mission, or turn signals such as a bug report into one | [Missions and signals](missions.md) |
-| Write a way of working as a capability that a station enforces | [Methodologies](methodologies.md) |
-| Have work reviewed by fresh goldfish, revised in the author's own conversation | [Elephant Goldfish](elephant-goldfish.md) |
-| See a run as a trace | [Observability](observability.md) |
-| Score a methodology against doing without it | [Measuring a methodology](measuring.md) |
-
-What "complete" does not mean: the API may still change before 1.0. The getting-started path is run against a real model by hand before each release, with the `live` test marker. The evaluation set has been run against a real model once, on 16 November 2026.
+| Commit to a goal, or turn webhooks, cron schedules, GitHub, and Slack events into typed signals | [Goals and signals](goals.md), [Triggers](triggers.md) |
+| Load and export Warp Open Factory Spec directories and `factory.yaml` definitions | [Open Factory Spec](ofs.md) |
+| Write a way of working as a capability (Elephant Goldfish, Compartmentalized Review, Holdout Verification, Adversarial Refinement, Verification Before Completion, Compound Learning, Fresh Context Loop) | [Methodologies](methodologies.md), [Elephant Goldfish](elephant-goldfish.md) |
+| Serve a multi-tenant web board with live SSE, RBAC, cost badges, and default secret redaction | [Serving a factory as a board](board.md), [Operating a factory](operating.md) |
+| See a run as an OpenTelemetry trace and run a 100-run concurrent load test | [Observability](observability.md), [Operating a factory](operating.md) |
+| Measure factories with Git-SHA replay benchmarks, Pareto frontiers, and continuous production scorers | [Measuring factories and stations](evals.md), [Software Factory Evals](measuring.md) |
 
 ## Next
 
-Each of these is one stack of small pull requests and one write-up. Build, Quality and Release each have a [coming-soon page](software-factory.md#the-stations).
-
-| Step | What it adds | What you will be able to run |
-|---|---|---|
-| **Build** | A second station: a coding agent that implements an approved design in an isolated workspace. | A design in, a working change and its tests out. |
-| **Quality** | Checks and review as gates on the build, with rework from Quality back to Build. | A factory that fails a build whose tests do not pass and sends it back. |
-| **Release** | A publisher that opens a stack of pull requests on a code host. | An approved change delivered for a person to merge. |
-| **Durable runs** | Adapters that run a factory on a durable engine: a local one first, a server-based one second. | A run that survives a crash and carries on where it stopped. |
-| **Learning** | Outcome signals fed back into intake, and methodologies compared on real work. | A factory whose results become its next work. |
-| **A second factory** | A factory in another domain, built from the same core. | Proof of which parts are truly generic. |
-
-A way to send missions, questions and approvals through a chat tool arrives alongside Build or Quality, as another source of signals.
+| Step | What it adds |
+|---|---|
+| **0.4 release & API stabilisation** | Ship `0.4` as the next `0.x` minor release while gathering feedback; breaking changes remain possible until the core API stabilises for a future `1.0`. |
+| **Additional domain factories** | More reference factories beyond Software and Compliance Review, built solely on the generic core. |
+| **Expanded forge and sandbox adapters** | Additional code hosts and cloud sandbox integrations as Pydantic AI Harness adds them. |
 
 ## Not planned
 
 Some things are left out on purpose.
 
 - **Autonomy by default.** A person approves. The library records who, what and when. Stations that act without approval will always be a choice you make explicitly.
-- **A workflow engine.** A factory runs in-process. Durable execution will come from adapters to engines that already exist.
+- **A workflow engine.** A factory runs in-process by default. Durable execution comes from adapters to engines that already exist (`DBOSRuntime` and `TemporalRuntime`). The optional `serve` module ships one simple queue, `SQLiteDispatcher`, and a worker for it, so that a factory can be served without writing a queue. It never retries, and it holds no workflow state beyond one row per job.
 - **An agent framework.** Pydantic AI is the agent framework. This library is the layer above it.
 - **Self-modifying factories.** A factory may propose a change to a methodology from what it has learned. It does not apply one without a person.
 

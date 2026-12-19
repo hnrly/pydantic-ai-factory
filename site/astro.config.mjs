@@ -16,9 +16,9 @@ export default defineConfig({
     mermaid({ autoTheme: true }),
     starlight({
       title: 'Pydantic AI Factory',
-      description: 'Composable, evidence-driven AI factories built on Pydantic AI.',
+      description: 'Typed, durable AI factories that prove their work. Built on Pydantic AI.',
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/hnrly/pydantic-ai-factory' }],
-      // hnrly look: tokens in src/styles/hnrly.css, fonts as on hnrly.com.
+      // hnrly look: tokens in src/styles/tokens.css, mapped in src/styles/hnrly.css, fonts as on hnrly.com.
       customCss: ['./src/styles/hnrly.css'],
       components: { Footer: './src/components/Footer.astro' },
       credits: false,
@@ -32,20 +32,20 @@ export default defineConfig({
       markdown: { processedDirs: ['../docs'] },
       // One entry per page. A pull request that adds a page adds its entry here.
       sidebar: [
-        { label: 'Start here', items: [{ label: 'Overview', slug: '' }, 'getting-started'] },
-        { label: 'Concepts', items: ['factories', 'stations', 'agents', 'gates', 'approvals', 'stores', 'missions', 'methodologies'] },
+        { label: 'Start here', items: [{ label: 'Overview', slug: '' }, 'getting-started', 'coding-agent-skills'] },
+        { label: 'Concepts', items: ['factories', 'stations', 'agents', 'gates', 'approvals', 'stores', 'runtime', 'goals', 'methodologies'] },
         {
           label: 'Software Factory',
           items: [
             { label: 'Overview', slug: 'software-factory' },
             'design-station',
-            { label: 'Build (coming soon)', slug: 'build-station' },
-            { label: 'Quality (coming soon)', slug: 'quality-station' },
-            { label: 'Release (coming soon)', slug: 'release-station' },
+            'build-station',
+            'quality-station',
+            'release-station',
           ],
         },
         { label: 'Methodologies', items: ['elephant-goldfish'] },
-        { label: 'Operate', items: ['observability', 'measuring'] },
+        { label: 'Operate', items: ['operating', 'deploying', 'board', 'triggers', 'ofs', 'observability', 'evals', 'measuring'] },
         { label: 'Project', items: ['roadmap', 'decisions', 'contributing'] },
       ],
     }),

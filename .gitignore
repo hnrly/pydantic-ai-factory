@@ -26,6 +26,17 @@ site/dist/
 
 # Local agent tooling and private working notes
 .agents/
+!/.agents/
+/.agents/*
+!/.agents/plugins/
+/.agents/plugins/*
+!/.agents/plugins/marketplace.json
 .claude/
 .factory-internal/
 skills-lock.json
+
+# The board's interface, built from web/board by `npm run build`
+src/pydantic_ai_factory/serve/_static/
+
+# Benchmark runs
+evals-out/
