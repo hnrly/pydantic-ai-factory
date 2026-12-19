@@ -464,6 +464,10 @@ SCRIPTS: dict[str, Script] = {
         "drafter": ["# Support queue\n\nTickets fell from 40 to 31 this week."],
         "checker": ["The figures add up."],
     },
+    "docs/board-access.md": {},
+    "docs/board-queue.md": {},
+    "docs/security.md": {},
+    "docs/schema-migrations.md": {},
     "docs/goals.md": {"designer": [DESIGN], "builder": ["Built index.html."]},
     "docs/elephant-goldfish.md": {
         "designer": [DESIGN, DESIGN_WITH_BLANK],

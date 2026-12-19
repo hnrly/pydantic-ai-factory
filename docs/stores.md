@@ -5,7 +5,7 @@ description: A store keeps everything a factory makes, and every run, so work ca
 
 # Stores
 
-A store keeps two things: the artifacts a factory makes, and the runs that made them. Because everything lives in the store and nothing lives in the factory, a run started in one process can be answered in another, days later.
+A store keeps the artifacts a factory makes and the runs that made them. Nothing lives in the factory, so a run started in one process can be answered in another, days later.
 
 | Store | Keeps things | Use it for |
 |---|---|---|
@@ -17,9 +17,7 @@ A store keeps two things: the artifacts a factory makes, and the runs that made 
 
 ## Artifacts
 
-An artifact is the record of what a station handed on: a design, a review report, an agent's conversation. It is never changed after it is written, and it is named by a digest of its content. That is what lets a person approve one exact design: change a word and it is a different artifact.
-
-Every artifact names what it was made from and which station, run and methodologies made it. So any output can be traced back to the goal that started it.
+An artifact is what a station handed on: a design, a review, an agent's conversation. It never changes, and it is named by a digest of its content, so a person approves one exact design. Each artifact names its inputs and the station, run and methodologies that made it, so any output traces back to its goal.
 
 ```python
 from pydantic_ai import Agent
@@ -39,7 +37,7 @@ print(design.produced_by.station, design.inputs == (run.input_ref,))
 
 ## Runs
 
-`run` and `resume` save the run in the store after every step. Load it again by id:
+`run` and `resume` save the run after every step. Load it again by id:
 
 ```python
 from pydantic_ai import Agent
@@ -57,13 +55,13 @@ print(done.outcome)
 #> passed
 ```
 
-A run read from a store holds its payloads as plain JSON. `factory.resume` reads what it needs from the store with its type, and so can you: `store.get_sync(run.output_ref, str)`.
+A run read from a store holds its payloads as plain JSON. Read one with its type: `store.get_sync(run.output_ref, str)`.
 
-Each save is a compare-and-swap. An answer is saved before any of the work it starts, so if two people answer the same run at once, one wins and the other gets `RunConflict` before anything runs. A design cannot be both approved and rejected, and approved work is never built twice.
+Each save is a compare-and-swap, and an answer is saved before the work it starts. If two people answer at once, one wins and the other gets `RunConflict` before anything runs. So approved work is never built twice.
 
 ## Listing runs
 
-`list_runs` finds runs without knowing their ids. It sorts them by `updated_at`, the time each was last saved, newest first. Pass `order="oldest"` for oldest first. Filters list only some runs, and each one given must match:
+`list_runs` finds runs without knowing their ids. It sorts by `updated_at`, the last save, newest first; `order="oldest"` reverses it. Every filter given must match:
 
 | Filter | Lists only runs |
 |---|---|
@@ -75,7 +73,7 @@ Each save is a compare-and-swap. An answer is saved before any of the work it st
 | `updated_after` | Last saved strictly after this moment. |
 | `updated_before` | Last saved strictly before this moment. With `before_run_id`, a cursor that pages back exactly: see [paging back](#paging-back). |
 
-So the runs that have waited longest for a person are one call away:
+The runs that have waited longest for a person:
 
 ```python
 from pydantic_ai import Agent
@@ -94,13 +92,13 @@ print(len(waiting), waiting[0].run_id == first.run_id, waiting[0].waiting.statio
 #> 1 True designer
 ```
 
-A waiting run's `updated_at` is when it started waiting. Runs saved at the same moment are sorted by `run_id` the same way: newest first puts the last `run_id` first.
+A waiting run's `updated_at` is when it started waiting. Ties are sorted by `run_id` in the same direction.
 
 ### Polling for changes
 
-`updated_after` lets a page that polls ask only for what changed since its last look. Do not pass the time on your own clock when you looked. A save stamps `updated_at` just before it is written, so a save stamped a moment before your look may only become visible after it, and asking from your clock would miss it for ever.
+`updated_after` asks only for what changed since a poller's last look. Do not pass your own clock's time: a save is stamped just before it is written, so it can appear after a look that began later, and you would miss it.
 
-Ask from the newest `updated_at` you have seen instead, less a small overlap, and drop the saves you have already seen. Choose an overlap longer than any save takes; ten seconds is plenty for the stores the library ships. Ask oldest first, so if more runs changed than `limit` allows, the next poll carries on where this one stopped. Both moments must carry a time zone, or `list_runs` raises `ValueError`.
+Ask from the newest `updated_at` you have seen, less an overlap longer than any save takes, and drop saves already seen. Ten seconds is plenty for the shipped stores. Ask oldest first, so a poll cut short by `limit` carries on next time. Both moments need a time zone, or `list_runs` raises `ValueError`.
 
 ```python
 from datetime import datetime, timedelta
@@ -149,7 +147,7 @@ print([run.run_id == second.run_id for run in poller.changed()])
 
 ### Paging back
 
-`updated_before` pages back through older runs. Pass the `updated_at` and the `run_id` of the last run on one page, as `updated_before` and `before_run_id`, to get the next. Together they are a cursor: the next page starts just after that run, so no run saved at the same moment is lost or shown twice. `before_run_id` without `updated_before` raises `ValueError`. Without `before_run_id`, `updated_before` keeps only runs saved strictly before that moment.
+To get the next page, pass the last run's `updated_at` and `run_id` as `updated_before` and `before_run_id`. Together they are a cursor, so no run saved at the same moment is lost or shown twice. `before_run_id` alone raises `ValueError`.
 
 ```python
 from pydantic_ai import Agent
@@ -172,25 +170,25 @@ print(sizes)
 #> [2, 1]
 ```
 
-`limit` caps how many runs come back. It is 50 unless you say otherwise, and it must be between 1 and 1000, or `list_runs` raises `ValueError`. To see more, page back as above.
+`limit` is 50 by default and must be between 1 and 1000, or `list_runs` raises `ValueError`.
 
-`LocalStore` reads every run file to answer. That is quick for the hundreds of runs one machine makes. `SQLiteStore` answers from an index, and puts only the filters you give into its query.
+`LocalStore` reads every run file to answer, which is quick for hundreds of runs. `SQLiteStore` answers from an index.
 
 ## SQLiteStore
 
-`SQLiteStore(path)` keeps artifacts and runs in one SQLite file. It creates the file and its tables the first time it is used. It needs nothing beyond Python's standard library.
+`SQLiteStore(path)` keeps artifacts and runs in one SQLite file, created on first use. It needs only Python's standard library.
 
-Choose it when more than one process on one machine shares the work, such as a web app that answers runs and a worker that does them. The file uses SQLite's write-ahead log, so one process can read while another writes. Choose `LocalStore` when you want to read each run as a plain file, or keep the store on a shared disk.
+Choose it when several processes on one machine share the work, such as a web app and its worker. Its write-ahead log lets one process read while another writes. Choose `LocalStore` to read runs as plain files, or to use a shared disk.
 
-Two processes can save the same run at once. One wins, and the other gets `RunConflict`, as with every store. A save waits up to `busy_timeout` seconds, 5 by default, for another process to finish writing. If it waits longer, it raises `StoreBusy`, which is a kind of `RunConflict`. So `RunConflict` means someone answered first, unless it is a `StoreBusy`, which means try again.
+A save waits up to `busy_timeout` seconds, 5 by default, for another writer. Past that it raises `StoreBusy`, a kind of `RunConflict` that means "try again", not "someone answered first".
 
-The file keeps its schema version, now 2, in SQLite's own `user_version` slot. A file written with another schema version, by another version of the library, is refused with `StoreSchemaMismatch`. Its message names both versions. A file that has the store's tables, `artifacts` or `runs`, but no version is refused the same way. Other tables may share the file: the example app keeps its jobs table there.
+A file from another schema version, or with the store's tables but no version, is refused with `StoreSchemaMismatch`: see [Schema migrations](schema-migrations.md). Other tables may share the file, as the example app's jobs table does.
 
-`SQLiteStore` is for one machine. Do not keep its file on a network share: SQLite's locks are not reliable there.
+Do not keep the file on a network share: SQLite's locks are not reliable there.
 
 ## In a web app
 
-A web app keeps nothing between requests. Each request loads the run, answers it and returns. Give it a store that outlives the process, such as `SQLiteStore`. A `MemoryStore` is lost when the app restarts, and each worker process would have its own. With any web framework, the handler is a few lines:
+A web app keeps nothing between requests, so give it a store that outlives the process, such as `SQLiteStore`. A `MemoryStore` is lost on restart, and each worker process would have its own. With any framework, the handler is a few lines:
 
 ```python
 from pydantic_ai import Agent
@@ -209,13 +207,13 @@ async def approve(run_id: str, user_name: str) -> dict[str, str]:
     return {"outcome": done.outcome}
 ```
 
-A run makes several model requests, so start long runs in a background task and let the client poll for the run.
+A run makes several model requests, so start long runs in a background task and let the client poll.
 
 ## Your own store
 
-A store is any object with the async methods of two protocols: `ArtifactStore` (`put`, `get`, `exists`) and `RunStore` (`get_run`, `put_run`, `list_runs`). It may keep artifacts in one place, such as object storage, and runs in another, such as a database. `pydantic_ai_factory.stores` has helpers that do the integrity checks for you: `encode_artifact` and `decode_artifact` check every artifact against its digest, and `encode_run` and `decode_run` read and write runs.
+A store is any object with the async methods of `ArtifactStore` (`put`, `get`, `exists`) and `RunStore` (`get_run`, `put_run`, `list_runs`). Artifacts and runs may live in different places. In `pydantic_ai_factory.stores`, `encode_artifact` and `decode_artifact` check each artifact against its digest, and `encode_run` and `decode_run` read and write runs.
 
-A store written for version 0.1 must add `list_runs`, with all of its filters and its paging cursor. Every store keeps these rules:
+Every store keeps these rules:
 
 - An artifact comes back from `get` exactly as it was put.
 - `put` refuses an artifact that does not match its digest, and `get` refuses one asked for under the wrong ref. Both raise `ArtifactCorrupt`.
@@ -229,25 +227,4 @@ A store written for version 0.1 must add `list_runs`, with all of its filters an
 - It sorts by `updated_at`, newest first or oldest first, and runs saved at the same moment by `run_id` in the same direction.
 - It returns at most `limit` runs, and raises `ValueError` when `limit` is not between 1 and 1000.
 
-The library's own tests check these rules against every store it ships, in `tests/test_store_contract.py`. Copy them to check your own.
-
-## Schema versioning and migrations
-
-Every stored `Run` and `Artifact` carries an integer `schema_version` (currently `v1` via `RUN_SCHEMA_VERSION` and `ARTIFACT_SCHEMA_VERSION`), `SQLiteStore` records `user_version` (`SQLITE_SCHEMA_VERSION`), and `PostgresStore` records `POSTGRES_SCHEMA_VERSION` in `factory_schema_meta`.
-
-Each store accepts optional `run_migrations` and `artifact_migrations` `SchemaRegistry` instances to upcast older records step by step (`v -> v + 1`) on read while refusing unknown or future versions with `StoreSchemaMismatch`. Content-addressed artifacts always verify their SHA-256 digest against the original stored body before upcasting.
-
-```python
-from pydantic_ai_factory import SchemaRegistry
-
-registry = SchemaRegistry(kind="run", target_version=2).register(
-    1,
-    2,
-    lambda record: {**record, "tags": [*record.get("tags", []), "v2"]},
-    description="tag upgraded runs",
-)
-upgraded = registry.upcast({"schema_version": 1, "tags": []})
-print(upgraded["schema_version"], upgraded["tags"])
-#> 2 ['v2']
-```
-
+`tests/test_store_contract.py` checks these rules against every shipped store. Copy it to check your own.
