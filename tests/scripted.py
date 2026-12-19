@@ -124,6 +124,15 @@ def call(tool: str, **args: Any) -> ModelResponse:
     return ModelResponse(parts=[ToolCallPart(tool, args, f"{tool}-1")])
 
 
+def call_as(call_id: str, tool: str, **args: Any) -> ModelResponse:
+    """A response that calls ``tool`` with ``args`` under its own ``call_id``.
+
+    Coder's ``shell`` reuses the result of a call id it has seen, so two runs of one
+    command need two ids.
+    """
+    return ModelResponse(parts=[ToolCallPart(tool, args, call_id)])
+
+
 def _said(messages: list[ModelMessage]) -> str:
     """Everything the model was sent so far: prompts, tool results and retry prompts."""
     return "\n".join(
@@ -285,6 +294,29 @@ def asking_designer(messages: list[ModelMessage], info: AgentInfo) -> ModelRespo
     return ModelResponse(parts=[TextPart(DESIGN)])
 
 
+LESSON = {
+    "title": "Blank tasks slip through a length check",
+    "category": "pitfall",
+    "symptom": "A task of only spaces appears in the list.",
+    "root_cause": "The form checked len(text) > 0, and spaces have length.",
+    "prevention": "Strip the text before checking that it is empty.",
+    "tags": ["validation", "forms"],
+}
+TASKS_TEST = (
+    "from tasks import add\n\n\n"
+    "def test_a_blank_task_is_not_added():\n"
+    "    assert add([], '  ') == []\n"
+)
+TASKS_BUGGY = "def add(tasks, text):\n    return tasks + [text]\n"
+TASKS = "def add(tasks, text):\n    return tasks + [text] if text.strip() else tasks\n"
+BUILT = {"summary": "Added tasks.add, which ignores blank tasks."}
+
+
+def _handoff(summary: str, completed: list[str], remaining: list[str]) -> ModelResponse:
+    note = {"summary": summary, "completed": completed, "remaining": remaining}
+    return call("record_handoff", handoff={**note, "complete": not remaining})
+
+
 SCRIPTS: dict[str, Script] = {
     "docs/getting-started.md": {
         "designer": [DESIGN],
@@ -338,6 +370,35 @@ SCRIPTS: dict[str, Script] = {
                 "summary": DESIGN_WITH_BLANK,
                 "acceptance_criteria": [SCENARIO],
             },
+        ],
+    },
+    "docs/compound-learning.md": {
+        "fixer": [call("record_learning", entry=LESSON), "Blank tasks are no longer added."],
+    },
+    "docs/fresh-context-loop.md": {
+        "writer": [
+            _handoff("Wrote part 1.", ["Part 1"], ["Part 2"]),
+            "Part 1.",
+            _handoff("Wrote part 2.", ["Part 1", "Part 2"], []),
+            "Parts 1 and 2.",
+        ],
+        "worker": [_handoff("Wrote add and tick.", ["add", "tick"], []), "Done."],
+    },
+    "docs/inner-loop-validation.md": {
+        "builder": [
+            call_as("write-1", "write_file", path="tasks.py", content=TASKS_BUGGY),
+            {"summary": "Added tasks.add."},
+            call_as("write-2", "write_file", path="tasks.py", content=TASKS),
+            BUILT,
+        ],
+    },
+    "docs/test-driven.md": {
+        "builder": [
+            call_as("write-1", "write_file", path="test_tasks.py", content=TASKS_TEST),
+            call_as("shell-1", "shell", command="python -m pytest -q"),
+            call_as("write-2", "write_file", path="tasks.py", content=TASKS),
+            call_as("shell-2", "shell", command="python -m pytest -q"),
+            BUILT,
         ],
     },
     "docs/software-factory.md": SOFTWARE,
