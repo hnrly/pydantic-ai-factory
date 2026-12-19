@@ -317,6 +317,75 @@ def _handoff(summary: str, completed: list[str], remaining: list[str]) -> ModelR
     return call("record_handoff", handoff={**note, "complete": not remaining})
 
 
+ADDED_TASK = {
+    "criterion": "A task typed and entered appears in the list.",
+    "satisfied": True,
+    "evidence": "test_adding_a_task_shows_it",
+}
+KEPT_TICK = {
+    "criterion": "Ticked tasks stay ticked after a reload.",
+    "satisfied": True,
+    "evidence": "test_a_ticked_task_survives_a_reload",
+}
+"""The spec-driven builder's coverage of the to-do list's two acceptance criteria."""
+
+
+def _hypothesis(guess: str, probe: str, seen: str, *, confirmed: bool) -> dict[str, Any]:
+    return {"hypothesis": guess, "experiment": probe, "observed": seen, "confirmed": confirmed}
+
+
+CASE_BUG = {
+    "reproduction": "uv run pytest tests/test_auth.py::test_refresh_mixed_case_email -q",
+    "root_cause": "The lookup key was not lowercased, but the stored key was.",
+    "hypotheses": [
+        _hypothesis(
+            "The token has expired because of clock skew.",
+            "Print both times' time zones.",
+            "Both are UTC, and the token has five minutes left.",
+            confirmed=False,
+        ),
+        _hypothesis(
+            "The lookup key and the stored key differ in case.",
+            "Log both keys.",
+            "The stored key is lowercase; the lookup key is not.",
+            confirmed=True,
+        ),
+    ],
+    "regression_test": "tests/test_auth.py::test_refresh_mixed_case_email",
+    "fix_summary": "Lowercase the lookup key.",
+}
+"""The systematic debugger's report: one rejected guess, then the confirmed cause."""
+
+LOST_TASK = {
+    "reproduction": "Save 100 tasks in a loop; about one is lost.",
+    "hypotheses": [
+        _hypothesis(
+            "A race between two saves.", "Save one at a time.", "Still lost.", confirmed=False
+        ),
+        _hypothesis(
+            "The list is full.", "Save into an empty list.", "Still lost.", confirmed=False
+        ),
+        _hypothesis("The key collides.", "Log every key.", "All unique.", confirmed=False),
+    ],
+}
+"""A debugging report with three rejected guesses and no cause, which escalates."""
+
+TIDIED = {
+    "reviewed_files": ["app.js"],
+    "changes": [
+        {
+            "path": "app.js",
+            "kind": "flatten_nesting",
+            "before_summary": "Three nested ifs in addTask.",
+            "after_summary": "Early returns for a blank or duplicate task.",
+        }
+    ],
+    "verification_command": "npm test",
+    "verification_passed": True,
+}
+"""The code simplifier's report: one file, one change, tests passing."""
+
+
 SCRIPTS: dict[str, Script] = {
     "docs/getting-started.md": {
         "designer": [DESIGN],
@@ -399,6 +468,38 @@ SCRIPTS: dict[str, Script] = {
             call_as("write-2", "write_file", path="tasks.py", content=TASKS),
             call_as("shell-2", "shell", command="python -m pytest -q"),
             BUILT,
+        ],
+    },
+    "docs/spec-driven.md": {
+        "builder": [
+            call("record_spec_coverage", criteria=[ADDED_TASK, {**KEPT_TICK, "satisfied": False}]),
+            "Built index.html.",
+            call("record_spec_coverage", criteria=[ADDED_TASK, KEPT_TICK]),
+            "Built index.html.",
+        ],
+    },
+    "docs/systematic-debugging.md": {
+        "debugger": [
+            "Patched the comparison.",
+            call("record_debugging_report", report=CASE_BUG),
+            "Fixed: the lookup key is now lowercased.",
+        ],
+        "stuck-debugger": [
+            call("record_debugging_report", report=LOST_TASK),
+            "I could not find the cause.",
+        ],
+    },
+    "docs/code-simplification.md": {
+        "simplifier": [
+            call("record_simplification_report", report=TIDIED),
+            "Simplified app.js.",
+        ],
+        "late-editor": [
+            call("record_simplification_report", report=TIDIED),
+            call("edit_file", path="app.js", content="// tidied\n"),
+            "Simplified app.js.",
+            call("record_simplification_report", report=TIDIED),
+            "Simplified app.js.",
         ],
     },
     "docs/software-factory.md": SOFTWARE,
