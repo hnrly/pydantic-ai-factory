@@ -98,7 +98,7 @@ print(store.get_run_sync(job.run_id).outcome)
 #> waiting
 ```
 
-The web process talks to its queue only through the `Dispatcher` protocol: it queues starts and answers, and reads jobs back. You may already have a queue, such as Celery, a cloud task queue or a durable engine. `board_app` takes any `Dispatcher`, so a dispatcher of your own can put the same jobs on it, and the board works unchanged. But `work` drives only `SQLiteDispatcher`, so a dispatcher of your own needs a worker of your own, which claims its jobs and runs or resumes the factory. [Decisions](decisions.md#the-core-defines-a-dispatcher-and-serve-ships-one-simple-queue) says why the core defines the seam and ships one simple queue.
+The web process talks to its queue only through the `Dispatcher` protocol: it queues starts and answers, and reads jobs back. You may already have a queue, such as Celery, a cloud task queue or a durable engine. `board_app` takes any `Dispatcher`, so a dispatcher of your own can put the same jobs on it, and the board works unchanged. But `work` drives only `SQLiteDispatcher`, so a dispatcher of your own needs a worker of your own, which claims its jobs and runs or resumes the factory. [Decisions](project/decisions.md#the-core-defines-a-dispatcher-and-serve-ships-one-simple-queue) says why the core defines the seam and ships one simple queue.
 
 ## Who answered
 
@@ -181,4 +181,4 @@ Answer those with the factory that is running now, then deploy. The board shows 
 
 A run is saved between stations, not during one. If the worker dies part-way through a station, the run stays saved as `"running"` and stops changing. The worker's claim on its job then lapses, two minutes after its last renewal by default, and the board shows the card in Stopped, marked stalled.
 
-A stalled run cannot be carried on yet. Carrying on a run that stopped part-way needs [durable runs](roadmap.md#next), which are on the roadmap. Until then, a person presses "Start again" on the card. The board ends the old run with `factory.abandon` and starts the goal again as a new run. [Stalled runs on the board](operating.md#stalled-runs-on-the-board) says what that keeps and what it loses.
+A stalled run cannot be carried on yet. Carrying on a run that stopped part-way needs [durable runs](project/roadmap.md#next), which are on the roadmap. Until then, a person presses "Start again" on the card. The board ends the old run with `factory.abandon` and starts the goal again as a new run. [Stalled runs on the board](operating.md#stalled-runs-on-the-board) says what that keeps and what it loses.

@@ -85,4 +85,4 @@ print(learn.name, learn.version)
 
 ## In the software factory
 
-The [software factory's](software-factory.md#composable-methodology-packs) `compound()` pack puts it on the Quality station; pass `compound(lessons_dir=...)` to keep lessons between runs. See [Methodologies](methodologies.md) for the others.
+The [software factory's](packs.md) `compound()` pack puts it on the Quality station; pass `compound(lessons_dir=...)` to keep lessons between runs. See [Methodologies](methodologies.md) for the others.

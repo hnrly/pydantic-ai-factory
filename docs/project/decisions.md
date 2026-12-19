@@ -7,7 +7,7 @@ description: The design decisions behind Pydantic AI Factory, with the reason fo
 
 This page records the decisions that shape the library and why each was made. Where there was a real alternative, it says what was turned down. They were settled before any code was written, so that the foundations are designed whole. A decision here is not rewritten later. If one changes, a new entry replaces it and says so.
 
-The words used below each have a page under Concepts, starting with [factories](factories.md).
+The words used below each have a page under Concepts, starting with [factories](../factories.md).
 
 ## The core has no durability engine
 
@@ -111,7 +111,7 @@ The words used below each have a page under Concepts, starting with [factories](
 
 ## A contest that cites what anyone can check may settle a finding
 
-**Decided.** The `contest` tool takes `cites`: `path:symbol` for code, or `field:name` for a part of the author's output. Code checks the citation: that the field is on the output, or that the path exists in the run's workspace. With `ElephantGoldfish(settle_contests=True)`, a contest whose citation checks out settles its finding without a person. A settled finding stays settled: a later finding from the same goldfish with the same `where` and `kind` is settled at once and is not sent to the author again. Escalations always go to a person. The core default is unchanged: `settle_contests=False`, so every contest still goes to a person unless you choose otherwise. This narrows the rule in [Elephant Goldfish](elephant-goldfish.md#findings-and-answers) that code never waves a contested finding through, for those who choose it.
+**Decided.** The `contest` tool takes `cites`: `path:symbol` for code, or `field:name` for a part of the author's output. Code checks the citation: that the field is on the output, or that the path exists in the run's workspace. With `ElephantGoldfish(settle_contests=True)`, a contest whose citation checks out settles its finding without a person. A settled finding stays settled: a later finding from the same goldfish with the same `where` and `kind` is settled at once and is not sent to the author again. Escalations always go to a person. The core default is unchanged: `settle_contests=False`, so every contest still goes to a person unless you choose otherwise. This narrows the rule in [Elephant Goldfish](../elephant-goldfish.md#findings-and-answers) that code never waves a contested finding through, for those who choose it.
 
 **Why.** A contest that cites a file anyone can open, or a field anyone can read, should not stop a run for a question code can answer. Code checks the citation, so a model never decides the gate. Keeping the old default means other users see no change unless they choose it.
 
@@ -163,7 +163,7 @@ The words used below each have a page under Concepts, starting with [factories](
 
 **Decided.** Every store must list its runs. `list_runs` is part of the `RunStore` protocol, filtered by outcome or factory and sorted by when each run last changed. A queue of work, and the worker that takes from it, belong to the deployment, not the library.
 
-**Why.** Every application that operates a factory needs to find the runs waiting for a person, and before, each had to keep its own index of run ids beside the store. A store that cannot list its runs is a store nobody can operate. A queue is different: teams already have one, and the right choice depends on where they deploy. The library gives every process what it needs to share the work instead: a store any process can open, `list_runs`, and `run_id=` to name a run before it starts. The example on [Deploying a factory](deploying.md) keeps its queue in a table of its own, in the same file as its store.
+**Why.** Every application that operates a factory needs to find the runs waiting for a person, and before, each had to keep its own index of run ids beside the store. A store that cannot list its runs is a store nobody can operate. A queue is different: teams already have one, and the right choice depends on where they deploy. The library gives every process what it needs to share the work instead: a store any process can open, `list_runs`, and `run_id=` to name a run before it starts. The example on [Deploying a factory](../deploying.md) keeps its queue in a table of its own, in the same file as its store.
 
 **Rejected.** A separate, optional protocol for listing, which would have kept stores written for 0.1 working but let a store opt out of being operated. Also rejected: a queued state on a run and a call to claim it in the library. That starts the library down the road to a workflow engine, which the [roadmap](roadmap.md#not-planned) rules out. Durable runs may revisit it.
 
@@ -187,7 +187,7 @@ The words used below each have a page under Concepts, starting with [factories](
 
 ## Factories and stations are measured by one framework, and each domain brings a suite
 
-**Decided.** The evaluation framework lives in its own distribution, `pydantic-ai-factory-evals` (imported as [`pydantic_ai_factory_evals`](evals.md), bridged by the core `[evals]` meta-extra). It measures any factory or any station through one port contract, a simulated stakeholder and plain-code grading, on Pydantic Evals: each arm is a `Dataset`, each run is graded by an `Evaluator`, the checklist is read by Pydantic Evals' own judge, and the report evaluators give the success rate and reliability. A station is run inside a factory of that one station, so there is one resume loop. Claude Code is a baseline any suite can compare with. A domain brings a suite: its cases, its arms, its words and its scorecard. Software Factory Evals is the first, in `evals/design/`, and is never published. The framework's outcome names are generic, such as `verified` and `failure`, and a suite labels them.
+**Decided.** The evaluation framework lives in its own distribution, `pydantic-ai-factory-evals` (imported as [`pydantic_ai_factory_evals`](../evals.md), bridged by the core `[evals]` meta-extra). It measures any factory or any station through one port contract, a simulated stakeholder and plain-code grading, on Pydantic Evals: each arm is a `Dataset`, each run is graded by an `Evaluator`, the checklist is read by Pydantic Evals' own judge, and the report evaluators give the success rate and reliability. A station is run inside a factory of that one station, so there is one resume loop. Claude Code is a baseline any suite can compare with. A domain brings a suite: its cases, its arms, its words and its scorecard. Software Factory Evals is the first, in `evals/design/`, and is never published. The framework's outcome names are generic, such as `verified` and `failure`, and a suite labels them.
 
 **Why.** The first benchmark was written around a design document, so nothing in it could measure a Build or Quality station, or a factory of someone else's. Most of it was already generic: the ports, the stakeholder, the grading rules and the statistics. Keeping one framework means every suite is graded by the same rules, and the core still holds no software words.
 

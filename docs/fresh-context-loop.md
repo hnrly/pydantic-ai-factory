@@ -83,4 +83,4 @@ Pass `skills_dir=` a folder of skills, or a list of folders. A skill there named
 
 ## In the software factory
 
-No [software factory](software-factory.md#composable-methodology-packs) pack uses it. Add it to a station with `methods=`, or call `run_loop` yourself. See [Methodologies](methodologies.md) for the others.
+No [software factory](packs.md) pack uses it. Add it to a station with `methods=`, or call `run_loop` yourself. See [Methodologies](methodologies.md) for the others.

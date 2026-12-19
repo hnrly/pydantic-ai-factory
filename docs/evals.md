@@ -13,7 +13,7 @@ It is built on `pydantic-evals`, the evaluation library that comes with [Pydanti
 pip install "pydantic-ai-factory-evals"
 ```
 
-[Software Factory Evals](measuring.md) is the first suite. It measures the software factory's Design station against Claude Code.
+[Software Factory Evals](project/measuring.md) is the first suite. It measures the software factory's Design station against Claude Code.
 
 ## How a run works
 

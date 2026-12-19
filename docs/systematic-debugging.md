@@ -86,4 +86,4 @@ The bundled `systematic-debugging` skill sets out four phases: find the root cau
 
 ## Packs that use it
 
-`superpowers()` and `bug_fix()` put it on the Build station. See [the software factory](software-factory.md#composable-methodology-packs), or pass `--methodology superpowers` or `--methodology bug-fix` on the command line.
+`superpowers()` and `bug_fix()` put it on the Build station. See [the software factory](packs.md), or pass `--methodology superpowers` or `--methodology bug-fix` on the command line.

@@ -92,4 +92,4 @@ The bundled `code-simplification` skill tells the agent to remove dead code, fla
 
 ## Packs that use it
 
-`compound()` and `rigorous()` put it on the Build station. See [the software factory](software-factory.md#composable-methodology-packs), or pass `--methodology compound` or `--methodology rigorous` on the command line.
+`compound()` and `rigorous()` put it on the Build station. See [the software factory](packs.md), or pass `--methodology compound` or `--methodology rigorous` on the command line.

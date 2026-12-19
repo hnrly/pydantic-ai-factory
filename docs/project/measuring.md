@@ -7,7 +7,7 @@ description: Software Factory Evals, a benchmark of the design session, run on t
 
 A factory, or a methodology inside one, is a claim: work done this way comes out better. Software Factory Evals tests that claim on the first thing any software work does, the design. It gives a system a vague request and a repository, lets it question a simulated stakeholder who knows what the request leaves out, and grades what it delivers with plain code. It runs the factory and a stock coding tool, Claude Code, through the same three ports, so their results can be compared.
 
-The benchmark is a suite of the library's [evaluation framework](evals.md), which measures any factory or station and is built on `pydantic-evals`, the evaluation library that comes with [Pydantic AI](https://pydantic.dev/docs/ai/). The suite itself lives in the repository's `evals/design/` folder and is not part of either installed package. This page says what it measures, how far its numbers go, how to run it, and how a run is graded.
+The benchmark is a suite of the library's [evaluation framework](../evals.md), which measures any factory or station and is built on `pydantic-evals`, the evaluation library that comes with [Pydantic AI](https://pydantic.dev/docs/ai/). The suite itself lives in the repository's `evals/design/` folder and is not part of either installed package. This page says what it measures, how far its numbers go, how to run it, and how a run is graded.
 
 ## What it measures
 
@@ -261,7 +261,7 @@ An arm is one system configuration run on every case. Every arm gets the same re
 | Arm | System | Runs |
 |---|---|---|
 | `claude-code` | Vanilla Claude Code without a terminal, with its read tools `Read`, `Grep` and `Glob` and the two port tools, served to it as an MCP server. It loads the repository's project settings only, never a user's own | On the pinned model only, in a container |
-| `factory` | The shipped `SoftwareFactory(model, workspace=...)`, unchanged: the [Design station](design-station.md) with [Elephant Goldfish](elephant-goldfish.md)'s independent review | Offline on the scripted designer, or on a real model, in a container |
+| `factory` | The shipped `SoftwareFactory(model, workspace=...)`, unchanged: the [Design station](../design-station.md) with [Elephant Goldfish](../elephant-goldfish.md)'s independent review | Offline on the scripted designer, or on a real model, in a container |
 | `factory-simple` | The simple designer: the same factory with `design=design_station(model, method=ElephantGoldfish(goldfish=()), workspace=...)`. The same designer, instructions, skills, design shape, questions in rounds and gate, with only the review left out | As `factory` |
 
 The primary comparison is `factory` against `claude-code`. `factory` against `factory-simple` is the ablation: it measures what independent review adds, with everything else held equal.
@@ -270,4 +270,4 @@ The factory's own approval waits are answered by the adapter, as a person who ac
 
 The four `scripted-` arms are the test fixtures shown above. They are built from the fact sheet, run only offline and are never reported.
 
-The arms are built from the framework's systems: `FactorySystem` for the two factory arms and `ClaudeCodeSystem` for Claude Code. To plug in another system, see [Measuring factories and stations](evals.md#plug-in-a-system). In this suite only `evals/design/arms.py` imports the factory.
+The arms are built from the framework's systems: `FactorySystem` for the two factory arms and `ClaudeCodeSystem` for Claude Code. To plug in another system, see [Measuring factories and stations](../evals.md#plug-in-a-system). In this suite only `evals/design/arms.py` imports the factory.

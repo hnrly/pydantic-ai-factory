@@ -7,7 +7,7 @@ description: A methodology is a capability whose work the factory can check.
 
 A [capability](https://pydantic.dev/docs/ai/capabilities/) changes what an agent does: it can give the agent tools, instructions and hooks. A methodology is a capability that can also be checked. While the agent works, it records evidence of what it did. A [gate](gates.md) then reads that evidence and decides whether the method was really followed.
 
-That is the whole difference. On an agent of its own, a methodology behaves exactly like any other capability. Inside a [station](stations.md), the factory stores its evidence, runs its gate, and stamps its name and version on every record. To compare a factory with a coding tool, or a methodology with doing without it, see [Measuring](measuring.md).
+That is the whole difference. On an agent of its own, a methodology behaves exactly like any other capability. Inside a [station](stations.md), the factory stores its evidence, runs its gate, and stamps its name and version on every record. To compare a factory with a coding tool, or a methodology with doing without it, see [Measuring](project/measuring.md).
 
 Methodologies here are established ways of working with a name and a history outside this library. A one-off check, such as "the design mentions blank tasks", is a gate, not a methodology.
 
@@ -155,7 +155,7 @@ The experimental software package, `pydantic_ai_factory_software.methodologies`,
 | [`SystematicDebugging`](systematic-debugging.md) | Find the root cause before it fixes a bug. |
 | [`CodeSimplification`](code-simplification.md) | Simplify the code it changed without changing what it does. |
 
-The software factory combines these into packs, such as `superpowers()` or `rigorous()`. [The software factory](software-factory.md#composable-methodology-packs) lists what each pack puts on each station.
+The software factory combines these into packs, such as `superpowers()` or `rigorous()`. [The software factory](packs.md) lists what each pack puts on each station.
 
 ```python
 from pydantic_ai_factory.methodologies import (

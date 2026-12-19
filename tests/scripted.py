@@ -563,8 +563,9 @@ SCRIPTS: dict[str, Script] = {
         ],
     },
     "docs/software-factory.md": SOFTWARE,
+    "docs/packs.md": SOFTWARE,
     "docs/design-station.md": SOFTWARE,
-    "docs/measuring.md": {},
+    "docs/project/measuring.md": {},
     "docs/evals.md": {},
     "README.md": {
         **SOFTWARE,

@@ -1,6 +1,6 @@
 # Working on Pydantic AI Factory
 
-This file tells a coding agent, or a new contributor, how to work here. The library builds AI factories on Pydantic AI. It is delivered as small stacked pull requests, each readable on its own. Read the [README](README.md) and [Contributing](docs/contributing.md) first, then the docs page for the layer you are changing.
+This file tells a coding agent, or a new contributor, how to work here. The library builds AI factories on Pydantic AI. It is delivered as small stacked pull requests, each readable on its own. Read the [README](README.md) and [Contributing](docs/project/contributing.md) first, then the docs page for the layer you are changing.
 
 ## The shape of the code
 
