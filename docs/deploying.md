@@ -7,7 +7,7 @@ description: How to run a factory as a service, with a web process that holds no
 
 Deploying a factory means running it for other people, not from your own Python session. People start goals and answer waiting runs from a web page, and the work happens somewhere else. This page explains how that work is split between two processes, which store to choose, how the queue between them works, who the person answering is, and what to watch when you change the factory.
 
-The library does the serving for you. `board_app` and `work`, in `pydantic_ai_factory.serve`, give you the web process, its API, the board and the worker, from [one short file](board.md#one-file-serves-a-factory). [The software factory example](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/software-factory-app) is that file for the software factory. [Operating a factory](operating.md) covers the day-to-day work once it runs.
+The library does the serving for you. `board_app` and `work`, in `pydantic_ai_factory.serve`, give you the web process, its API, the board and the worker, from [one short file](board.md#one-file-serves-a-factory). [The software factory example](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/software-factory-app) is that file for the software factory. [Running in production](operating.md) covers the day-to-day work once it runs.
 
 ## Two processes
 
@@ -175,7 +175,7 @@ print(len(stranded))
 #> 1
 ```
 
-Answer those with the factory that is running now, then deploy. The board shows any run left behind in Stopped, marked as an earlier version, with no answers to give. If such a run is still running or waiting, the board offers "Start again", which begins its goal again on the new shape. [Operating a factory](operating.md#before-changing-a-factorys-shape) shows the refusal.
+Answer those with the factory that is running now, then deploy. The board shows any run left behind in Stopped, marked as an earlier version, with no answers to give. If such a run is still running or waiting, the board offers "Start again", which begins its goal again on the new shape. [Running in production](operating.md#before-changing-a-factorys-shape) shows the refusal.
 
 ## Stalled runs
 

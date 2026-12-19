@@ -57,4 +57,4 @@ All four are async.
 
 So a queue that spans machines can serve the same board unchanged. But `work` drives only `SQLiteDispatcher`. A dispatcher of your own needs a worker of your own, which claims its jobs and runs or resumes the factory.
 
-[Decisions](decisions.md#the-core-defines-a-dispatcher-and-serve-ships-one-simple-queue) says why the core defines this seam and ships one simple queue.
+[Decisions](project/decisions.md#the-core-defines-a-dispatcher-and-serve-ships-one-simple-queue) says why the core defines this seam and ships one simple queue.

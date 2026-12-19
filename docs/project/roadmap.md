@@ -22,8 +22,8 @@ The `0.4.0` pre-release covers the generic core, durable runtimes, production st
 | Commit to a goal, or turn webhooks, cron schedules, GitHub, and Slack events into typed signals | [Goals and signals](../goals.md), [Triggers](../triggers.md) |
 | Load and export Warp Open Factory Spec directories and `factory.yaml` definitions | [Open Factory Spec](../ofs.md) |
 | Write a way of working as a capability (Elephant Goldfish, Compartmentalized Review, Holdout Verification, Adversarial Refinement, Verification Before Completion, Compound Learning, Fresh Context Loop) | [Methodologies](../methodologies.md), [Elephant Goldfish](../elephant-goldfish.md) |
-| Serve a multi-tenant web board with live SSE, RBAC, cost badges, and default secret redaction | [Serving a factory as a board](../board.md), [Operating a factory](../operating.md) |
-| See a run as an OpenTelemetry trace and run a 100-run concurrent load test | [Observability](../observability.md), [Operating a factory](../operating.md) |
+| Serve a multi-tenant web board with live SSE, RBAC, cost badges, and default secret redaction | [Serving a board](../board.md), [Board access](../board-access.md), [Security](../security.md) |
+| See a run as an OpenTelemetry trace and run a 100-run concurrent load test | [Observability](../observability.md), [Running in production](../operating.md) |
 | Measure factories with Git-SHA replay benchmarks, Pareto frontiers, and continuous production scorers | [Measuring factories and stations](../evals.md), [Software Factory Evals](measuring.md) |
 
 ## Next

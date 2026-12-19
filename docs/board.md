@@ -167,7 +167,7 @@ A card in Stopped offers "Start again", once. It queues a new run of the same go
 
 A stalled run may still be saved as running. Start again first ends it with [`factory.abandon`](factories.md#ending-a-run-that-is-stuck), as `"errored"`, with "Started again by" and the person's name. The panel warns that the worker may only be slow, and offers Keep waiting. A slow worker's next save then fails, so nothing it does reaches the store.
 
-- **The new run begins at the first station.** Carrying on part-way needs [durable runs](roadmap.md#next).
+- **The new run begins at the first station.** Carrying on part-way needs [durable runs](project/roadmap.md#next).
 - **Earlier answers stay on the old run.**
 - **A duplicate is possible.** A worker that stalled before saving any run has nothing to conflict with. If it was only slow, it saves its run beside the new one.
 

@@ -197,7 +197,7 @@ for run in stalled_runs(store, now=later):
 
 [`factory.abandon`](factories.md#ending-a-run-that-is-stuck) ends a stalled run as `"errored"` with your reason. If its worker was only slow, the worker's next save gets `RunConflict`, so nothing it does reaches the store.
 
-A stalled run cannot be resumed: `factory.resume` carries on only a run waiting for a person. Carrying on part-way needs [durable runs](roadmap.md#next). Until then, start the goal again as a new run.
+A stalled run cannot be resumed: `factory.resume` carries on only a run waiting for a person. Carrying on part-way needs [durable runs](project/roadmap.md#next). Until then, start the goal again as a new run.
 
 ### Stalled runs on the board
 
