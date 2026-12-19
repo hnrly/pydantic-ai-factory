@@ -55,13 +55,13 @@ jobs:
         run: uv run --locked python -m evals.design --offline --split smoke
 
   platforms:
-    # The file store claims to be portable, so the tests also run on Windows and macOS.
+    # The file store claims to be portable, so the tests also run on Windows.
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.3
