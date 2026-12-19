@@ -2,6 +2,12 @@
 
 Every change a user can see is listed here, newest first.
 
+## Unreleased
+
+### Documentation
+
+- Give each of the twelve built-in methodologies its own page, with a runnable example, the evidence it records, what its gate checks and its settings, and list what each software methodology pack puts on each station.
+
 ## 0.4.0 (2026-12-18)
 
 ### Breaking changes

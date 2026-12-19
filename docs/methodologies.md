@@ -133,16 +133,29 @@ One methodology object serves every run. If yours keeps state during a run, retu
 
 Every built-in methodology ships with a deepened `SKILL.md` (with `when_to_use` frontmatter, Iron Laws, and anti-rationalization tables) plus progressive `references/` guides loaded on demand via `importlib.resources` and `read_files=True` — no `skills_dir` setup required. Pass `skills_dir=...` to any methodology (or call `load_layered_skills`) to layer your own project overrides on top of the packaged defaults.
 
-Alongside [Elephant Goldfish](elephant-goldfish.md), `pydantic_ai_factory.methodologies` ships six more domain-agnostic methodologies:
+`pydantic_ai_factory.methodologies` ships seven methodologies that work in any domain. Each has its own page.
 
-- **`CompartmentalizedReview`** runs three isolated, read-only review stages sequentially (`general`, `domain_skills`, `team_rules`) with a fixed `Budget` enforced by `BudgetGuard`, then applies deterministic scope filtering, deduplication, and severity ranking. Its plain-code gate passes only when all stages complete and zero blocking (`critical` or `high`) findings remain.
-- **`HoldoutVerification`** runs hidden `HoldoutScenario` checks outside the worker agent's context after output validation, records a `HoldoutReport`, and rejects failed or flaky scenarios in plain code without leaking scenario details to the producer.
-- **`AdversarialRefinement`** runs blind Generator-Adversary replay trials over positive and negative `AdversarialCase` fixtures and gates on clean adversarial verdicts.
-- **`VerificationBeforeCompletion`** requires fresh verification evidence before a station can finish, automatically invalidating prior checks whenever a mutating tool runs (`DEFAULT_MUTATING_TOOL_PATTERNS`).
-- **`CompoundLearning`** captures structured `LearningEntry` records and indexes them into a cross-run Markdown archive so later runs benefit from verified lessons.
-- **`FreshContextLoop`** runs bounded fresh-context iterations separated by structured `HandoffNote` state so long-running repair loops do not accumulate stale context.
+| Methodology | What it makes the agent do |
+|---|---|
+| [`ElephantGoldfish`](elephant-goldfish.md) | Revise its work until fresh reviewers, who see only the work, find nothing blocking. |
+| [`CompartmentalizedReview`](compartmentalized-review.md) | Pass review stages that each run in isolation, read-only, within a fixed budget. |
+| [`HoldoutVerification`](holdout-verification.md) | Pass hidden scenarios it never sees. |
+| [`AdversarialRefinement`](adversarial-refinement.md) | Write rules that a blind adversary cannot break on known good and bad cases. |
+| [`VerificationBeforeCompletion`](verification-before-completion.md) | Show fresh verification before it finishes, run again after every change. |
+| [`CompoundLearning`](compound-learning.md) | Record lessons that later runs can read. |
+| [`FreshContextLoop`](fresh-context-loop.md) | Work in bounded rounds, each with a fresh context and a handoff note. |
 
-The experimental software package (`pydantic_ai_factory_software.methodologies`) re-exports all seven core methodologies and adds five SDLC methodologies — `InnerLoopValidation`, `TestDriven`, `SpecDriven(constitution=..., delta_mode=...)`, `SystematicDebugging`, and `CodeSimplification` — composable via `SoftwareMethodologies` packs. See [The software factory](software-factory.md) and [Build station](build-station.md).
+The experimental software package, `pydantic_ai_factory_software.methodologies`, re-exports all seven and adds five for writing software.
+
+| Methodology | What it makes the agent do |
+|---|---|
+| [`InnerLoopValidation`](inner-loop-validation.md) | Run the project's own checks, such as tests and linters, while it works. |
+| [`TestDriven`](test-driven.md) | Write a failing test before the code that makes it pass. |
+| [`SpecDriven`](spec-driven.md) | Trace its work to a specification and the project's constitution. |
+| [`SystematicDebugging`](systematic-debugging.md) | Find the root cause before it fixes a bug. |
+| [`CodeSimplification`](code-simplification.md) | Simplify the code it changed without changing what it does. |
+
+The software factory combines these into packs, such as `superpowers()` or `rigorous()`. [The software factory](software-factory.md#composable-methodology-packs) lists what each pack puts on each station.
 
 ```python
 from pydantic_ai_factory.methodologies import (
