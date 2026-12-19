@@ -104,7 +104,7 @@ The web process talks to its queue only through the `Dispatcher` protocol: it qu
 
 Every answer records who gave it, in `by`. On the board, `by` is the name the person gives on the board's first screen. It is a name, not a sign-in: anyone can type any name, and the board says so.
 
-In a real deployment, your sign-in sets `by`. Pass `who=` to `board_app`, and the web process takes the name from the signed-in request, never from the request body. [Who is answering](board.md#who-is-answering) shows how. The answer job carries the name, and the run keeps it:
+In a real deployment, your sign-in sets `by`. Pass `who=` to `board_app`, and the web process takes the name from the signed-in request, never from the request body. [Who is answering](board-access.md#who-is-answering) shows how. The answer job carries the name, and the run keeps it:
 
 ```python
 from pydantic_ai import Agent
