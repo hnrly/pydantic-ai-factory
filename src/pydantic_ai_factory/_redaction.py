@@ -27,6 +27,7 @@ __all__ = [
 ]
 
 REDACTED = "[REDACTED]"
+"""The text that replaces a secret."""
 
 DEFAULT_SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
@@ -62,6 +63,7 @@ DEFAULT_SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@]+:)([^/\s@]+)(@)"),
     ),
 )
+"""The named patterns that find secrets in text, such as API keys and bearer tokens."""
 
 _SCHEME_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-")
 
@@ -137,6 +139,7 @@ DEFAULT_SECRET_KEYS: frozenset[str] = frozenset(
         "authorization",
     }
 )
+"""Field names whose values are always redacted, whatever they hold."""
 
 
 @dataclass(frozen=True)
@@ -204,6 +207,7 @@ class SecretRedactor:
 
 
 DEFAULT_REDACTOR = SecretRedactor()
+"""A `SecretRedactor` with the default patterns and keys."""
 
 
 def redact_text(text: str, *, redactor: SecretRedactor = DEFAULT_REDACTOR) -> str:

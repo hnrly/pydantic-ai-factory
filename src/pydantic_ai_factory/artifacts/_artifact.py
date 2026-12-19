@@ -26,6 +26,7 @@ PayloadT = TypeVar("PayloadT")
 NewPayloadT = TypeVar("NewPayloadT")
 
 SCHEMA_VERSION = 1
+"""The version of the stored artifact format that this release writes."""
 _PLACEHOLDER = "sha256:" + "0" * 64
 
 

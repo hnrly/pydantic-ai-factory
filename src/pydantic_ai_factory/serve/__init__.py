@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from fastapi import FastAPI, Request
 
 WEB_EXTRA = 'pip install "pydantic-ai-factory[web]"'
+"""The command that installs what the board needs, quoted in errors when it is missing."""
 
 
 class BoardUnsupported(FactoryError):

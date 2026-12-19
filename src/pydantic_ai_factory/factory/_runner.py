@@ -85,6 +85,7 @@ class Abandoned(Record):
 
 
 RUN_SCHEMA_VERSION = 1
+"""The version of the stored run format that this release writes."""
 
 
 class Run(Record):
