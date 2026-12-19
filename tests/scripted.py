@@ -285,6 +285,48 @@ def asking_designer(messages: list[ModelMessage], info: AgentInfo) -> ModelRespo
     return ModelResponse(parts=[TextPart(DESIGN)])
 
 
+NOTE = "Release notes: tasks can now be ticked off."
+NOTE_WITH_VERSION = "Release notes for version 0.4.0: tasks can now be ticked off."
+UNDEFINED_TERM = {
+    "severity": "low",
+    "category": "clarity",
+    "message": "It does not say what ticking a task off does.",
+}
+NO_VERSION = {
+    "severity": "high",
+    "category": "team-rule",
+    "message": "The note does not name the version.",
+}
+"""The compartmentalized review page's release note, and what its stages find in it."""
+
+
+def team_rules_stage(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+    """Finds a release note that does not name its version.
+
+    Each review builds its stage agents again, so this reads the work, not a turn count.
+    """
+    work = _said(messages).split("## Work Under Review", 1)[-1].lower()
+    return _output(info, {"findings": [] if "version" in work else [NO_VERSION]})
+
+
+SUMMARY = "Support tickets fell this week."
+SUMMARY_WITH_BOTH = "Support tickets fell from 40 to 31 this week."
+"""The holdout verification page's summaries: the first leaves out the figures."""
+
+BROAD_RULE = "Flag every sentence that contains a number."
+PRECISE_RULE = "Flag a sentence that gives a number with no source in brackets."
+"""The adversarial refinement page's rules: the first also flags sentences that cite one."""
+
+PAGE_TEXT = "Type a task and press Enter to add it."
+PAGE_CHECK = {
+    "claim": "The page explains how to add a task.",
+    "check": "Read the page back.",
+    "observed": "The first line says: Type a task and press Enter to add it.",
+    "passed": True,
+}
+"""The verification before completion page's edit, and the check the writer records."""
+
+
 SCRIPTS: dict[str, Script] = {
     "docs/getting-started.md": {
         "designer": [DESIGN],
@@ -338,6 +380,24 @@ SCRIPTS: dict[str, Script] = {
                 "summary": DESIGN_WITH_BLANK,
                 "acceptance_criteria": [SCENARIO],
             },
+        ],
+    },
+    "docs/compartmentalized-review.md": {
+        "writer": [NOTE, NOTE_WITH_VERSION],
+        "compartmentalized_review_general": [{"findings": []}],
+        "compartmentalized_review_domain_skills": [{"findings": [UNDEFINED_TERM]}],
+        "compartmentalized_review_team_rules": [team_rules_stage],
+    },
+    "docs/holdout-verification.md": {"writer": [SUMMARY, SUMMARY_WITH_BOTH]},
+    "docs/adversarial-refinement.md": {"writer": [BROAD_RULE, PRECISE_RULE]},
+    "docs/verification-before-completion.md": {
+        "writer": [
+            call("update_page", text=PAGE_TEXT),
+            call("record_verification", checks=[PAGE_CHECK]),
+            call("update_page", text=PAGE_TEXT + " Ticked tasks stay ticked."),
+            "The page is updated.",
+            call("record_verification", checks=[PAGE_CHECK]),
+            "The page is updated and checked.",
         ],
     },
     "docs/software-factory.md": SOFTWARE,
