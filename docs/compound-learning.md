@@ -8,6 +8,8 @@ description: The agent records what it learned as a structured lesson, so later 
 Compound Learning has the agent write down what it learned. Each lesson says what you will see, why it happened, and how to prevent it. Saved to a folder, the lessons are listed in the instructions of every later run, so each run makes the next one better.
 
 ```python
+from pathlib import Path
+
 from pydantic_ai import Agent
 
 from pydantic_ai_factory import MemoryStore, station
@@ -25,8 +27,8 @@ print(result.outcome, result.decision.reasons)
 #> passed ('recorded 1 reusable lesson(s)',)
 
 report = store.get_sync(result.evidence[-1], CompoundLearningReport).payload
-print(report.saved_paths)
-#> ('lessons/blank-tasks-slip-through-a-length-check.md',)
+print([Path(path).as_posix() for path in report.saved_paths])
+#> ['lessons/blank-tasks-slip-through-a-length-check.md']
 
 print(CompoundLearning(lessons_dir="lessons").get_instructions())
 """
