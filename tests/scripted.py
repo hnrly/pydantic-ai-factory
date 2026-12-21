@@ -124,6 +124,15 @@ def call(tool: str, **args: Any) -> ModelResponse:
     return ModelResponse(parts=[ToolCallPart(tool, args, f"{tool}-1")])
 
 
+def call_as(call_id: str, tool: str, **args: Any) -> ModelResponse:
+    """A response that calls ``tool`` with ``args`` under its own ``call_id``.
+
+    Coder's ``shell`` reuses the result of a call id it has seen, so two runs of one
+    command need two ids.
+    """
+    return ModelResponse(parts=[ToolCallPart(tool, args, call_id)])
+
+
 def _said(messages: list[ModelMessage]) -> str:
     """Everything the model was sent so far: prompts, tool results and retry prompts."""
     return "\n".join(
@@ -285,6 +294,140 @@ def asking_designer(messages: list[ModelMessage], info: AgentInfo) -> ModelRespo
     return ModelResponse(parts=[TextPart(DESIGN)])
 
 
+LESSON = {
+    "title": "Blank tasks slip through a length check",
+    "category": "pitfall",
+    "symptom": "A task of only spaces appears in the list.",
+    "root_cause": "The form checked len(text) > 0, and spaces have length.",
+    "prevention": "Strip the text before checking that it is empty.",
+    "tags": ["validation", "forms"],
+}
+TASKS_TEST = (
+    "from tasks import add\n\n\n"
+    "def test_a_blank_task_is_not_added():\n"
+    "    assert add([], '  ') == []\n"
+)
+TASKS_BUGGY = "def add(tasks, text):\n    return tasks + [text]\n"
+TASKS = "def add(tasks, text):\n    return tasks + [text] if text.strip() else tasks\n"
+BUILT = {"summary": "Added tasks.add, which ignores blank tasks."}
+
+
+def _handoff(summary: str, completed: list[str], remaining: list[str]) -> ModelResponse:
+    note = {"summary": summary, "completed": completed, "remaining": remaining}
+    return call("record_handoff", handoff={**note, "complete": not remaining})
+
+
+ADDED_TASK = {
+    "criterion": "A task typed and entered appears in the list.",
+    "satisfied": True,
+    "evidence": "test_adding_a_task_shows_it",
+}
+KEPT_TICK = {
+    "criterion": "Ticked tasks stay ticked after a reload.",
+    "satisfied": True,
+    "evidence": "test_a_ticked_task_survives_a_reload",
+}
+"""The spec-driven builder's coverage of the to-do list's two acceptance criteria."""
+
+
+def _hypothesis(guess: str, probe: str, seen: str, *, confirmed: bool) -> dict[str, Any]:
+    return {"hypothesis": guess, "experiment": probe, "observed": seen, "confirmed": confirmed}
+
+
+CASE_BUG = {
+    "reproduction": "uv run pytest tests/test_auth.py::test_refresh_mixed_case_email -q",
+    "root_cause": "The lookup key was not lowercased, but the stored key was.",
+    "hypotheses": [
+        _hypothesis(
+            "The token has expired because of clock skew.",
+            "Print both times' time zones.",
+            "Both are UTC, and the token has five minutes left.",
+            confirmed=False,
+        ),
+        _hypothesis(
+            "The lookup key and the stored key differ in case.",
+            "Log both keys.",
+            "The stored key is lowercase; the lookup key is not.",
+            confirmed=True,
+        ),
+    ],
+    "regression_test": "tests/test_auth.py::test_refresh_mixed_case_email",
+    "fix_summary": "Lowercase the lookup key.",
+}
+"""The systematic debugger's report: one rejected guess, then the confirmed cause."""
+
+LOST_TASK = {
+    "reproduction": "Save 100 tasks in a loop; about one is lost.",
+    "hypotheses": [
+        _hypothesis(
+            "A race between two saves.", "Save one at a time.", "Still lost.", confirmed=False
+        ),
+        _hypothesis(
+            "The list is full.", "Save into an empty list.", "Still lost.", confirmed=False
+        ),
+        _hypothesis("The key collides.", "Log every key.", "All unique.", confirmed=False),
+    ],
+}
+"""A debugging report with three rejected guesses and no cause, which escalates."""
+
+TIDIED = {
+    "reviewed_files": ["app.js"],
+    "changes": [
+        {
+            "path": "app.js",
+            "kind": "flatten_nesting",
+            "before_summary": "Three nested ifs in addTask.",
+            "after_summary": "Early returns for a blank or duplicate task.",
+        }
+    ],
+    "verification_command": "npm test",
+    "verification_passed": True,
+}
+"""The code simplifier's report: one file, one change, tests passing."""
+
+
+NOTE = "Release notes: tasks can now be ticked off."
+NOTE_WITH_VERSION = "Release notes for version 0.4.0: tasks can now be ticked off."
+UNDEFINED_TERM = {
+    "severity": "low",
+    "category": "clarity",
+    "message": "It does not say what ticking a task off does.",
+}
+NO_VERSION = {
+    "severity": "high",
+    "category": "team-rule",
+    "message": "The note does not name the version.",
+}
+"""The compartmentalized review page's release note, and what its stages find in it."""
+
+
+def team_rules_stage(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+    """Finds a release note that does not name its version.
+
+    Each review builds its stage agents again, so this reads the work, not a turn count.
+    """
+    work = _said(messages).split("## Work Under Review", 1)[-1].lower()
+    return _output(info, {"findings": [] if "version" in work else [NO_VERSION]})
+
+
+SUMMARY = "Support tickets fell this week."
+SUMMARY_WITH_BOTH = "Support tickets fell from 40 to 31 this week."
+"""The holdout verification page's summaries: the first leaves out the figures."""
+
+BROAD_RULE = "Flag every sentence that contains a number."
+PRECISE_RULE = "Flag a sentence that gives a number with no source in brackets."
+"""The adversarial refinement page's rules: the first also flags sentences that cite one."""
+
+PAGE_TEXT = "Type a task and press Enter to add it."
+PAGE_CHECK = {
+    "claim": "The page explains how to add a task.",
+    "check": "Read the page back.",
+    "observed": "The first line says: Type a task and press Enter to add it.",
+    "passed": True,
+}
+"""The verification before completion page's edit, and the check the writer records."""
+
+
 SCRIPTS: dict[str, Script] = {
     "docs/getting-started.md": {
         "designer": [DESIGN],
@@ -338,6 +481,85 @@ SCRIPTS: dict[str, Script] = {
                 "summary": DESIGN_WITH_BLANK,
                 "acceptance_criteria": [SCENARIO],
             },
+        ],
+    },
+    "docs/compound-learning.md": {
+        "fixer": [call("record_learning", entry=LESSON), "Blank tasks are no longer added."],
+    },
+    "docs/fresh-context-loop.md": {
+        "writer": [
+            _handoff("Wrote part 1.", ["Part 1"], ["Part 2"]),
+            "Part 1.",
+            _handoff("Wrote part 2.", ["Part 1", "Part 2"], []),
+            "Parts 1 and 2.",
+        ],
+        "worker": [_handoff("Wrote add and tick.", ["add", "tick"], []), "Done."],
+    },
+    "docs/inner-loop-validation.md": {
+        "builder": [
+            call_as("write-1", "write_file", path="tasks.py", content=TASKS_BUGGY),
+            {"summary": "Added tasks.add."},
+            call_as("write-2", "write_file", path="tasks.py", content=TASKS),
+            BUILT,
+        ],
+    },
+    "docs/test-driven.md": {
+        "builder": [
+            call_as("write-1", "write_file", path="test_tasks.py", content=TASKS_TEST),
+            call_as("shell-1", "shell", command="python -m pytest -q"),
+            call_as("write-2", "write_file", path="tasks.py", content=TASKS),
+            call_as("shell-2", "shell", command="python -m pytest -q"),
+            BUILT,
+        ],
+    },
+    "docs/spec-driven.md": {
+        "builder": [
+            call("record_spec_coverage", criteria=[ADDED_TASK, {**KEPT_TICK, "satisfied": False}]),
+            "Built index.html.",
+            call("record_spec_coverage", criteria=[ADDED_TASK, KEPT_TICK]),
+            "Built index.html.",
+        ],
+    },
+    "docs/systematic-debugging.md": {
+        "debugger": [
+            "Patched the comparison.",
+            call("record_debugging_report", report=CASE_BUG),
+            "Fixed: the lookup key is now lowercased.",
+        ],
+        "stuck-debugger": [
+            call("record_debugging_report", report=LOST_TASK),
+            "I could not find the cause.",
+        ],
+    },
+    "docs/code-simplification.md": {
+        "simplifier": [
+            call("record_simplification_report", report=TIDIED),
+            "Simplified app.js.",
+        ],
+        "late-editor": [
+            call("record_simplification_report", report=TIDIED),
+            call("edit_file", path="app.js", content="// tidied\n"),
+            "Simplified app.js.",
+            call("record_simplification_report", report=TIDIED),
+            "Simplified app.js.",
+        ],
+    },
+    "docs/compartmentalized-review.md": {
+        "writer": [NOTE, NOTE_WITH_VERSION],
+        "compartmentalized_review_general": [{"findings": []}],
+        "compartmentalized_review_domain_skills": [{"findings": [UNDEFINED_TERM]}],
+        "compartmentalized_review_team_rules": [team_rules_stage],
+    },
+    "docs/holdout-verification.md": {"writer": [SUMMARY, SUMMARY_WITH_BOTH]},
+    "docs/adversarial-refinement.md": {"writer": [BROAD_RULE, PRECISE_RULE]},
+    "docs/verification-before-completion.md": {
+        "writer": [
+            call("update_page", text=PAGE_TEXT),
+            call("record_verification", checks=[PAGE_CHECK]),
+            call("update_page", text=PAGE_TEXT + " Ticked tasks stay ticked."),
+            "The page is updated.",
+            call("record_verification", checks=[PAGE_CHECK]),
+            "The page is updated and checked.",
         ],
     },
     "docs/software-factory.md": SOFTWARE,
