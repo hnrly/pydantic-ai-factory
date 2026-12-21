@@ -18,45 +18,38 @@ import { Card, CardGrid } from '@astrojs/starlight/components';
 
 <p class="hn-eyebrow"><b>Pre-release, v0.4.0 (alpha)</b> · built in public on Pydantic AI</p>
 
-Pydantic AI Factory is a Python library for building repeatable, evidence-driven AI factories. A factory takes a `Goal` (or external `Signal`s), moves work through typed `Station`s, proves each result with plain-code `Gate`s, and pauses at human `Checkpoint`s before shipping. Your agents stay ordinary Pydantic AI agents; the factory adds the record of what they produced, how it was judged, and who approved it.
+Pydantic AI Factory turns Pydantic AI agents into a factory: a line of typed stations that takes a goal and delivers work you can check. Plain-code gates judge each station's output, and a person approves the work that matters. Your agents stay ordinary Pydantic AI agents; the factory keeps the record of what they made, how it was judged and who approved it.
 
-Install the generic core with `pip install pydantic-ai-factory`. The public API and stored formats are still stabilising, so breaking changes may be made in `0.x` releases before `1.0`. Every Python sample in these docs is executed and checked by the test suite.
+```bash
+pip install pydantic-ai-factory
+```
+
+The API may still change in `0.x` releases. Every Python sample in these docs runs in the test suite.
 
 <CardGrid>
   <Card title="Ran is not passed" icon="approve-check">
-    A station finishing is one fact. Its output passing a gate is another. The
-    library records both separately, and never lets a model decide a gate or a
-    check that did not run count as a pass.
+    A station finishing is one fact; its output passing a gate is another. A
+    model never decides a gate, and a check that did not run never counts as a pass.
   </Card>
   <Card title="Agents are optional" icon="puzzle">
-    A station is a typed contract. It may run one Pydantic AI agent, several, or
-    none. Plain Python is as welcome as a model.
+    A station is a typed contract. It may run one agent, several, or plain Python.
   </Card>
-  <Card title="Durable by composition" icon="rocket">
-    Run in-process with Pydantic AI Harness <code>StepPersistence</code> crash
-    recovery, or scale out on <code>DBOSRuntime</code> or workflow-level
-    <code>TemporalRuntime</code> without changing your factory definition.
+  <Card title="Methodologies you can check" icon="open-book">
+    A methodology is a Pydantic AI capability that records evidence of how the
+    work was done, so a gate can check the method was followed.
   </Card>
-  <Card title="A methodology is not a prompt" icon="open-book">
-    A methodology is a Pydantic AI <code>AbstractCapability</code> with bundled
-    <code>SKILL.md</code> + progressive <code>references/</code>
-    (<code>read_files=True</code>, layered <code>skills_dir</code> overrides),
-    recorded evidence, and a plain-code gate.
-  </Card>
-  <Card title="Goals and signals" icon="email">
-    Commit to structured <code>Goal</code>s (composable with Pydantic AI Harness
-    <code>Goal</code>), and ingest webhooks, cron, GitHub, or Slack events
-    through <code>SignalSink</code>.
-  </Card>
-  <Card title="One meaning per word" icon="pencil">
-    Pydantic AI already has a "capability". Here the word means that and nothing
-    else. Every concept the factory adds has its own page under Concepts.
+  <Card title="Durable when you need it" icon="rocket">
+    Run in one process, or on DBOS or Temporal, without changing the factory.
   </Card>
 </CardGrid>
 
-## What ships in 0.4.0
+## Where to go next
 
-- **Generic core (`pydantic-ai-factory`)**: [Getting started](getting-started.md) builds a two-station factory in a few lines, with seven zero-config [methodologies](methodologies.md) (`ElephantGoldfish`, `CompartmentalizedReview`, `HoldoutVerification`, `AdversarialRefinement`, `VerificationBeforeCompletion`, `CompoundLearning`, `FreshContextLoop`) and optional extras for `[dbos]`, `[temporal]`, `[postgres]`, `[s3]`, `[web]`, `[ofs]`, and `[coder]`.
-- **Software Factory (`pydantic-ai-factory-software`, experimental)**: a composable four-station factory ([Design](design-station.md), [Build](build-station.md), [Quality](quality-station.md), [Release](release-station.md)) with `|`-composable `SoftwareMethodologies` packs, isolated workspaces, and four runnable software examples (`bug-factory`, `feature-factory`, `spec-kit-factory`, `autonomous-fix-loop`). See [The software factory](software-factory.md).
-- **Evaluation framework (`pydantic-ai-factory-evals`)**: three-port evaluation harness, Git-SHA replay benchmarks, Pareto frontiers, and continuous production scorers. See [Measuring factories and stations](evals.md).
-- **Non-software AI factories**: runnable offline factories built solely on the generic core and custom `SKILL.md` skills — [Investment Memo](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/investment-memo-factory), [Incident Response](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/incident-response-factory), [Content Engine](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/content-engine-factory), [Support Escalation](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/support-escalation-factory), and [Compliance Review](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/compliance-review). See the [roadmap](roadmap.md) for what comes next.
+| To | Read |
+|---|---|
+| Build a first factory | [Getting started](getting-started.md) |
+| Learn the parts | [Factories](factories.md), [Stations](stations.md), [Gates](gates.md), [Approvals](approvals.md) |
+| Check how the work was done | [Methodologies](methodologies.md) |
+| Build software with a ready-made factory | [The software factory](software-factory.md) |
+| Run factories for real | [Running in production](operating.md), [Serving a board](board.md), [Deploying](deploying.md) |
+| See complete factories | [Examples](examples/index.md) |

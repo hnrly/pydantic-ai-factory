@@ -7,7 +7,7 @@ description: How to run a factory as a service, with a web process that holds no
 
 Deploying a factory means running it for other people, not from your own Python session. People start goals and answer waiting runs from a web page, and the work happens somewhere else. This page explains how that work is split between two processes, which store to choose, how the queue between them works, who the person answering is, and what to watch when you change the factory.
 
-The library does the serving for you. `board_app` and `work`, in `pydantic_ai_factory.serve`, give you the web process, its API, the board and the worker, from [one short file](board.md#one-file-serves-a-factory). [The software factory example](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/software-factory-app) is that file for the software factory. [Operating a factory](operating.md) covers the day-to-day work once it runs.
+The library does the serving for you. `board_app` and `work`, in `pydantic_ai_factory.serve`, give you the web process, its API, the board and the worker, from [one short file](board.md#one-file-serves-a-factory). [The software factory example](https://github.com/hnrly/pydantic-ai-factory/tree/main/examples/software-factory-app) is that file for the software factory. [Running in production](operating.md) covers the day-to-day work once it runs.
 
 ## Two processes
 
@@ -98,13 +98,13 @@ print(store.get_run_sync(job.run_id).outcome)
 #> waiting
 ```
 
-The web process talks to its queue only through the `Dispatcher` protocol: it queues starts and answers, and reads jobs back. You may already have a queue, such as Celery, a cloud task queue or a durable engine. `board_app` takes any `Dispatcher`, so a dispatcher of your own can put the same jobs on it, and the board works unchanged. But `work` drives only `SQLiteDispatcher`, so a dispatcher of your own needs a worker of your own, which claims its jobs and runs or resumes the factory. [Decisions](decisions.md#the-core-defines-a-dispatcher-and-serve-ships-one-simple-queue) says why the core defines the seam and ships one simple queue.
+The web process talks to its queue only through the `Dispatcher` protocol: it queues starts and answers, and reads jobs back. You may already have a queue, such as Celery, a cloud task queue or a durable engine. `board_app` takes any `Dispatcher`, so a dispatcher of your own can put the same jobs on it, and the board works unchanged. But `work` drives only `SQLiteDispatcher`, so a dispatcher of your own needs a worker of your own, which claims its jobs and runs or resumes the factory. [Decisions](project/decisions.md#the-core-defines-a-dispatcher-and-serve-ships-one-simple-queue) says why the core defines the seam and ships one simple queue.
 
 ## Who answered
 
 Every answer records who gave it, in `by`. On the board, `by` is the name the person gives on the board's first screen. It is a name, not a sign-in: anyone can type any name, and the board says so.
 
-In a real deployment, your sign-in sets `by`. Pass `who=` to `board_app`, and the web process takes the name from the signed-in request, never from the request body. [Who is answering](board.md#who-is-answering) shows how. The answer job carries the name, and the run keeps it:
+In a real deployment, your sign-in sets `by`. Pass `who=` to `board_app`, and the web process takes the name from the signed-in request, never from the request body. [Who is answering](board-access.md#who-is-answering) shows how. The answer job carries the name, and the run keeps it:
 
 ```python
 from pydantic_ai import Agent
@@ -175,10 +175,10 @@ print(len(stranded))
 #> 1
 ```
 
-Answer those with the factory that is running now, then deploy. The board shows any run left behind in Stopped, marked as an earlier version, with no answers to give. If such a run is still running or waiting, the board offers "Start again", which begins its goal again on the new shape. [Operating a factory](operating.md#before-changing-a-factorys-shape) shows the refusal.
+Answer those with the factory that is running now, then deploy. The board shows any run left behind in Stopped, marked as an earlier version, with no answers to give. If such a run is still running or waiting, the board offers "Start again", which begins its goal again on the new shape. [Running in production](operating.md#before-changing-a-factorys-shape) shows the refusal.
 
 ## Stalled runs
 
 A run is saved between stations, not during one. If the worker dies part-way through a station, the run stays saved as `"running"` and stops changing. The worker's claim on its job then lapses, two minutes after its last renewal by default, and the board shows the card in Stopped, marked stalled.
 
-A stalled run cannot be carried on yet. Carrying on a run that stopped part-way needs [durable runs](roadmap.md#next), which are on the roadmap. Until then, a person presses "Start again" on the card. The board ends the old run with `factory.abandon` and starts the goal again as a new run. [Stalled runs on the board](operating.md#stalled-runs-on-the-board) says what that keeps and what it loses.
+A stalled run cannot be carried on yet. Carrying on a run that stopped part-way needs [durable runs](project/roadmap.md#next), which are on the roadmap. Until then, a person presses "Start again" on the card. The board ends the old run with `factory.abandon` and starts the goal again as a new run. [Stalled runs on the board](operating.md#stalled-runs-on-the-board) says what that keeps and what it loses.

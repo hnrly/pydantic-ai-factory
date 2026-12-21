@@ -13,18 +13,18 @@ The `0.4.0` pre-release covers the generic core, durable runtimes, production st
 
 | You can | Read |
 |---|---|
-| Build a factory of your own, run a goal through it and approve the result | [Getting started](getting-started.md) |
-| Run the full Software Factory (Design, Build, Quality, Release) with composable methodology packs and isolated workspaces | [The software factory](software-factory.md) |
-| Declare typed stations, plain-code gates, conditional checkpoints, budgets, routes, and parallel branches | [Stations](stations.md), [Gates](gates.md), [Factories and rework](factories.md) |
-| Run durably with local crash recovery, DBOS, or Temporal | [Runtime](runtime.md) |
-| Persist runs and artifacts in SQLite, Postgres, or S3-compatible object storage with v1 schema locks and `VersionedFactory` draining | [Stores](stores.md) |
-| Wait for a person to approve, settle an escalation or answer an agent's tool call, and resume from the store in another process | [Approvals and escalation](approvals.md) |
-| Commit to a goal, or turn webhooks, cron schedules, GitHub, and Slack events into typed signals | [Goals and signals](goals.md), [Triggers](triggers.md) |
-| Load and export Warp Open Factory Spec directories and `factory.yaml` definitions | [Open Factory Spec](ofs.md) |
-| Write a way of working as a capability (Elephant Goldfish, Compartmentalized Review, Holdout Verification, Adversarial Refinement, Verification Before Completion, Compound Learning, Fresh Context Loop) | [Methodologies](methodologies.md), [Elephant Goldfish](elephant-goldfish.md) |
-| Serve a multi-tenant web board with live SSE, RBAC, cost badges, and default secret redaction | [Serving a factory as a board](board.md), [Operating a factory](operating.md) |
-| See a run as an OpenTelemetry trace and run a 100-run concurrent load test | [Observability](observability.md), [Operating a factory](operating.md) |
-| Measure factories with Git-SHA replay benchmarks, Pareto frontiers, and continuous production scorers | [Measuring factories and stations](evals.md), [Software Factory Evals](measuring.md) |
+| Build a factory of your own, run a goal through it and approve the result | [Getting started](../getting-started.md) |
+| Run the full Software Factory (Design, Build, Quality, Release) with composable methodology packs and isolated workspaces | [The software factory](../software-factory.md) |
+| Declare typed stations, plain-code gates, conditional checkpoints, budgets, routes, and parallel branches | [Stations](../stations.md), [Gates](../gates.md), [Factories and rework](../factories.md) |
+| Run durably with local crash recovery, DBOS, or Temporal | [Runtime](../runtime.md) |
+| Persist runs and artifacts in SQLite, Postgres, or S3-compatible object storage with v1 schema locks and `VersionedFactory` draining | [Stores](../stores.md) |
+| Wait for a person to approve, settle an escalation or answer an agent's tool call, and resume from the store in another process | [Approvals and escalation](../approvals.md) |
+| Commit to a goal, or turn webhooks, cron schedules, GitHub, and Slack events into typed signals | [Goals and signals](../goals.md), [Triggers](../triggers.md) |
+| Load and export Warp Open Factory Spec directories and `factory.yaml` definitions | [Open Factory Spec](../ofs.md) |
+| Write a way of working as a capability (Elephant Goldfish, Compartmentalized Review, Holdout Verification, Adversarial Refinement, Verification Before Completion, Compound Learning, Fresh Context Loop) | [Methodologies](../methodologies.md), [Elephant Goldfish](../elephant-goldfish.md) |
+| Serve a multi-tenant web board with live SSE, RBAC, cost badges, and default secret redaction | [Serving a board](../board.md), [Board access](../board-access.md), [Security](../security.md) |
+| See a run as an OpenTelemetry trace and run a 100-run concurrent load test | [Observability](../observability.md), [Running in production](../operating.md) |
+| Measure factories with Git-SHA replay benchmarks, Pareto frontiers, and continuous production scorers | [Measuring factories and stations](../evals.md), [Software Factory Evals](measuring.md) |
 
 ## Next
 

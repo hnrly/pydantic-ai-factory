@@ -107,4 +107,4 @@ The guidance ships as the `inner-loop-validation` [Agent Skill](https://agentski
 
 ## In the software factory
 
-Every [software factory](software-factory.md#composable-methodology-packs) pack that builds code puts it on the Build station: the default, `superpowers()`, `spec_kit()`, `bug_fix()` and `rigorous()`. `SoftwareFactory(checks=[(name, command), ...])` fills an `InnerLoopValidation` that has no checks. See [Build station](build-station.md) and [Methodologies](methodologies.md).
+Every [software factory](packs.md) pack that builds code puts it on the Build station: the default, `superpowers()`, `spec_kit()`, `bug_fix()` and `rigorous()`. `SoftwareFactory(checks=[(name, command), ...])` fills an `InnerLoopValidation` that has no checks. See [Build station](build-station.md) and [Methodologies](methodologies.md).

@@ -85,4 +85,4 @@ The guidance ships as the `test-driven` [Agent Skill](https://agentskills.io/spe
 
 ## In the software factory
 
-The [software factory's](software-factory.md#composable-methodology-packs) `superpowers()` and `rigorous()` packs put it on the Build station. See [Build station](build-station.md) and [Methodologies](methodologies.md).
+The [software factory's](packs.md) `superpowers()` and `rigorous()` packs put it on the Build station. See [Build station](build-station.md) and [Methodologies](methodologies.md).
