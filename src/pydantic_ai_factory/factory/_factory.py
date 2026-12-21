@@ -3,23 +3,35 @@
 from __future__ import annotations
 
 import inspect
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
-from pydantic_ai import DeferredToolResults
 from pydantic_ai.agent import AbstractAgent
 
 from .._methodology import Methodology
-from ..artifacts import ArtifactRef, ArtifactStore
+from ..artifacts import Artifact, ArtifactRef, ArtifactStore
 from ..contracts import DefinitionError, check_name, digest_of, run_sync
-from ..stations import Station
+from ..gates import Evidence, Gate
+from ..stations import Budget, Checkpoint, Escalate, Station, StationContext
 from ..stations._station import type_name
-from ._mission import Accept, Declined, IntakeError, Mission, Signal, signal_artifact
-from ._runner import Decision, OnStep, Run, resume_factory, run_factory
-from ._store import Store
+from ._answer import Answer, AnswerProblem, Approve, Reply, reply_problem
+from ._goal import Accept, Declined, Goal, IntakeError, Signal, signal_artifact
+from ._runner import (
+    OnStep,
+    Run,
+    abandon_run,
+    ahead_reason,
+    resume_factory,
+    run_factory,
+    stale_reason,
+)
+from ._runtime import FactoryRuntime
+from ._shape import FactoryShape, described, shape_of
+from ._store import RunConflict, RunNotFound, Store
 
 OnLimit = Literal["halt", "continue", "escalate"]
+RouteChooser = Callable[[Artifact[Any], Evidence], Station[Any, Any] | None]
 
 
 class FactoryDefinitionError(DefinitionError):
@@ -41,11 +53,31 @@ class Rework:
     to: Station[Any, Any] | None = None
     limit: int = 1
     on_limit: OnLimit = "halt"
+    identical_failure_limit: int | None = None
 
     @property
     def target(self) -> Station[Any, Any]:
         """Where work goes back to: ``to``, or the failing station itself."""
         return self.station if self.to is None else self.to
+
+
+@dataclass(frozen=True)
+class Route:
+    """Deterministic forward branch after ``from_`` completes.
+
+    ``choose`` is plain code over ``(output, evidence)`` returning one of the statically
+    declared ``targets``, or ``None`` to end the run when ``allow_end=True``. Declaring
+    ``targets`` statically lets :class:`Factory` validate every handoff type and forward
+    order at declaration time.
+    """
+
+    from_: Station[Any, Any]
+    choose: RouteChooser
+    targets: tuple[Station[Any, Any], ...] = ()
+    allow_end: bool = False
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "targets", tuple(self.targets))
 
 
 @dataclass(frozen=True)
@@ -56,7 +88,7 @@ class Factory:
     types must line up. A badly formed factory is refused when it is declared, with
     every finding at once.
 
-    ``accept`` reads signals and returns a :class:`Mission`, or :class:`Declined`.
+    ``accept`` reads signals and returns a :class:`Goal`, or :class:`Declined`.
     :meth:`intake` calls it.
 
     A factory is a declaration. It holds no runs, no store and no other live state:
@@ -66,8 +98,10 @@ class Factory:
     name: str
     stations: tuple[Station[Any, Any], ...]
     rework: tuple[Rework, ...] = ()
+    routes: tuple[Route, ...] = ()
     accept: Accept | None = None
     version: str = "0"
+    budget: Budget | None = None
 
     def __init__(
         self,
@@ -75,17 +109,23 @@ class Factory:
         stations: list[Station[Any, Any]] | tuple[Station[Any, Any], ...],
         *,
         rework: list[Rework] | tuple[Rework, ...] = (),
+        routes: list[Route] | tuple[Route, ...] = (),
         accept: Accept | None = None,
         version: str = "0",
+        budget: Budget | None = None,
     ) -> None:
         object.__setattr__(self, "name", name)
         object.__setattr__(self, "stations", tuple(stations))
         object.__setattr__(self, "rework", tuple(rework))
+        object.__setattr__(self, "routes", tuple(routes))
         object.__setattr__(self, "accept", accept)
         object.__setattr__(self, "version", version)
+        object.__setattr__(self, "budget", budget)
         findings = self._findings()
         if accept is not None and not callable(accept):
             findings.append(f"accept must be a function that reads signals, not {accept!r}")
+        if budget is not None and not isinstance(budget, Budget):  # pyright: ignore[reportUnnecessaryIsInstance]
+            findings.append(f"budget must be a Budget, not {budget!r}")
         if findings:
             raise FactoryDefinitionError(f"factory {name!r}", findings)
 
@@ -96,6 +136,71 @@ class Factory:
     def rework_for(self, station: str) -> Rework | None:
         """Return the rework rule that applies when the station ``station`` fails, if any."""
         return next((rule for rule in self.rework if rule.station.name == station), None)
+
+    def route_for(self, station: str) -> Route | None:
+        """Return the forward route rule declared for ``station``, if any."""
+        return next((route for route in self.routes if route.from_.name == station), None)
+
+    def as_station(
+        self,
+        *,
+        name: str | None = None,
+        gate: Gate[Any] | None = None,
+        approval: bool | Checkpoint = False,
+        version: str | None = None,
+        budget: Budget | None = None,
+    ) -> Station[Any, Any]:
+        """Mount this factory as a single :class:`Station` inside an outer factory.
+
+        The station takes this factory's first station input type and returns its last
+        station output type. Each sub-run is recorded as evidence on the outer station
+        and contributes its usage to the outer run's :attr:`Run.usage`.
+        """
+        station_name = self.name if name is None else name
+        station_version = self.version if version is None else version
+        first = self.stations[0]
+        last = self.stations[-1]
+        sub_factory = self
+
+        async def _run_sub_factory(ctx: StationContext[Any], item: Any) -> Any:
+            session = ctx._session  # pyright: ignore[reportPrivateUsage]
+            sub_store: Store = (
+                cast(Store, session.store)
+                if hasattr(session.store, "put_run") and hasattr(session.store, "get_run")
+                else _ArtifactBackedStore(session.store)
+            )
+            sub_run = await sub_factory.run(
+                item,
+                store=sub_store,
+                deps=ctx.deps,
+                run_id=f"{ctx.run_id}:{station_name}:{ctx.attempt}",
+                budget=budget or sub_factory.budget or session.budget,
+            )
+            session.usage = session.usage + sub_run.usage
+            await ctx.record(sub_run.model_dump(mode="json"), type=f"SubRun:{sub_factory.name}")
+            if sub_run.outcome == "waiting":
+                raise Escalate(
+                    f"sub-factory {sub_factory.name!r} is waiting at {sub_run.stopped_at!r}"
+                )
+            if sub_run.outcome != "passed" or sub_run.output_ref is None:
+                raise RuntimeError(
+                    f"sub-factory {sub_factory.name!r} ended with outcome {sub_run.outcome!r} "
+                    f"at {sub_run.stopped_at!r}"
+                )
+            output = await sub_store.get(sub_run.output_ref, last.output_type)
+            return output.payload
+
+        return Station(
+            name=station_name,
+            function=_run_sub_factory,
+            input_type=first.input_type,
+            output_type=last.output_type,
+            gate=gate,
+            version=station_version,
+            agents=(),
+            approval=approval,
+            budget=budget or self.budget,
+        )
 
     def agents(self) -> dict[str, tuple[AbstractAgent[Any, Any], ...]]:
         """Every agent each station may run, by station name, before anything runs."""
@@ -117,29 +222,14 @@ class Factory:
         agents and methodologies, and the rework rules. A run records it, so a run
         that stopped can only be resumed on a factory of the same shape.
         """
-        return digest_of(
-            {
-                "name": self.name,
-                "version": self.version,
-                "stations": [
-                    {
-                        "name": s.name,
-                        "version": s.version,
-                        "input": type_name(s.input_type),
-                        "output": type_name(s.output_type),
-                        "gate": [s.gate.name, s.gate.version] if s.gate else None,
-                        "agents": [agent.name for agent in s.agents],
-                        "methodologies": [str(m.ref) for m in s.methodologies],
-                        "approval": s.approval,
-                    }
-                    for s in self.stations
-                ],
-                "rework": [
-                    [rule.station.name, rule.target.name, rule.limit, rule.on_limit]
-                    for rule in self.rework
-                ],
-            }
-        )
+        return digest_of(described(self))
+
+    def shape(self) -> FactoryShape:
+        """What this factory looks like, as plain data: the stations and rework rules.
+
+        It is built from the same data :attr:`digest` hashes, and carries the digest.
+        """
+        return shape_of(self)
 
     async def run(
         self,
@@ -149,14 +239,18 @@ class Factory:
         deps: Any = None,
         run_id: str | None = None,
         on_step: OnStep | None = None,
+        budget: Budget | None = None,
+        runtime: FactoryRuntime | None = None,
+        tenant: str | None = None,
+        tags: Sequence[str] = (),
     ) -> Run:
         """Run ``input`` through the stations until the work finishes or has to stop.
 
         ``input`` is the first station's input. When that station takes a
-        :class:`Mission` or a string, a plain string becomes a mission, and a station that
-        takes a string is given ``mission.as_prompt()``. The mission is stored, named by
-        ``run.mission_ref``, and every artifact the run makes carries its id. When a run
-        of a mission made by :meth:`intake` ends, the factory stores an outcome signal and
+        :class:`Goal` or a string, a plain string becomes a goal, and a station that
+        takes a string is given ``goal.as_prompt()``. The goal is stored, named by
+        ``run.goal_ref``, and every artifact the run makes carries its id. When a run
+        of a goal made by :meth:`intake` ends, the factory stores an outcome signal and
         names it in ``run.outcome_signal``.
 
         The run stops early when a station did not run, when a station fails with no
@@ -170,6 +264,18 @@ class Factory:
         The call is traced as a span named ``factory`` and the factory's name. See the
         Observability page for the spans inside it.
         """
+        if runtime is not None:
+            return await runtime.start(
+                self,
+                input,
+                store=store,
+                deps=deps,
+                run_id=run_id,
+                on_step=on_step,
+                budget=budget,
+                tenant=tenant,
+                tags=tags,
+            )
         return await run_factory(
             self,
             input,
@@ -177,46 +283,97 @@ class Factory:
             deps=deps,
             run_id=run_id,
             on_step=on_step,
+            budget=budget,
+            tenant=tenant,
+            tags=tags,
         )
+
+    def check(self, run: Run, answer: Answer) -> AnswerProblem | None:
+        """Say why ``answer`` does not fit ``run``, without running anything.
+
+        Returns ``None`` when the answer fits, and otherwise the first problem found, in
+        this order: the answer is for another run; it was made at an earlier revision of
+        the run (``stale`` is then true), or names a revision the run has not reached;
+        the run is not waiting; a factory of another shape made the run; the answer
+        names another station, wait or piece of work, or claims to have overridden a
+        gate; its kind does not fit the wait; it approves a wait that offers no work;
+        or, for a reply, there is not exactly one result for each pending tool call.
+        :meth:`resume` applies the same rules.
+        """
+        if answer.run_id == run.run_id:
+            if answer.revision < run.revision:
+                return AnswerProblem(
+                    stale=True, reason=stale_reason(run.run_id, answer.revision, run.revision)
+                )
+            if answer.revision > run.revision:
+                return AnswerProblem(
+                    stale=False, reason=ahead_reason(run.run_id, answer.revision, run.revision)
+                )
+        problem = _problem_with(self, run, answer)
+        if problem is None:
+            return None
+        return AnswerProblem(stale=False, reason=f"run {run.run_id!r}: {problem}")
 
     async def resume(
         self,
-        run: Run,
-        answer: Decision | DeferredToolResults,
+        answer: Answer,
         *,
         store: Store,
         deps: Any = None,
         on_step: OnStep | None = None,
+        budget: Budget | None = None,
+        runtime: FactoryRuntime | None = None,
     ) -> Run:
         """Carry on a run that is waiting for a person, with that person's answer.
 
-        ``answer`` is a decision from ``run.approve``, ``run.request_changes`` or
-        ``run.reject``, or, when the run waits on tool calls, Pydantic AI's
-        ``DeferredToolResults``. Approving moves the work on; on an escalation it accepts
-        the work as it stands. Asking for changes sends the work back to the station once,
-        with the note as feedback. Rejecting ends the run as failed.
+        ``answer`` comes from ``run.approve``, ``run.request_changes``, ``run.reject`` or,
+        when the run waits on tool calls, ``run.reply``. It names its run, so the run is
+        loaded from ``store``, and can be resumed in another process. Approving moves the
+        work on; on an escalation it accepts the work as it stands. Asking for changes
+        sends the work back to the station once, with the note as feedback. Rejecting
+        ends the run as failed. Replying hands the results to the waiting agent.
 
-        The run is carried on from ``run`` and the store alone, so it can be resumed in
-        another process. Raises :class:`ApprovalRefused`, changing nothing, if the answer
-        does not fit what the run waits for, and :class:`RunConflict` if the stored run
-        has moved on since ``run`` was read.
+        The answer is recorded in ``run.answers``. Raises :class:`RunConflict`, changing
+        nothing, if the run has moved on since the answer's revision, and
+        :class:`ApprovalRefused` for any other problem :meth:`check` finds.
 
         The call is traced as a span of its own, in a new trace, with the same
         ``factory.run.id`` as the run that started the work.
         """
-        return await resume_factory(self, run, answer, store=store, deps=deps, on_step=on_step)
+        if runtime is not None:
+            return await runtime.resume(
+                self,
+                answer,
+                store=store,
+                deps=deps,
+                on_step=on_step,
+                budget=budget,
+            )
+        return await resume_factory(
+            self, answer, store=store, deps=deps, on_step=on_step, budget=budget
+        )
 
     def resume_sync(
         self,
-        run: Run,
-        answer: Decision | DeferredToolResults,
+        answer: Answer,
         *,
         store: Store,
         deps: Any = None,
         on_step: OnStep | None = None,
+        budget: Budget | None = None,
+        runtime: FactoryRuntime | None = None,
     ) -> Run:
         """Carry on a waiting run, from code that is not async. See :meth:`resume`."""
-        return run_sync(self.resume(run, answer, store=store, deps=deps, on_step=on_step))
+        return run_sync(
+            self.resume(
+                answer,
+                store=store,
+                deps=deps,
+                on_step=on_step,
+                budget=budget,
+                runtime=runtime,
+            )
+        )
 
     def run_sync(
         self,
@@ -226,6 +383,10 @@ class Factory:
         deps: Any = None,
         run_id: str | None = None,
         on_step: OnStep | None = None,
+        budget: Budget | None = None,
+        runtime: FactoryRuntime | None = None,
+        tenant: str | None = None,
+        tags: Sequence[str] = (),
     ) -> Run:
         """Run ``input`` through the stations, from code that is not async. See :meth:`run`."""
         return run_sync(
@@ -235,20 +396,48 @@ class Factory:
                 deps=deps,
                 run_id=run_id,
                 on_step=on_step,
+                budget=budget,
+                runtime=runtime,
+                tenant=tenant,
+                tags=tags,
             )
         )
 
+    async def abandon(self, run: Run, *, reason: str, by: str, store: Store) -> Run:
+        """End a run that is stuck, and say why. Returns the run as saved.
+
+        Use it when the worker driving a run has died, so the run would stay
+        ``"running"`` for ever. The run is saved as ``"errored"``, with ``stopped_at``
+        set to the station it was at, no ``station``, and ``abandoned`` saying ``reason``,
+        who ended it (``by``) and when.
+
+        The save is a compare-and-swap on ``run.revision``, as every save is. So it
+        raises :class:`RunConflict`, changing nothing, if the stored run has moved on
+        since ``run`` was read, and a worker that is still driving the run gets
+        :class:`RunConflict` on its next save.
+
+        Raises :class:`CannotAbandon` if the run is not ``"running"``, or ``reason`` is
+        blank. A waiting run made by a factory of the same name but another shape may
+        be abandoned too, since nobody can answer it here. A run of another factory
+        cannot.
+        """
+        return await abandon_run(self, run, reason=reason, by=by, store=store)
+
+    def abandon_sync(self, run: Run, *, reason: str, by: str, store: Store) -> Run:
+        """End a run that is stuck, from code that is not async. See :meth:`abandon`."""
+        return run_sync(self.abandon(run, reason=reason, by=by, store=store))
+
     async def intake(
         self, signals: Sequence[Signal[Any]], *, store: ArtifactStore
-    ) -> Mission | Declined:
+    ) -> Goal | Declined:
         """Show ``signals`` to the factory's ``accept`` function and return what it decided.
 
-        Each signal is stored first, whatever is decided. A mission that comes back
+        Each signal is stored first, whatever is decided. A goal that comes back
         records the refs of those signals in ``signals``, and so does a ``Declined``.
-        Intake does not start a run: pass the mission to :meth:`run`.
+        Intake does not start a run: pass the goal to :meth:`run`.
 
         Raises :class:`IntakeError` if there are no signals, the factory has no
-        ``accept`` function, or it returns something other than a mission or ``Declined``.
+        ``accept`` function, or it returns something other than a goal or ``Declined``.
         An error raised by ``accept`` itself is passed on, and the signals stay stored.
         """
         if self.accept is None:
@@ -268,18 +457,18 @@ class Factory:
         decision: object = self.accept(received)
         if inspect.isawaitable(decision):
             decision = await decision
-        if isinstance(decision, Mission):
+        if isinstance(decision, Goal):
             return decision.model_copy(update={"signals": refs})
         if isinstance(decision, Declined):  # pyright: ignore[reportUnnecessaryIsInstance]
             return decision.model_copy(update={"signals": refs})
         raise IntakeError(
             f"factory {self.name!r}: accept returned {type(decision).__name__}, "
-            "not a Mission or Declined"
+            "not a Goal or Declined"
         )
 
     def intake_sync(
         self, signals: Sequence[Signal[Any]], *, store: ArtifactStore
-    ) -> Mission | Declined:
+    ) -> Goal | Declined:
         """Show signals to the factory, from code that is not async. See :meth:`intake`."""
         return run_sync(self.intake(signals, store=store))
 
@@ -300,7 +489,14 @@ class Factory:
         for name in sorted({n for n in names if names.count(n) > 1}):
             findings.append(f"station name {name!r} is used more than once")
 
+        routed_sources = {
+            route.from_.name
+            for route in self.routes
+            if isinstance(route, Route) and isinstance(route.from_, Station)  # pyright: ignore[reportUnnecessaryIsInstance]
+        }
         for before, after in zip(self.stations, self.stations[1:], strict=False):
+            if before.name in routed_sources:
+                continue
             if not _hands_on(before.output_type, after.input_type):
                 findings.append(
                     f"{before.name!r} hands on {type_name(before.output_type)} "
@@ -309,6 +505,42 @@ class Factory:
 
         def position(station: object) -> int | None:
             return next((i for i, s in enumerate(self.stations) if s is station), None)
+
+        seen_routes: set[int] = set()
+        for route in self.routes:
+            if not isinstance(route, Route):  # pyright: ignore[reportUnnecessaryIsInstance]
+                findings.append(f"every route must be a Route, not {route!r}")
+                continue
+            label = f"route from {getattr(route.from_, 'name', route.from_)!r}"
+            if not callable(route.choose):
+                findings.append(f"{label}: choose must be callable, not {route.choose!r}")
+            source = position(route.from_)
+            if source is None:
+                findings.append(f"{label}: the station is not in this factory")
+                continue
+            if source in seen_routes:
+                findings.append(f"{label}: declared more than once")
+            seen_routes.add(source)
+            if not route.targets and not route.allow_end:
+                findings.append(f"{label}: declare at least one target or set allow_end=True")
+            for target_station in route.targets:
+                target = position(target_station)
+                if target is None:
+                    findings.append(
+                        f"{label}: target {getattr(target_station, 'name', target_station)!r} "
+                        "is not in this factory"
+                    )
+                elif target <= source:
+                    findings.append(
+                        f"{label}: target {target_station.name!r} must come later in the factory "
+                        "(use Rework for backward edges)"
+                    )
+                elif not _hands_on(route.from_.output_type, target_station.input_type):
+                    findings.append(
+                        f"{label}: {route.from_.name!r} hands on "
+                        f"{type_name(route.from_.output_type)} "
+                        f"but {target_station.name!r} takes {type_name(target_station.input_type)}"
+                    )
 
         seen: set[int] = set()
         for rule in self.rework:
@@ -320,6 +552,12 @@ class Factory:
                 findings.append(f"{label}: the limit must be a whole number, at least 1")
             if rule.on_limit not in ("halt", "continue", "escalate"):
                 findings.append(f"{label}: on_limit must be 'halt', 'continue' or 'escalate'")
+            if rule.identical_failure_limit is not None and (
+                type(rule.identical_failure_limit) is not int or rule.identical_failure_limit < 2
+            ):
+                findings.append(
+                    f"{label}: identical_failure_limit must be a whole number, at least 2"
+                )
             source = position(rule.station)
             if source is None:
                 findings.append(f"{label}: the station is not in this factory")
@@ -337,8 +575,79 @@ class Factory:
         return findings
 
 
+def _problem_with(factory: Factory, run: Run, answer: Answer) -> str | None:
+    """The first refusal ``answer`` earns, after the stale rule, in ``Factory.check``'s order."""
+    if answer.run_id != run.run_id:
+        return f"the answer is for run {answer.run_id!r}"
+    waiting = run.waiting
+    if waiting is None:
+        return f"it is not waiting; its outcome is {run.outcome!r}"
+    if run.factory_digest != factory.digest:
+        return (
+            "a factory of another shape made it, so it cannot be resumed here; "
+            "resume it on the factory that started it"
+        )
+    if (answer.station, answer.waiting, answer.work) != (
+        waiting.station,
+        waiting.kind,
+        waiting.artifact,
+    ):
+        return (
+            f"the answer was made on {answer.waiting} at {answer.station!r} for "
+            f"{answer.work}, but the run waits on {waiting.kind} at {waiting.station!r} "
+            f"for {waiting.artifact}"
+        )
+    if isinstance(answer, Approve) and answer.overrode:
+        return "an answer cannot say it overrode a gate; only the factory sets overrode"
+    if waiting.kind == "tool-calls" and not isinstance(answer, Reply):
+        return "it waits on tool calls; answer them with run.reply"
+    if waiting.kind != "tool-calls" and isinstance(answer, Reply):
+        return f"it waits for {waiting.kind}; use run.approve, run.request_changes or run.reject"
+    if isinstance(answer, Approve) and waiting.artifact is None:
+        return f"station {waiting.station!r} offered no work to accept; ask for changes or reject"
+    if isinstance(answer, Reply):
+        return reply_problem(waiting, answer.results)
+    return None
+
+
 def _hands_on(output: Any, input: Any) -> bool:
     """Whether a station's output type can be the next station's input type."""
+    if input is Any or output is Any:
+        return True
     if isinstance(output, type) and isinstance(input, type):
         return issubclass(output, input)
     return output == input
+
+
+class _ArtifactBackedStore:
+    """Minimal ``Store`` wrapping an outer ``ArtifactStore`` with in-memory run records."""
+
+    def __init__(self, artifacts: ArtifactStore) -> None:
+        self._artifacts = artifacts
+        self._runs: dict[str, Run] = {}
+
+    async def put(self, artifact: Artifact[Any]) -> ArtifactRef:
+        return await self._artifacts.put(artifact)
+
+    async def get(self, ref: ArtifactRef, payload_type: Any = None) -> Artifact[Any]:
+        return await self._artifacts.get(ref, payload_type)
+
+    async def exists(self, ref: ArtifactRef) -> bool:
+        return await self._artifacts.exists(ref)
+
+    async def put_run(self, run: Run, *, replaces: Run | None) -> None:
+        existing = self._runs.get(run.run_id)
+        if replaces is None:
+            if existing is not None:
+                raise RunConflict(f"run {run.run_id!r} already exists")
+        elif existing is None or existing.revision != replaces.revision:
+            raise RunConflict(f"run {run.run_id!r} moved on")
+        self._runs[run.run_id] = run
+
+    async def get_run(self, run_id: str) -> Run:
+        if run_id not in self._runs:
+            raise RunNotFound(f"no run {run_id!r}")
+        return self._runs[run_id]
+
+    async def list_runs(self, **kwargs: Any) -> list[Run]:
+        return list(self._runs.values())

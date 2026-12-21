@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 import re
+import shlex
 from pathlib import Path
 
 import pytest
-from pydantic_ai import ModelMessage, ModelResponse, ToolCallPart, ToolReturnPart
+from asking import ASK, ask, asked
+from pydantic_ai import ModelMessage, ModelResponse, ToolReturnPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
+from pydantic_ai_factory import Question, QuestionOption
 from pydantic_ai_factory_software import cli
 from pydantic_ai_factory_software._offline import BLANK_RULE, offline_model, title_of
 from pydantic_ai_factory_software.cli import ENDED, PASSED, USAGE, WAITING, main, slug
 
-MISSION = "A to-do list web page where I can add tasks and tick them off."
+GOAL = "A to-do list web page where I can add tasks and tick them off."
 
 
 class Terminal:
@@ -55,11 +58,11 @@ def design_text(tmp_path: Path) -> str:
 def test_answering_a_writes_the_reviewed_design_to_a_file_named_after_it(tmp_path: Path) -> None:
     terminal = Terminal("a")
 
-    code = factory(terminal, tmp_path, "run", MISSION, "--offline")
+    code = factory(terminal, tmp_path, "run", GOAL, "--offline", "--methodology", "rigorous")
 
     assert code == PASSED
     review = terminal.lines.index(
-        "design: reviewed in 2 rounds by 3 goldfish; the last round was clean."
+        "design: reviewed in 3 rounds by 3 goldfish; the last round was clean."
     )
     assert re.fullmatch(
         r"Waiting for approval of Design@[0-9a-f]{12}\.", terminal.lines[review + 1]
@@ -76,7 +79,7 @@ def test_answering_a_writes_the_reviewed_design_to_a_file_named_after_it(tmp_pat
 def test_the_design_is_shown_in_full_before_a_person_is_asked_to_decide(tmp_path: Path) -> None:
     terminal = Terminal("a")
 
-    factory(terminal, tmp_path, "run", MISSION, "--offline")
+    factory(terminal, tmp_path, "run", GOAL, "--offline", "--methodology", "rigorous")
 
     review = next(i for i, line in enumerate(terminal.lines) if "reviewed in" in line)
     shown = "\n".join(terminal.lines[:review])
@@ -86,7 +89,7 @@ def test_the_design_is_shown_in_full_before_a_person_is_asked_to_decide(tmp_path
 
 def test_show_prints_the_design_a_waiting_run_is_asking_about(tmp_path: Path) -> None:
     first = Terminal()
-    factory(first, tmp_path, "run", MISSION, "--offline", "--no-input")
+    factory(first, tmp_path, "run", GOAL, "--offline", "--no-input", "--methodology", "rigorous")
 
     shown = Terminal()
     main(["show", first.run_id, "--store", str(tmp_path / "store")], say=shown.say)
@@ -95,13 +98,47 @@ def test_show_prints_the_design_a_waiting_run_is_asking_about(tmp_path: Path) ->
     assert BLANK_RULE in shown.text
 
 
+def test_cli_methodology_flag_supports_composition_and_rejects_unknown_names(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    terminal = Terminal("a")
+    code = factory(terminal, tmp_path, "run", GOAL, "--offline", "--methodology", "bare+compound")
+    assert code == PASSED
+    assert design_text(tmp_path).startswith("# To-do list\n")
+
+    piped = Terminal()
+    assert (
+        factory(
+            piped,
+            tmp_path,
+            "run",
+            GOAL,
+            "--offline",
+            "--no-input",
+            "--methodology",
+            "bare|compound",
+        )
+        == WAITING
+    )
+    assert "--methodology 'bare|compound'" in piped.text
+
+    bad = Terminal()
+    assert factory(bad, tmp_path, "run", GOAL, "--offline", "--methodology", "not-a-pack") == USAGE
+    assert "unknown methodology" in capsys.readouterr().err
+
+
 def test_with_no_input_the_run_waits_and_is_approved_later_by_resume(tmp_path: Path) -> None:
     first = Terminal()
 
-    assert factory(first, tmp_path, "run", MISSION, "--offline", "--no-input") == WAITING
+    assert factory(first, tmp_path, "run", GOAL, "--offline", "--no-input") == WAITING
     assert first.asked == []
     assert not (tmp_path / "designs").exists()
-    assert f"factory resume {first.run_id} --approve --offline" in first.text
+    store_arg = shlex.quote(str(tmp_path / "store"))
+    out_arg = shlex.quote(str(tmp_path / "designs"))
+    assert (
+        f"factory resume {first.run_id} --approve"
+        f" --store {store_arg} --out {out_arg} --offline" in first.text
+    )
 
     later = Terminal()
     assert factory(later, tmp_path, "resume", first.run_id, "--approve", "--offline") == PASSED
@@ -112,7 +149,7 @@ def test_with_no_input_the_run_waits_and_is_approved_later_by_resume(tmp_path: P
 def test_a_request_for_changes_goes_back_to_the_designer_with_the_note(tmp_path: Path) -> None:
     terminal = Terminal("c", "Each task has a delete button.", "a")
 
-    code = factory(terminal, tmp_path, "run", MISSION, "--offline")
+    code = factory(terminal, tmp_path, "run", GOAL, "--offline")
 
     assert code == PASSED
     assert terminal.asked.count("Approve, ask for changes, or reject? [a/c/r] ") == 2
@@ -122,7 +159,7 @@ def test_a_request_for_changes_goes_back_to_the_designer_with_the_note(tmp_path:
 def test_a_change_or_rejection_without_a_note_is_asked_again(tmp_path: Path) -> None:
     terminal = Terminal("c", "", "x", "r", "Not now.")
 
-    code = factory(terminal, tmp_path, "run", MISSION, "--offline")
+    code = factory(terminal, tmp_path, "run", GOAL, "--offline")
 
     assert code == ENDED
     assert "A note is needed, so the next draft can act on it." in terminal.lines
@@ -134,7 +171,7 @@ def test_a_change_or_rejection_without_a_note_is_asked_again(tmp_path: Path) -> 
 def test_a_rejected_run_ends_without_a_design(tmp_path: Path) -> None:
     terminal = Terminal()
 
-    code = factory(terminal, tmp_path, "run", MISSION, "--offline", "--reject", "Not needed.")
+    code = factory(terminal, tmp_path, "run", GOAL, "--offline", "--reject", "Not needed.")
 
     assert code == ENDED
     assert not (tmp_path / "designs").exists()
@@ -142,7 +179,7 @@ def test_a_rejected_run_ends_without_a_design(tmp_path: Path) -> None:
 
 def test_the_mission_can_come_from_a_brief_file(tmp_path: Path) -> None:
     brief = tmp_path / "brief.md"
-    brief.write_text(MISSION + "\n\nTicked tasks stay ticked after a reload.\n", encoding="utf-8")
+    brief.write_text(GOAL + "\n\nTicked tasks stay ticked after a reload.\n", encoding="utf-8")
     terminal = Terminal()
 
     code = factory(terminal, tmp_path, "run", "--brief", str(brief), "--offline", "--approve")
@@ -154,10 +191,10 @@ def test_the_mission_can_come_from_a_brief_file(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("arguments", "message"),
     [
-        (["run", "--offline"], "give a mission"),
-        (["run", MISSION, "--brief", "brief.md", "--offline"], "not both"),
+        (["run", "--offline"], "give a goal"),
+        (["run", GOAL, "--brief", "brief.md", "--offline"], "not both"),
         (["run", "--brief", "missing.md", "--offline"], "there is no brief"),
-        (["run", "   ", "--offline"], "the mission is empty"),
+        (["run", "   ", "--offline"], "the goal is empty"),
         (["resume", "nope", "--offline"], "no run 'nope'"),
         (["show", "nope"], "no run 'nope'"),
         (["fly"], None),
@@ -179,7 +216,7 @@ def test_resuming_a_run_that_has_ended_is_refused(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     first = Terminal()
-    factory(first, tmp_path, "run", MISSION, "--offline", "--no-input")
+    factory(first, tmp_path, "run", GOAL, "--offline", "--no-input")
     factory(Terminal(), tmp_path, "resume", first.run_id, "--approve", "--offline")
 
     code = factory(Terminal(), tmp_path, "resume", first.run_id, "--approve", "--offline")
@@ -190,7 +227,7 @@ def test_resuming_a_run_that_has_ended_is_refused(
 
 def test_show_prints_a_run_and_exits_with_its_state(tmp_path: Path) -> None:
     first = Terminal()
-    factory(first, tmp_path, "run", MISSION, "--offline", "--no-input")
+    factory(first, tmp_path, "run", GOAL, "--offline", "--no-input")
     store = ["--store", str(tmp_path / "store")]
 
     waiting = Terminal()
@@ -206,14 +243,15 @@ def test_show_prints_a_run_and_exits_with_its_state(tmp_path: Path) -> None:
 def asks_first(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
     """The offline designer, except that it asks the person one question before drafting."""
     answered = any(
-        isinstance(part, ToolReturnPart) and part.tool_name == "ask_person"
+        isinstance(part, ToolReturnPart) and part.tool_name == ASK
         for message in messages
         for part in message.parts
     )
-    may_ask = "ask_person" in {tool.name for tool in info.function_tools}
+    may_ask = ASK in {tool.name for tool in info.function_tools}
     if may_ask and not answered:
-        question = {"question": "Should ticked tasks survive a reload?"}
-        return ModelResponse(parts=[ToolCallPart("ask_person", question, "q1")])
+        return ask(
+            asked("Should ticked tasks survive a reload?", "Ticks", ("Keep them", "Drop them"))
+        )
     return offline_model().function(messages, info)  # pyright: ignore[reportOptionalCall, reportReturnType]
 
 
@@ -226,23 +264,56 @@ def curious(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_an_agent_question_is_asked_in_the_terminal_and_the_answer_goes_back(
     tmp_path: Path,
 ) -> None:
-    terminal = Terminal("Yes, they stay ticked.", "a")
+    terminal = Terminal("1", "a")
 
-    code = factory(terminal, tmp_path, "run", MISSION, "--offline")
+    code = factory(terminal, tmp_path, "run", GOAL, "--offline")
 
     assert code == PASSED
     assert "The designer agent is asking you something." in terminal.lines
     assert "Question: Should ticked tasks survive a reload?" in terminal.lines
-    assert terminal.asked[0] == "Your answer: "
+    assert [
+        line for line in terminal.lines if line.startswith("  1.") or line.startswith("  2.")
+    ] == ["  1. Keep them", "  2. Drop them"]
+    assert terminal.asked[0] == "Your answer, a number or your own words: "
+
+
+def test_a_number_picks_its_option_and_other_words_are_the_persons_own() -> None:
+    question = Question(
+        call_id="q1",
+        tool=ASK,
+        text="Keep ticks?",
+        header="Ticks",
+        options=(QuestionOption(label="Keep them"), QuestionOption(label="Drop them")),
+    )
+
+    assert cli._picked(question, "2") == "Drop them"  # pyright: ignore[reportPrivateUsage]
+    assert cli._picked(question, "3") == "3"  # pyright: ignore[reportPrivateUsage]
+    assert cli._picked(question, "Keep them, in grey.") == "Keep them, in grey."  # pyright: ignore[reportPrivateUsage]
+
+
+def test_numbers_separated_by_commas_pick_several_options_when_a_question_allows_it() -> None:
+    options = tuple(QuestionOption(label=label) for label in ("Email", "Slack", "SMS"))
+    several = Question(
+        call_id="q1",
+        tool=ASK,
+        text="Notify how?",
+        header="Notify",
+        options=options,
+        multi_select=True,
+    )
+    one = Question(call_id="q2", tool=ASK, text="Notify how?", header="Notify", options=options)
+
+    assert cli._picked(several, "1, 3") == ["Email", "SMS"]  # pyright: ignore[reportPrivateUsage]
+    assert cli._picked(several, "2") == ["Slack"]  # pyright: ignore[reportPrivateUsage]
+    assert cli._picked(several, "1, 4") == "1, 4"  # pyright: ignore[reportPrivateUsage]
+    assert cli._picked(one, "1, 3") == "1, 3"  # pyright: ignore[reportPrivateUsage]
 
 
 @pytest.mark.usefixtures("curious")
 def test_answer_answers_the_question_without_asking(tmp_path: Path) -> None:
     terminal = Terminal()
 
-    code = factory(
-        terminal, tmp_path, "run", MISSION, "--offline", "--answer", "Yes.", "--no-input"
-    )
+    code = factory(terminal, tmp_path, "run", GOAL, "--offline", "--answer", "Yes.", "--no-input")
 
     assert code == WAITING
     assert terminal.asked == []
@@ -253,7 +324,7 @@ def test_answer_answers_the_question_without_asking(tmp_path: Path) -> None:
 def test_with_no_input_a_question_leaves_the_run_waiting(tmp_path: Path) -> None:
     terminal = Terminal()
 
-    code = factory(terminal, tmp_path, "run", MISSION, "--offline", "--no-input")
+    code = factory(terminal, tmp_path, "run", GOAL, "--offline", "--no-input")
 
     assert code == WAITING
     assert terminal.asked == []
@@ -266,23 +337,44 @@ def test_a_run_left_waiting_on_a_question_says_to_resume_it_with_an_answer(
 ) -> None:
     terminal = Terminal()
 
-    factory(terminal, tmp_path, "run", MISSION, "--offline", "--no-input")
+    factory(terminal, tmp_path, "run", GOAL, "--offline", "--no-input")
 
     run_id = next(line.split()[1] for line in terminal.lines if line.startswith("Run "))
-    assert f'factory resume {run_id} --answer "YOUR ANSWER" --offline' in terminal.text
+    store_arg = shlex.quote(str(tmp_path / "store"))
+    out_arg = shlex.quote(str(tmp_path / "designs"))
+    assert (
+        f'factory resume {run_id} --answer "YOUR ANSWER"'
+        f" --store {store_arg} --out {out_arg} --offline" in terminal.text
+    )
     assert "--approve" not in terminal.text
 
 
+def test_suggested_resume_command_works_verbatim_with_custom_store_and_out(
+    tmp_path: Path,
+) -> None:
+    first = Terminal()
+    code = factory(
+        first, tmp_path, "run", GOAL, "--offline", "--no-input", "--methodology", "bug-fix"
+    )
+    assert code == WAITING
+    hint = next(line for line in first.lines if line.startswith("Answer it with: "))
+    suggested_argv = shlex.split(hint.removeprefix("Answer it with: factory "))
+
+    resumed = Terminal()
+    assert main(suggested_argv, ask=resumed.ask, say=resumed.say) == PASSED
+    assert design_text(tmp_path).startswith("# To-do list\n")
+
+
 @pytest.mark.parametrize(
-    ("mission", "title", "file"),
+    ("goal", "title", "file"),
     [
-        (MISSION, "To-do list", "to-do-list"),
+        (GOAL, "To-do list", "to-do-list"),
         ("The bug tracker app, for my team.", "Bug tracker", "bug-tracker"),
         ("Recipes!", "Recipes", "recipes"),
     ],
 )
 def test_the_offline_designer_names_the_design_after_the_mission(
-    mission: str, title: str, file: str
+    goal: str, title: str, file: str
 ) -> None:
-    assert title_of(mission) == title
+    assert title_of(goal) == title
     assert slug(title) == file

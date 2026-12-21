@@ -15,23 +15,38 @@ import argparse
 import getpass
 import os
 import re
+import shlex
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from pydantic_ai import DeferredToolResults
 from pydantic_ai.exceptions import UserError
 from pydantic_ai.models import Model
 
-from pydantic_ai_factory import ApprovalRefused, Decision, FactoryError, LocalStore, Run
+from pydantic_ai_factory import (
+    Answer,
+    ApprovalRefused,
+    Approve,
+    Changes,
+    FactoryError,
+    LocalStore,
+    Question,
+    Reject,
+    Reply,
+    Run,
+    to_markdown,
+)
 from pydantic_ai_factory.methodologies import GoldfishReport
 
-from ._design import Design, render_markdown
+from . import offline_model
+from ._design import Design
 from ._factory import SoftwareFactory
-from ._offline import offline_model
+from ._packs import METHODOLOGY_PACK_NAMES, resolve_methodology_pack
 
 PASSED, ENDED, USAGE, WAITING = 0, 1, 2, 3
 DEFAULT_MODEL = "anthropic:claude-opus-5-5"
+DEFAULT_STORE = Path(".factory")
+DEFAULT_OUT = Path("designs")
 
 Ask = Callable[[str], str]
 Say = Callable[[str], None]
@@ -49,7 +64,7 @@ def _parser() -> argparse.ArgumentParser:
 
     def store(command: argparse.ArgumentParser) -> None:
         command.add_argument(
-            "--store", type=Path, default=Path(".factory"), help="where runs and artifacts are kept"
+            "--store", type=Path, default=DEFAULT_STORE, help="where runs and artifacts are kept"
         )
 
     def shared(command: argparse.ArgumentParser) -> None:
@@ -61,9 +76,17 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument(
             "--offline", action="store_true", help="use a scripted model; no key needed"
         )
+        command.add_argument(
+            "--methodology",
+            default=None,
+            help=(
+                "methodology pack(s) to apply, joined with '+' or '|' "
+                f"(choices: {', '.join(METHODOLOGY_PACK_NAMES)}; e.g. superpowers+compound)"
+            ),
+        )
         store(command)
         command.add_argument(
-            "--out", type=Path, default=Path("designs"), help="where approved designs are written"
+            "--out", type=Path, default=DEFAULT_OUT, help="where approved designs are written"
         )
         command.add_argument(
             "--by", default=getpass.getuser(), help="who is deciding (default: your user name)"
@@ -75,11 +98,13 @@ def _parser() -> argparse.ArgumentParser:
         answers.add_argument("--approve", action="store_true", help="approve without asking")
         answers.add_argument("--changes", metavar="NOTE", help="ask for changes, with a note")
         answers.add_argument("--reject", metavar="NOTE", help="reject, with a note")
-        answers.add_argument("--answer", metavar="TEXT", help="answer the agent's question")
+        answers.add_argument(
+            "--answer", metavar="TEXT", help="answer every question the agent asks with this text"
+        )
 
     run = commands.add_parser("run", help="start a run")
-    run.add_argument("mission", nargs="?", help="the mission, as text")
-    run.add_argument("--brief", type=Path, help="a text file holding the mission")
+    run.add_argument("goal", nargs="?", help="the goal, as text")
+    run.add_argument("--brief", type=Path, help="a text file holding the goal")
     shared(run)
 
     resume = commands.add_parser("resume", help="answer a run that is waiting")
@@ -94,25 +119,30 @@ def _parser() -> argparse.ArgumentParser:
 
 def _factory(args: argparse.Namespace) -> SoftwareFactory:
     model: Model | str = offline_model() if args.offline else str(args.model)
+    pack = (
+        resolve_methodology_pack(str(args.methodology), model=model)
+        if getattr(args, "methodology", None)
+        else None
+    )
     try:
-        return SoftwareFactory(model)
+        return SoftwareFactory(model, methodologies=pack)
     except UserError as error:
         raise CommandError(f"{error}. Add --offline to try it with no key.") from error
 
 
 def _mission(args: argparse.Namespace) -> str:
-    if args.brief is not None and args.mission is not None:
-        raise CommandError("give the mission as text or with --brief, not both")
+    if args.brief is not None and args.goal is not None:
+        raise CommandError("give the goal as text or with --brief, not both")
     if args.brief is not None:
         if not args.brief.is_file():
             raise CommandError(f"there is no brief at {args.brief}")
         text = args.brief.read_text(encoding="utf-8")
-    elif args.mission is not None:
-        text = str(args.mission)
+    elif args.goal is not None:
+        text = str(args.goal)
     else:
-        raise CommandError('give a mission, such as factory run "A to-do list web page"')
+        raise CommandError('give a goal, such as factory run "A to-do list web page"')
     if not text.strip():
-        raise CommandError("the mission is empty")
+        raise CommandError("the goal is empty")
     return text.strip()
 
 
@@ -150,7 +180,7 @@ def _show_work(run: Run, store: LocalStore, say: Say) -> None:
     if waiting is None or waiting.artifact is None or waiting.artifact.type != "Design":
         return
     design = store.get_sync(waiting.artifact, Design).payload
-    for line in render_markdown(design).rstrip().splitlines():
+    for line in to_markdown(design).rstrip().splitlines():
         say(line)
     say("")
 
@@ -175,43 +205,54 @@ def _show_waiting(run: Run, store: LocalStore, say: Say) -> None:
     say(f"Waiting for a decision on {waiting.artifact}.")
 
 
-def _questions(run: Run) -> list[tuple[str, str]]:
-    """Each question an agent asked, as (tool call id, question)."""
-    requests = run.waiting.requests if run.waiting else None
-    if requests is None:
-        return []
-    return [
-        (call.tool_call_id, str(requests.metadata.get(call.tool_call_id, {}).get("question", "")))
-        for call in requests.calls
-    ]
-
-
-def _answer_calls(
-    args: argparse.Namespace, run: Run, ask: Ask, say: Say
-) -> DeferredToolResults | None:
-    requests = run.waiting.requests if run.waiting else None
-    if requests is None:
-        return None
-    if requests.approvals:
+def _answer_calls(args: argparse.Namespace, run: Run, ask: Ask, say: Say) -> Reply | None:
+    if run.actions:
         raise CommandError(
             f"run {run.run_id} waits for a tool call to be allowed; answer it from Python"
         )
-    answers: dict[str, str] = {}
-    for call_id, question in _questions(run):
+    answers: dict[Question, str | list[str]] = {}
+    for question in run.questions:
         say(f"Question: {question}")
+        for number, option in enumerate(question.options, start=1):
+            about = f": {option.description}" if option.description else ""
+            say(f"  {number}. {option.label}{about}")
         if args.answer:
-            answers[call_id] = args.answer
+            answers[question] = args.answer
             continue
         if args.no_input:
             return None
         answer = ""
         while not answer:
-            answer = ask("Your answer: ").strip()
-        answers[call_id] = answer
-    return requests.build_results(calls=answers)
+            if question.multi_select:
+                prompt = "Your answer, numbers separated by commas, or your own words: "
+            elif question.options:
+                prompt = "Your answer, a number or your own words: "
+            else:
+                prompt = "Your answer: "
+            answer = ask(prompt).strip()
+        answers[question] = _picked(question, answer)
+    if not answers:
+        return None
+    return run.reply(answers, by=args.by)
 
 
-def _decide(args: argparse.Namespace, run: Run, ask: Ask, say: Say) -> Decision | None:
+def _picked(question: Question, answer: str) -> str | list[str]:
+    """The options ``answer`` picks by number, or else the person's own words.
+
+    One number picks one option. For a ``multi_select`` question, numbers separated by
+    commas pick each of those options, and give a list of labels.
+    """
+    count = len(question.options)
+    numbers = [part.strip() for part in answer.split(",")] if question.multi_select else [answer]
+    if not all(n.isdigit() and 1 <= int(n) <= count for n in numbers):
+        return answer
+    labels = [question.options[int(n) - 1].label for n in dict.fromkeys(numbers)]
+    return labels if question.multi_select else labels[0]
+
+
+def _decide(
+    args: argparse.Namespace, run: Run, ask: Ask, say: Say
+) -> Approve | Changes | Reject | None:
     if args.approve:
         return run.approve(by=args.by)
     if args.changes:
@@ -235,13 +276,22 @@ def _decide(args: argparse.Namespace, run: Run, ask: Ask, say: Say) -> Decision 
         say("Please answer a, c or r.")
 
 
+# How ``factory show`` words each kind of answer.
+_ANSWERED = {
+    "approve": "approved",
+    "changes": "changes requested",
+    "reject": "rejected",
+    "reply": "replied",
+}
+
+
 def _write_design(run: Run, store: LocalStore, out: Path) -> Path:
     if run.output_ref is None:
         raise CommandError(f"run {run.run_id} has no design to write")
     design = store.get_sync(run.output_ref, Design).payload
     out.mkdir(parents=True, exist_ok=True)
     path = out / f"{slug(design.title)}.md"
-    path.write_text(render_markdown(design), encoding="utf-8")
+    path.write_text(to_markdown(design), encoding="utf-8")
     return path
 
 
@@ -256,7 +306,7 @@ def _carry_on(
     """Answer the run until it ends or must wait, then report how it went."""
     while run.waiting is not None:
         _show_waiting(run, store, say)
-        answer: Decision | DeferredToolResults | None
+        answer: Answer | None
         if run.waiting.kind == "tool-calls":
             answer = _answer_calls(args, run, ask, say)
         else:
@@ -265,11 +315,28 @@ def _carry_on(
         args.approve, args.changes, args.reject, args.answer = False, None, None, None
         if answer is None:
             offline = " --offline" if args.offline else ""
+            methodology_flag = (
+                f" --methodology {shlex.quote(str(args.methodology))}"
+                if getattr(args, "methodology", None)
+                else ""
+            )
+            store_flag = (
+                f" --store {shlex.quote(str(args.store))}" if args.store != DEFAULT_STORE else ""
+            )
+            out_flag = f" --out {shlex.quote(str(args.out))}" if args.out != DEFAULT_OUT else ""
+            model_flag = (
+                f" --model {shlex.quote(str(args.model))}"
+                if not args.offline and str(args.model) != DEFAULT_MODEL
+                else ""
+            )
             say(f"Run {run.run_id} is waiting. It is saved in {args.store}.")
             flag = '--answer "YOUR ANSWER"' if run.waiting.kind == "tool-calls" else "--approve"
-            say(f"Answer it with: factory resume {run.run_id} {flag}{offline}")
+            say(
+                f"Answer it with: factory resume {run.run_id} {flag}"
+                f"{methodology_flag}{model_flag}{store_flag}{out_flag}{offline}"
+            )
             return WAITING
-        run = factory.resume_sync(run, answer, store=store)
+        run = factory.resume_sync(answer, store=store)
 
     say(f"Run {run.run_id} {run.outcome.replace('_', ' ')}.")
     if run.outcome != "passed":
@@ -279,10 +346,10 @@ def _carry_on(
 
 
 def _run(args: argparse.Namespace, ask: Ask, say: Say) -> int:
-    mission = _mission(args)
+    goal = _mission(args)
     factory = _factory(args)
     store = LocalStore(args.store)
-    run = factory.run_sync(mission, store=store)
+    run = factory.run_sync(goal, store=store)
     return _carry_on(args, factory, run, store, ask, say)
 
 
@@ -307,9 +374,9 @@ def _show(args: argparse.Namespace, say: Say) -> int:
     say(f"Run {run.run_id} of factory {run.factory}: {run.outcome.replace('_', ' ')}")
     for step in run.steps:
         say(f"  {step.station} attempt {step.attempt}: {step.outcome.replace('_', ' ')}")
-    for decision in run.approvals:
-        note = f": {decision.note}" if decision.note else ""
-        say(f"  {decision.decision.replace('_', ' ')} by {decision.by}{note}")
+    for answer in run.answers:
+        note = f": {answer.note}" if not isinstance(answer, Reply) and answer.note else ""
+        say(f"  {_ANSWERED[answer.kind]} by {answer.by}{note}")
     _show_waiting(run, store, say)
     if run.waiting is not None:
         return WAITING

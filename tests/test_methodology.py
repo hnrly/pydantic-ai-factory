@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import pytest
+from asking import ask
 from pydantic import BaseModel
 from pydantic_ai import Agent, ModelRetry, RunContext
 from pydantic_ai.exceptions import UnexpectedModelBehavior
@@ -35,7 +36,7 @@ from pydantic_ai_factory import (
 
 pytestmark = pytest.mark.anyio
 
-MISSION = "A to-do list web page where I can add tasks and tick them off."
+GOAL = "A to-do list web page where I can add tasks and tick them off."
 SCENARIO = "Given an empty list, when I add a blank task, then nothing is added."
 
 
@@ -126,7 +127,7 @@ def designer(*replies: Any, **options: Any) -> tuple[Agent[None, Design], Script
 async def test_on_an_agent_of_its_own_a_methodology_is_an_ordinary_capability() -> None:
     agent, script = designer(design("Blank tasks are not added."), design(SCENARIO))
 
-    result = await agent.run(MISSION)
+    result = await agent.run(GOAL)
 
     assert result.output.acceptance_criteria == [SCENARIO]
     assert script.calls == 2
@@ -137,7 +138,7 @@ async def test_in_a_station_its_evidence_is_stored_and_its_gate_judges_the_outpu
     agent, _ = designer(design("Blank tasks are not added."), design(SCENARIO))
     store = MemoryStore()
 
-    result = await station(agent).run(MISSION, store=store)
+    result = await station(agent).run(GOAL, store=store)
 
     assert result.outcome == "passed"
     assert result.decision is not None
@@ -153,7 +154,7 @@ async def test_every_record_after_the_agent_runs_and_the_decision_carry_its_name
     agent, _ = designer(design(SCENARIO))
     store = MemoryStore()
 
-    result = await station(agent).run(MISSION, store=store)
+    result = await station(agent).run(GOAL, store=store)
 
     stamp = MethodologyRef(name="behaviour-driven-development", version="1")
     assert result.decision is not None and result.decision.methodologies == (stamp,)
@@ -166,7 +167,7 @@ async def test_every_record_after_the_agent_runs_and_the_decision_carry_its_name
 async def test_evidence_that_was_never_recorded_means_the_station_did_not_run() -> None:
     agent, _ = designer(design(SCENARIO), capabilities=[NeverRecords()])
 
-    result = await station(agent).run(MISSION, store=MemoryStore())
+    result = await station(agent).run(GOAL, store=MemoryStore())
 
     assert result.outcome == "did_not_run"
     assert result.not_evaluated is not None
@@ -183,7 +184,7 @@ async def test_a_station_gate_and_a_methodology_gate_join_and_any_failure_fails(
 
     agent, _ = designer({"summary": "One page.", "acceptance_criteria": [SCENARIO]})
 
-    result = await station(agent, gate=mentions_index).run(MISSION, store=MemoryStore())
+    result = await station(agent, gate=mentions_index).run(GOAL, store=MemoryStore())
 
     assert result.outcome == "failed"
     assert result.decision is not None
@@ -199,7 +200,7 @@ async def test_when_every_part_passes_each_reason_names_its_gate() -> None:
 
     agent, _ = designer(design(SCENARIO))
 
-    result = await station(agent, gate=anything).run(MISSION, store=MemoryStore())
+    result = await station(agent, gate=anything).run(GOAL, store=MemoryStore())
 
     assert result.decision is not None
     assert result.decision.reasons == (
@@ -211,7 +212,7 @@ async def test_when_every_part_passes_each_reason_names_its_gate() -> None:
 async def test_an_escalation_with_no_failure_asks_a_person() -> None:
     agent, _ = designer(design(SCENARIO), capabilities=[BehaviourDriven(), AlwaysAsks()])
 
-    run = await Factory("software", [station(agent)]).run(MISSION, store=MemoryStore())
+    run = await Factory("software", [station(agent)]).run(GOAL, store=MemoryStore())
 
     assert run.waiting is not None and run.waiting.kind == "escalation"
     assert run.waiting.reasons == ("always-asks: a person should look at every design",)
@@ -237,7 +238,7 @@ async def test_recording_a_type_the_methodology_does_not_list_is_refused() -> No
 
     agent, _ = designer(design(SCENARIO), capabilities=[Careless()])
 
-    result = await station(agent).run(MISSION, store=MemoryStore())
+    result = await station(agent).run(GOAL, store=MemoryStore())
 
     assert result.outcome == "did_not_run"
     assert result.error_type == "MethodologyDefinitionError"
@@ -266,10 +267,10 @@ async def test_the_methodology_rounds_are_added_to_the_agents_own_retry_budget()
     replies = (design("Blank tasks are not added."), design("Ticks survive."), design(SCENARIO))
     alone, _ = designer(*replies, capabilities=[TwoRounds()])
     with pytest.raises(UnexpectedModelBehavior):
-        await alone.run(MISSION)
+        await alone.run(GOAL)
 
     in_station, script = designer(*replies, capabilities=[TwoRounds()])
-    result = await station(in_station).run(MISSION, store=MemoryStore())
+    result = await station(in_station).run(GOAL, store=MemoryStore())
 
     assert (result.outcome, script.calls) == ("passed", 3)
 
@@ -277,7 +278,7 @@ async def test_the_methodology_rounds_are_added_to_the_agents_own_retry_budget()
 async def test_a_replayed_agent_call_still_gives_its_methodology_evidence() -> None:
     agent, drafted = designer(design(SCENARIO))
     script = Script(
-        ModelResponse(parts=[ToolCallPart("ask_person", {"question": "Keep ticks?"}, "q1")]),
+        ask("Keep ticks?", call_id="q1"),
         design(SCENARIO),
     )
     reviewer = Agent(
@@ -285,20 +286,15 @@ async def test_a_replayed_agent_call_still_gives_its_methodology_evidence() -> N
     )
 
     @station
-    async def shape(ctx: StationContext, mission: str) -> Design:
-        drafted = await ctx.run_agent(agent, mission)
+    async def shape(ctx: StationContext, goal: str) -> Design:
+        drafted = await ctx.run_agent(agent, goal)
         reviewed = await ctx.run_agent(reviewer, drafted.output.summary)
         return reviewed.output
 
     software = Factory("software", [shape])
     store = MemoryStore()
-    run = await software.run(MISSION, store=store)
-    assert run.waiting is not None and run.waiting.requests is not None
-    call = run.waiting.requests.calls[0]
-
-    done = await software.resume(
-        run, run.waiting.requests.build_results(calls={call.tool_call_id: "Yes."}), store=store
-    )
+    run = await software.run(GOAL, store=store)
+    done = await software.resume(run.reply("Yes.", by="ada"), store=store)
 
     assert done.outcome == "passed"
     assert drafted.calls == 1
@@ -328,8 +324,8 @@ def test_one_methodology_on_two_agents_in_a_station_is_joined_once() -> None:
     )
 
     @station(agents=[first, second])
-    async def both(ctx: StationContext, mission: str) -> str:
-        return mission
+    async def both(ctx: StationContext, goal: str) -> str:
+        return goal
 
     assert [str(m.ref) for m in both.methodologies] == ["behaviour-driven-development@1"]
 
@@ -345,5 +341,53 @@ def test_a_station_refuses_two_versions_of_one_methodology() -> None:
     with pytest.raises(StationDefinitionError, match="versions '1' and '2'"):
 
         @station(agents=[first, second])
-        async def both(ctx: StationContext, mission: str) -> str:  # pyright: ignore[reportUnusedFunction]
-            return mission
+        async def both(ctx: StationContext, goal: str) -> str:  # pyright: ignore[reportUnusedFunction]
+            return goal
+
+
+def test_evidence_collector_receives_events_via_on_event_and_isolates_runs() -> None:
+    from pydantic_ai_factory._methodology import EvidenceCollector, EvidenceRecorded
+    from pydantic_ai_factory.methodologies import ElephantGoldfish
+
+    collector = EvidenceCollector()
+    assert collector.id == "evidence_collector"
+    assert BehaviourDriven().id == "behaviour-driven-development"
+    assert ElephantGoldfish().id == "elephant-goldfish"
+
+    seen: list[EvidenceRecorded] = []
+    listener = EvidenceCollector(_sink=seen.append)
+    agent: Agent[None, Design] = Agent(
+        FunctionModel(Script(design(SCENARIO), design(SCENARIO))),
+        name="designer",
+        output_type=Design,
+        capabilities=[BehaviourDriven(), listener],
+    )
+    agent.run_sync("A to-do list")
+    agent.run_sync("A second to-do list")
+
+    assert len(seen) == 2
+    assert listener.recorded == []
+
+
+def test_plain_agent_in_station_receives_no_runtime_capabilities(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pydantic_ai.models.test import TestModel
+
+    seen_capabilities: list[object] = []
+    plain = Agent(TestModel(), name="plain")
+    original_run = plain.run
+
+    async def recording_run(*args: Any, **kwargs: Any) -> Any:
+        seen_capabilities.append(kwargs.get("capabilities"))
+        return await original_run(*args, **kwargs)
+
+    monkeypatch.setattr(plain, "run", recording_run)
+
+    @station(agents=[plain])
+    async def step(ctx: StationContext, goal: str) -> str:
+        return (await ctx.run_agent(plain, goal)).output
+
+    result = step.run_sync("hi", store=MemoryStore())
+    assert result.outcome == "not_judged"
+    assert seen_capabilities == [None]

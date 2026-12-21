@@ -17,6 +17,7 @@ from collections.abc import AsyncIterator, Callable, Generator, Mapping, Sequenc
 from contextlib import contextmanager
 from typing import Any
 
+from asking import ASK, ask, asked
 from pydantic_ai import Agent
 from pydantic_ai.messages import (
     ModelMessage,
@@ -105,8 +106,15 @@ DESIGN_WITH_BLANK = DESIGN + " Pressing Enter on a blank task adds nothing."
 REVIEW = "The page matches the design. Nothing is wrong."
 SCENARIO = "Given an empty list, when I press Enter on a blank task, then nothing is added."
 PARAPHRASE = "A one-page to-do list: you type tasks in, and tick them off when they are done."
+EXPLAIN_BACK = {
+    "problem": "Keeping track of tasks.",
+    "who": "One person with tasks to do.",
+    "approach": PARAPHRASE,
+}
+"""How a comprehension goldfish explains the to-do list back."""
 BLANK_TASK = {
     "severity": "Major",
+    "kind": "gap",
     "issue": "It does not say what happens when you press Enter on a blank task.",
 }
 
@@ -142,9 +150,48 @@ def _output(info: AgentInfo, args: dict[str, Any]) -> ModelResponse:
 PAGE = '<h1>To-do list</h1>\n<input placeholder="Add a task">\n<ul></ul>\n'
 """The page the getting-started builder writes. Short, so the printed diff stays short."""
 
+PLAN: dict[str, Any] = {
+    "decisions": [
+        {
+            "topic": "Storage",
+            "choice": "The browser's local storage.",
+            "reason": "Ticked tasks must survive a reload, and there is no server.",
+            "source": "request",
+        }
+    ],
+    "alternatives": [
+        {
+            "title": "A server with a database",
+            "pros": "Tasks could follow a person between devices.",
+            "cons": "Something to host and run.",
+            "rejected_because": "Sharing between devices is out of scope.",
+            "rejected_by": "drafting",
+        }
+    ],
+    "changes": [
+        {
+            "path": "index.html",
+            "action": "create",
+            "what": "The page and its script.",
+            "why": "The whole app is one page.",
+        }
+    ],
+    "steps": [
+        {
+            "title": "Write the page",
+            "changes": ["index.html"],
+            "done_when": "Both acceptance criteria hold in a browser.",
+        }
+    ],
+    "verification": [
+        {"kind": "e2e", "check": "Add a task, tick it and reload the page.", "proves": [1, 2]}
+    ],
+}
+"""The plan part of a design: enough for the gate to pass a two-criterion to-do list."""
+
 TODO = {
     "title": "To-do list",
-    "goal": "Keep track of tasks in a browser.",
+    "summary": "Keep track of tasks in a browser.",
     "behaviour": [
         "Type a task and press Enter to add it.",
         "Tick a task's box to mark it done.",
@@ -153,7 +200,8 @@ TODO = {
         "A task typed and entered appears in the list.",
         "Ticked tasks stay ticked after a reload.",
     ],
-    "exclusions": ["Accounts", "Sharing between devices"],
+    "non_goals": ["Accounts", "Sharing between devices"],
+    **PLAN,
 }
 BLANK_RULE = "Pressing Enter on a blank task adds nothing."
 DELETE_RULE = "Each task has a delete button that removes it."
@@ -161,7 +209,7 @@ ONE_FILE_RULE = "Everything is in one file, index.html."
 STYLES_RULE = "Its styles sit in index.html too."
 BLANK_ISSUE = "The design never says what happens to a blank task."
 STYLES = "The design does not say where the styles go."
-ONE_FILE = "The mission asks for one file, so there is no separate stylesheet."
+ONE_FILE = "The goal asks for one file, so there is no separate stylesheet."
 
 
 def _todo(*rules: str) -> dict[str, Any]:
@@ -171,8 +219,8 @@ def _todo(*rules: str) -> dict[str, Any]:
 def software_designer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
     """The software factory's designer, as the pages on it tell the story.
 
-    A mission that keeps to one file draws a readiness finding, which the designer
-    contests. Any other mission's first draft misses blank tasks; the revision adds them,
+    A goal that keeps to one file draws a readiness finding, which the designer
+    contests. Any other goal's first draft misses blank tasks; the revision adds them,
     and a person's request for changes adds a delete button.
     """
     said = _said(messages)
@@ -195,7 +243,11 @@ def _work(messages: list[ModelMessage]) -> str:
 
 def critique(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
     """Finds the missing blank-task rule, and nothing else."""
-    found = [] if "blank" in _work(messages) else [{"severity": "Major", "issue": BLANK_ISSUE}]
+    found = (
+        []
+        if "blank" in _work(messages)
+        else [{"severity": "Major", "kind": "gap", "issue": BLANK_ISSUE}]
+    )
     return _output(info, {"findings": found})
 
 
@@ -203,18 +255,34 @@ def readiness(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
     """Asks where the styles go in a one-file page that does not say."""
     work = _work(messages)
     found = "one file" in work and "styles" not in work
-    return _output(info, {"findings": [{"severity": "Major", "issue": STYLES}] if found else []})
+    return _output(
+        info,
+        {
+            "findings": [{"severity": "Major", "kind": "decision_left_to_builder", "issue": STYLES}]
+            if found
+            else []
+        },
+    )
 
 
 SOFTWARE: Script = {
     "designer": [software_designer],
-    "goldfish-comprehension": [
-        {"paraphrase": "A to-do list in the browser: add tasks, tick them off.", "findings": []}
-    ],
+    "goldfish-comprehension": [{"explain_back": EXPLAIN_BACK, "findings": []}],
     "goldfish-critique": [critique],
     "goldfish-readiness": [readiness],
 }
 """The software factory's agents, for every page that runs it."""
+
+
+QUESTION = "Should ticked tasks stay after a reload?"
+
+
+def asking_designer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+    """Asks one question first when it can ask a person, then writes the design."""
+    can_ask = any(tool.name == ASK for tool in info.function_tools)
+    if can_ask and not _answered(messages, ASK):
+        return ask(asked(QUESTION, "Ticks", ("Keep them (Recommended)", "Drop them")))
+    return ModelResponse(parts=[TextPart(DESIGN)])
 
 
 SCRIPTS: dict[str, Script] = {
@@ -230,23 +298,38 @@ SCRIPTS: dict[str, Script] = {
         "designer": [DESIGN, DESIGN_WITH_BLANK],
         "builder": ["Built index.html."],
     },
-    "docs/stations.md": {"builder": ["Built index.html."], "reviewer": [REVIEW]},
-    "docs/agents.md": {"builder": ["Built index.html."], "reviewer": [REVIEW]},
+    "docs/stations.md": {
+        "builder": ["Built index.html."],
+        "reviewer": [REVIEW],
+        "planner": [
+            {"title": "To-do list", "steps": ["Write index.html", "Add a box for new tasks"]}
+        ],
+    },
+    "docs/agents.md": {
+        "builder": [call("write_file", path="index.html", content=PAGE), "Built index.html."],
+        "reviewer": [call("read_file", path="index.html"), REVIEW],
+    },
     "docs/gates.md": {"designer": [DESIGN, DESIGN_WITH_BLANK]},
     "docs/approvals.md": {
         "designer": [DESIGN, DESIGN_WITH_BLANK],
         "builder": [call("publish_page", path="index.html"), "Published index.html."],
     },
     "docs/stores.md": {"designer": [DESIGN]},
-    "docs/missions.md": {"designer": [DESIGN], "builder": ["Built index.html."]},
+    "docs/operating.md": {"designer": [asking_designer], "builder": ["Built index.html."]},
+    "docs/deploying.md": {"designer": [DESIGN], "builder": ["Built index.html."]},
+    "docs/board.md": {
+        "drafter": ["# Support queue\n\nTickets fell from 40 to 31 this week."],
+        "checker": ["The figures add up."],
+    },
+    "docs/goals.md": {"designer": [DESIGN], "builder": ["Built index.html."]},
     "docs/elephant-goldfish.md": {
         "designer": [DESIGN, DESIGN_WITH_BLANK],
-        "goldfish-comprehension": [{"paraphrase": PARAPHRASE, "findings": []}],
+        "goldfish-comprehension": [{"explain_back": EXPLAIN_BACK, "findings": []}],
         "goldfish-critique": [{"findings": [BLANK_TASK]}, {"findings": []}],
         "goldfish-readiness": [{"findings": []}],
     },
     "docs/methodologies.md": {
-        "goldfish-comprehension": [{"paraphrase": PARAPHRASE, "findings": []}],
+        "goldfish-comprehension": [{"explain_back": EXPLAIN_BACK, "findings": []}],
         "goldfish-critique": [{"findings": [BLANK_TASK]}, {"findings": []}],
         "goldfish-readiness": [{"findings": []}],
         "designer": [
@@ -259,7 +342,17 @@ SCRIPTS: dict[str, Script] = {
     },
     "docs/software-factory.md": SOFTWARE,
     "docs/design-station.md": SOFTWARE,
-    "docs/measuring.md": SOFTWARE,
-    "README.md": SOFTWARE,
+    "docs/measuring.md": {},
+    "docs/evals.md": {},
+    "README.md": {
+        **SOFTWARE,
+        "writer": [
+            {
+                "headline": "Pydantic AI Factory v0.4.0",
+                "summary": "Typed, durable AI factories on Pydantic AI.",
+            }
+        ],
+    },
     "packages/software/README.md": SOFTWARE,
+    "packages/evals/README.md": {},
 }

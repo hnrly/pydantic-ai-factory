@@ -2,7 +2,8 @@
 
 Each test is named after its row in the "Today" table on ``docs/roadmap.md`` and proves
 that row end to end through the public API, with scripted models. If a row stops being
-true, its test fails.
+true, its test fails. The test for serving a factory as a board runs the example as an
+operator would, so it lives in ``examples/software-factory-app/tests/test_acceptance.py``.
 """
 
 from __future__ import annotations
@@ -12,7 +13,8 @@ import re
 import shutil
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import AsyncGenerator, Sequence
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +25,7 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from pydantic import BaseModel
 from pydantic_ai import Agent, Conversation, ModelRetry, RunContext
+from pydantic_ai.capabilities import AbstractCapability, LocalWorkspace
 from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.output import OutputContext
@@ -39,18 +42,19 @@ from scripted import (
     software_designer,
 )
 
-from evals import design as evals
+from evals.design.__main__ import main as evals_main
 from pydantic_ai_factory import (
     Artifact,
     Declined,
     Evidence,
     Factory,
+    Goal,
     LocalStore,
     MemoryStore,
     Methodology,
-    Mission,
     Rework,
     Signal,
+    SQLiteStore,
     StationContext,
     StationInputInvalid,
     Verdict,
@@ -63,7 +67,7 @@ from pydantic_ai_factory import (
 from pydantic_ai_factory.methodologies import ElephantGoldfish, GoldfishReport
 from pydantic_ai_factory_software import DESIGN_GOLDFISH, Design, SoftwareFactory
 
-MISSION = "A to-do list web page where I can add tasks and tick them off."
+GOAL = "A to-do list web page where I can add tasks and tick them off."
 BUG = "Ticked tasks come back after a reload"
 
 
@@ -94,15 +98,15 @@ def test_you_can_build_a_factory_of_your_own_run_a_mission_through_it_and_approv
     software = Factory("software", [station(designer, approval=True), build])
     store = MemoryStore()
 
-    run = software.run_sync(MISSION, store=store)
+    run = software.run_sync(GOAL, store=store)
     assert run.waiting is not None
     assert (run.waiting.kind, run.waiting.output) == ("approval", DESIGN)
 
-    done = software.resume_sync(run, run.approve(by="ada"), store=store)
+    done = software.resume_sync(run.approve(by="ada"), store=store)
     assert done.outcome == "passed"
     assert done.output == "The page matches the design. Nothing is wrong."
     assert [step.station for step in done.steps] == ["designer", "build"]
-    assert done.approvals[0].by == "ada"
+    assert done.answers[0].by == "ada"
 
 
 def test_you_can_run_the_software_factory_on_a_mission_from_python_or_a_terminal(
@@ -111,9 +115,9 @@ def test_you_can_run_the_software_factory_on_a_mission_from_python_or_a_terminal
     with sample_models(SOFTWARE):
         software = SoftwareFactory(SAMPLE_MODEL)
     store = MemoryStore()
-    run = software.run_sync(MISSION, store=store)
+    run = software.run_sync(GOAL, store=store)
     assert run.waiting is not None and run.waiting.kind == "approval"
-    done = software.resume_sync(run, run.approve(by="ada"), store=store)
+    done = software.resume_sync(run.approve(by="ada"), store=store)
     assert done.outcome == "passed" and isinstance(done.output, Design)
 
     command = shutil.which("factory", path=str(Path(sys.executable).parent))
@@ -121,7 +125,7 @@ def test_you_can_run_the_software_factory_on_a_mission_from_python_or_a_terminal
     finished = subprocess.run(
         [
             command,
-            *("run", MISSION, "--offline", "--approve"),
+            *("run", GOAL, "--offline", "--approve"),
             *("--store", str(tmp_path / "state"), "--out", str(tmp_path / "designs")),
         ],
         capture_output=True,
@@ -145,7 +149,7 @@ def test_you_can_declare_typed_stations_that_run_agents_or_none() -> None:
     designer = agent("designer", DESIGN)
 
     counted = count_lines.run_sync("<h1>To-do list</h1>\n<ul></ul>", store=MemoryStore())
-    drafted = station(designer).run_sync(MISSION, store=MemoryStore())
+    drafted = station(designer).run_sync(GOAL, store=MemoryStore())
 
     assert (counted.outcome, counted.ran, counted.passed) == ("not_judged", True, None)
     assert count_lines.agents == ()
@@ -189,7 +193,7 @@ def test_you_can_join_stations_into_a_factory_with_bounded_rework() -> None:
     builder = agent("builder", "Built index.html.")
     software = Factory("software", [design, station(builder)], rework=[Rework(design, limit=2)])
 
-    run = software.run_sync(MISSION, store=MemoryStore())
+    run = software.run_sync(GOAL, store=MemoryStore())
 
     assert run.outcome == "passed"
     assert [(step.station, step.attempt, step.outcome) for step in run.steps] == [
@@ -200,7 +204,7 @@ def test_you_can_join_stations_into_a_factory_with_bounded_rework() -> None:
 
     stubborn = station(agent("designer", DESIGN), gate=mentions_blank_tasks)
     bounded = Factory("software", [stubborn], rework=[Rework(stubborn, limit=2)])
-    stopped = bounded.run_sync(MISSION, store=MemoryStore())
+    stopped = bounded.run_sync(GOAL, store=MemoryStore())
     assert (stopped.outcome, stopped.attempts("designer")) == ("failed", 3)
 
 
@@ -224,10 +228,10 @@ designer = Agent(FunctionModel(reply), name="designer")
 software = Factory("software", [station(designer, approval=True)])
 store = LocalStore(sys.argv[1])
 if sys.argv[2] == "start":
-    print(software.run_sync({mission!r}, store=store).run_id)
+    print(software.run_sync({goal!r}, store=store).run_id)
 else:
     run = store.get_run_sync(sys.argv[2])
-    print(software.resume_sync(run, run.approve(by="ada"), store=store).outcome)
+    print(software.resume_sync(run.approve(by="ada"), store=store).outcome)
 """
 
 
@@ -236,7 +240,7 @@ def test_you_can_wait_for_a_person_settle_an_escalation_or_answer_a_tool_call_an
 ) -> None:
     # Approval, answered by a second process that shares only the folder the store keeps.
     script = tmp_path / "todo_factory.py"
-    script.write_text(PROCESS.format(design=DESIGN, mission=MISSION), encoding="utf-8")
+    script.write_text(PROCESS.format(design=DESIGN, goal=GOAL), encoding="utf-8")
 
     def process(*args: str) -> str:
         done = subprocess.run(
@@ -260,10 +264,14 @@ def test_you_can_wait_for_a_person_settle_an_escalation_or_answer_a_tool_call_an
     designer = station(agent("designer", DESIGN), gate=a_person_should_look)
     software = Factory("software", [designer])
     store = MemoryStore()
-    run = software.run_sync(MISSION, store=store)
+    run = software.run_sync(GOAL, store=store)
     assert run.waiting is not None and run.waiting.kind == "escalation"
-    settled = software.resume_sync(run, run.approve(by="ada", note="That is fine."), store=store)
-    assert (settled.outcome, settled.approvals[-1].overrode) == ("passed", True)
+    settled = software.resume_sync(run.approve(by="ada", note="That is fine."), store=store)
+    assert settled.outcome == "passed"
+    assert settled.answers[-1].model_dump(include={"kind", "overrode"}) == {
+        "kind": "approve",
+        "overrode": True,
+    }
 
     # A tool call that needs sign-off, answered with Pydantic AI's own types.
     builder = agent(
@@ -278,12 +286,10 @@ def test_you_can_wait_for_a_person_settle_an_escalation_or_answer_a_tool_call_an
         return f"{path} is live."
 
     publishing = Factory("software", [station(builder)])
-    run = publishing.run_sync(MISSION, store=store)
+    run = publishing.run_sync(GOAL, store=store)
     assert run.waiting is not None and run.waiting.kind == "tool-calls"
-    assert run.waiting.requests is not None
-    [request] = run.waiting.requests.approvals
-    answer = run.waiting.requests.build_results(approvals={request.tool_call_id: True})
-    done = publishing.resume_sync(run, answer, store=store)
+    assert str(run.action) == "publish_page(path='index.html')"
+    done = publishing.resume_sync(run.allow(by="ada"), store=store)
     assert (done.outcome, done.output) == ("passed", "Published index.html.")
 
 
@@ -291,24 +297,24 @@ def test_you_can_commit_to_a_mission_or_turn_signals_such_as_a_bug_report_into_o
     class BugReport(BaseModel):
         title: str
 
-    def triage(signals: Sequence[Signal[Any]]) -> Mission | Declined:
+    def triage(signals: Sequence[Signal[Any]]) -> Goal | Declined:
         bugs = [s.payload for s in signals if isinstance(s.payload, BugReport)]
         if not bugs:
             return Declined("no bug report among the signals")
-        return Mission(f"Fix the to-do list page: {bugs[0].title}")
+        return Goal(f"Fix the to-do list page: {bugs[0].title}")
 
     software = Factory("software", [station(agent("designer", DESIGN))], accept=triage)
     store = MemoryStore()
 
-    committed = Mission(MISSION, success_criteria=("Ticked tasks stay ticked after a reload.",))
+    committed = Goal(GOAL, criteria=("Ticked tasks stay ticked after a reload.",))
     run = software.run_sync(committed, store=store)
-    assert run.outcome == "passed" and run.mission_ref is not None
-    assert store.get_sync(run.mission_ref, Mission).payload == committed
+    assert run.outcome == "passed" and run.goal_ref is not None
+    assert store.get_sync(run.goal_ref, Goal).payload == committed
 
-    mission = software.intake_sync([Signal(BugReport(title=BUG), source="github")], store=store)
-    assert isinstance(mission, Mission)
-    assert (mission.objective, len(mission.signals)) == (f"Fix the to-do list page: {BUG}", 1)
-    fixed = software.run_sync(mission, store=store)
+    goal = software.intake_sync([Signal(BugReport(title=BUG), source="github")], store=store)
+    assert isinstance(goal, Goal)
+    assert (goal.objective, len(goal.signals)) == (f"Fix the to-do list page: {BUG}", 1)
+    fixed = software.run_sync(goal, store=store)
     assert fixed.outcome == "passed" and fixed.outcome_signal is not None
 
     declined = software.intake_sync([Signal("a question about pricing")], store=store)
@@ -364,7 +370,7 @@ def test_you_can_write_a_way_of_working_as_a_capability_that_a_station_enforces(
     design = station(designer)
     software = Factory("software", [design])
 
-    result = design.run_sync(MISSION, store=MemoryStore())
+    result = design.run_sync(GOAL, store=MemoryStore())
 
     assert software.methodologies() == {"designer": (method,)}
     assert result.outcome == "passed"
@@ -386,7 +392,8 @@ def test_you_can_have_work_reviewed_by_fresh_goldfish_revised_in_the_authors_own
             return critique(messages, info)
         if "Stage: readiness" in stage:
             return readiness(messages, info)
-        explained: dict[str, Any] = {"paraphrase": "A to-do list page.", "findings": []}
+        explain_back = {"problem": "Tasks.", "who": "One person.", "approach": "A to-do list page."}
+        explained: dict[str, Any] = {"explain_back": explain_back, "findings": []}
         return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, explained)])
 
     designer = Agent(
@@ -397,7 +404,7 @@ def test_you_can_have_work_reviewed_by_fresh_goldfish_revised_in_the_authors_own
     )
     store = MemoryStore()
 
-    result = station(designer).run_sync(MISSION, store=store)
+    result = station(designer).run_sync(GOAL, store=store)
 
     assert result.outcome == "passed"
     reports = [store.get_sync(ref, GoldfishReport).payload for ref in result.evidence]
@@ -421,8 +428,8 @@ def test_you_can_see_a_run_as_a_trace() -> None:
 
     software = Factory("software", [station(agent("designer", DESIGN), approval=True)])
     store = MemoryStore()
-    run = software.run_sync(MISSION, store=store)
-    software.resume_sync(run, run.approve(by="ada"), store=store)
+    run = software.run_sync(GOAL, store=store)
+    software.resume_sync(run.approve(by="ada"), store=store)
 
     names = [span.name for span in exporter.get_finished_spans()]
     assert "factory software" in names
@@ -432,18 +439,77 @@ def test_you_can_see_a_run_as_a_trace() -> None:
     exporter.shutdown()
 
 
+@asynccontextmanager
+async def _local_workspace(snapshot: Path) -> AsyncGenerator[AbstractCapability[Any]]:
+    """The snapshot as a local workspace, in place of a Docker container."""
+    yield LocalWorkspace(snapshot)
+
+
+@pytest.mark.posix_only
 def test_you_can_score_a_methodology_against_doing_without_it(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    out = tmp_path / "results.json"
+    # The factory arms run each case in a Docker container. This test proves the command,
+    # not the container, so it runs them over a local, read-only workspace instead;
+    # tests/test_design_evals_arms.py runs them in a container when Docker is here.
+    monkeypatch.setattr("pydantic_ai_factory_evals._experiment.docker_available", lambda: True)
 
-    code = evals.main(["--offline", "--out", str(out)])
+    def sandbox(image: str) -> Any:
+        return _local_workspace
 
-    results = json.loads(out.read_text(encoding="utf-8"))
-    assert code == 0 and results["failures"] == 0
-    assert results["with_review"]["rounds"] > results["without_review"]["rounds"] == 0
-    assert (
-        results["with_review"]["CriteriaTiedToTheMission"]
-        > results["without_review"]["CriteriaTiedToTheMission"]
+    monkeypatch.setattr("evals.design.arms.docker_sandbox", sandbox)
+
+    code = evals_main(
+        ["--offline", "--arm", "factory", "--arm", "factory-simple", "--out", str(tmp_path)]
     )
-    assert "with review" in capsys.readouterr().out
+
+    results = json.loads((tmp_path / "results.json").read_text(encoding="utf-8"))
+    assert code == 0
+    # Offline numbers say nothing about real models, so no score is compared.
+    assert sorted(run["arm"] for run in results) == ["factory", "factory-simple"]
+    assert all(run["outcome"] for run in results)
+
+
+INBOX_PROCESS = """
+import sys
+
+from pydantic_ai import Agent
+from pydantic_ai.messages import ModelResponse, TextPart
+from pydantic_ai.models.function import FunctionModel
+
+from pydantic_ai_factory import Factory, SQLiteStore, station
+
+
+def reply(messages, info):
+    return ModelResponse(parts=[TextPart({design!r})])
+
+
+designer = Agent(FunctionModel(reply), name="designer")
+software = Factory("software", [station(designer, approval=True)])
+store = SQLiteStore(sys.argv[1])
+for run in store.list_runs_sync(outcome="waiting", order="oldest"):
+    print(run.run_id, software.resume_sync(run.approve(by="ada"), store=store).outcome)
+"""
+
+
+def test_you_can_find_the_runs_waiting_for_a_person_from_any_process_that_shares_the_store(
+    tmp_path: Path,
+) -> None:
+    software = Factory("software", [station(agent("designer", DESIGN), approval=True)])
+    store = SQLiteStore(tmp_path / "factory.db")
+    started = software.run_sync(GOAL, store=store)
+    assert started.outcome == "waiting"
+
+    # A second process opens its own store on the same file, finds the run and approves it.
+    script = tmp_path / "inbox.py"
+    script.write_text(INBOX_PROCESS.format(design=DESIGN), encoding="utf-8")
+    answered = subprocess.run(
+        [sys.executable, str(script), str(tmp_path / "factory.db")],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert answered.stdout.split() == [started.run_id, "passed"]
+    assert store.get_run_sync(started.run_id).outcome == "passed"
+    assert store.list_runs_sync(outcome="waiting") == []

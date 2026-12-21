@@ -1,0 +1,45 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pydantic-ai-factory-evals"
+version = "0.4.0"
+description = "Evaluation framework for measuring Pydantic AI Factory factories, stations, and coding tools."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["pydantic-ai", "pydantic-evals", "evals", "benchmarks", "factory"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Typing :: Typed",
+]
+dependencies = [
+  "pydantic-ai-factory>=0.4.0,<0.5",
+  "pydantic-evals>=2.81,<3",
+  "mcp>=2.3,<3",
+  "uvicorn>=0.54,<1",
+]
+
+[project.urls]
+Homepage = "https://github.com/hnrly/pydantic-ai-factory"
+Documentation = "https://hnrly.github.io/pydantic-ai-factory/evals/"
+Repository = "https://github.com/hnrly/pydantic-ai-factory"
+Issues = "https://github.com/hnrly/pydantic-ai-factory/issues"
+Changelog = "https://github.com/hnrly/pydantic-ai-factory/blob/main/CHANGELOG.md"
+
+[tool.uv.sources]
+pydantic-ai-factory = { workspace = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pydantic_ai_factory_evals"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src/pydantic_ai_factory_evals/", "/pyproject.toml", "/README.md", "/LICENSE"]

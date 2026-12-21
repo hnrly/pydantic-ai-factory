@@ -295,6 +295,7 @@ async def test_a_conversation_whose_metadata_holds_message_parts_is_kept_in_its_
                 "id": None,
                 "provider_name": None,
                 "provider_details": None,
+                "ui_visibility": None,
                 "part_kind": "tool-call",
             }
         }

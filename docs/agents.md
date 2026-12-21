@@ -5,21 +5,38 @@ description: How a station runs Pydantic AI agents with ctx.run_agent, and what 
 
 # Agents in stations
 
-A station runs a Pydantic AI agent with `ctx.run_agent(agent, prompt)`. The agent is ordinary: the same agent runs on its own with `agent.run_sync(...)`. What `ctx.run_agent` adds is the record.
+A station runs a Pydantic AI agent with `ctx.run_agent(agent, prompt)`. The agent is ordinary: the same agent runs on its own with `agent.run_sync(...)`. What `ctx.run_agent` adds is the record. This example uses `Coder` from Pydantic AI Harness (`pip install "pydantic-ai-factory[coder]"`).
 
 ```python
 from pydantic_ai import Agent
+from pydantic_ai.capabilities import LocalWorkspace
+from pydantic_ai.workspaces import ReadOnlyWorkspace
+from pydantic_ai_harness import Coder
 
 from pydantic_ai_factory import MemoryStore, StationContext, station
 
-builder = Agent("anthropic:claude-opus-5-5", name="builder", instructions="Build what the design says.")
-reviewer = Agent("anthropic:claude-opus-5-5", name="reviewer", instructions="Say what is wrong, if anything.")
+builder = Agent(
+    "anthropic:claude-opus-5-5",
+    name="builder",
+    instructions="Build what the design says.",
+    capabilities=[LocalWorkspace("."), Coder()],
+)
+reviewer = Agent(
+    "anthropic:claude-opus-5-5",
+    name="reviewer",
+    instructions="Check the code against the design. Say what is wrong, if anything.",
+    capabilities=[Coder(sub_agents=False)],
+)
 
 
 @station
 async def build(ctx: StationContext, design: str) -> str:
-    await ctx.run_agent(builder, design)
-    review = await ctx.run_agent(reviewer, design)
+    built = await ctx.run_agent(builder, design)
+    review = await ctx.run_agent(
+        reviewer,
+        design,
+        workspace=ReadOnlyWorkspace(built.workspace),
+    )
     return review.output
 
 
@@ -35,7 +52,7 @@ It returns Pydantic AI's own `AgentRunResult`, and passes any other argument, su
 `ctx.run_agent` fills in the arguments of `Agent.run` that a station would otherwise pass by hand, and keeps what comes back.
 
 - **The conversation.** It stores the agent's Pydantic AI `Conversation`, keyed by the agent's `name`, and passes it back on a later attempt.
-- **Questions to a person.** When the agent calls a tool that waits for a person, the run waits. The answer is passed back as Pydantic AI's `DeferredToolResults`. See [approvals](approvals.md#tool-calls).
+- **Questions to a person.** When the agent calls a tool that waits for a person, the run waits. `run.question` says what it asked, and `run.reply("...", by=...)` answers it, with an option's label or your own words. Give an agent [`AskPerson`](approvals.md#asking-a-person) to let it ask. See [approvals](approvals.md#tool-calls).
 - **Methodologies.** It collects the evidence each [methodology](methodologies.md) on the agent records, and adds the methodology's gate to the station's.
 - **Retries.** It sizes the agent's output retry budget so a methodology's review rounds and ordinary validation retries do not starve each other.
 

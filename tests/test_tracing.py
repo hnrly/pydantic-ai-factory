@@ -6,15 +6,17 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
+from asking import ask
 from opentelemetry import trace
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
-from pydantic_ai import Agent, DeferredToolResults
+from pydantic_ai import Agent
 from pydantic_ai.capabilities import Instrumentation
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
+from queued import queued_reply
 
 from pydantic_ai_factory import (
     ApprovalRefused,
@@ -22,8 +24,8 @@ from pydantic_ai_factory import (
     AskPerson,
     Evidence,
     Factory,
+    Goal,
     MemoryStore,
-    Mission,
     Rework,
     StationContext,
     Verdict,
@@ -36,7 +38,7 @@ from pydantic_ai_factory.methodologies import ElephantGoldfish, Goldfish
 
 pytestmark = pytest.mark.anyio
 
-MISSION = "A to-do list web page where I can add tasks and tick them off."
+GOAL = "A to-do list web page where I can add tasks and tick them off."
 DESIGN = "One page. Type a task and press Enter to add it; tick its box to mark it done."
 FIXED = DESIGN + " Pressing Enter on a blank task adds nothing."
 
@@ -125,7 +127,7 @@ async def test_a_run_is_one_trace_with_a_span_for_the_run_the_station_its_agent_
     designer = Agent(replies(FIXED), name="designer")
     software = Factory("software", [station(designer, gate=blank_task_rule)], version="2")
 
-    run = await software.run(MISSION, store=MemoryStore(), run_id="run-1")
+    run = await software.run(GOAL, store=MemoryStore(), run_id="run-1")
 
     factory, attempt = one("factory software"), one("station designer")
     agent, judged = one("agent designer"), one("gate blank_task_rule")
@@ -134,13 +136,13 @@ async def test_a_run_is_one_trace_with_a_span_for_the_run_the_station_its_agent_
     assert len({span.context.trace_id for span in (factory, attempt, agent, judged)}) == 1  # pyright: ignore[reportOptionalMemberAccess]
     assert factory.instrumentation_scope is not None
     assert factory.instrumentation_scope.name == "pydantic_ai_factory"
-    assert run.mission_id is not None and run.output_ref is not None
+    assert run.goal_id is not None and run.output_ref is not None
     assert attributes(factory) == {
         "factory.name": "software",
         "factory.version": "2",
         "factory.run.id": "run-1",
-        "factory.mission.id": run.mission_id,
-        "factory.mission.objective": MISSION,
+        "factory.goal.id": run.goal_id,
+        "factory.goal.objective": GOAL,
         "factory.outcome": "passed",
         "factory.finished": True,
         "factory.ended": True,
@@ -181,7 +183,7 @@ async def test_artifacts_are_recorded_as_digests_and_never_as_content() -> None:
     designer = Agent(replies(FIXED), name="designer")
     software = Factory("software", [station(designer)])
 
-    await software.run(MISSION, store=MemoryStore())
+    await software.run(GOAL, store=MemoryStore())
 
     assert FIXED not in every_value()
 
@@ -206,7 +208,7 @@ async def test_a_gate_that_fails_the_work_is_not_an_error() -> None:
     design = station(designer, gate=blank_task_rule)
     software = Factory("software", [design], rework=[Rework(design, limit=1)])
 
-    run = await software.run(MISSION, store=MemoryStore())
+    run = await software.run(GOAL, store=MemoryStore())
 
     assert run.outcome == "passed"
     first, second = named("gate blank_task_rule")
@@ -222,14 +224,14 @@ async def test_a_gate_that_fails_the_work_is_not_an_error() -> None:
 
 async def test_a_station_that_raises_marks_its_attempt_and_the_run_as_errors() -> None:
     @station
-    async def design(ctx: StationContext, mission: str) -> str:
+    async def design(ctx: StationContext, goal: str) -> str:
         raise RuntimeError("the page template is missing")
 
     software = Factory("software", [design])
 
-    run = await software.run(MISSION, store=MemoryStore())
+    run = await software.run(GOAL, store=MemoryStore())
 
-    assert run.outcome == "did_not_run"
+    assert run.outcome == "errored"
     attempt, factory = one("station design"), one("factory software")
     assert attempt.status.status_code is StatusCode.ERROR
     assert attributes(attempt)["factory.station.ran"] is False
@@ -250,7 +252,7 @@ async def test_a_gate_that_could_not_be_evaluated_is_an_error_naming_what_was_mi
     designer = Agent(replies(DESIGN), name="designer")
     software = Factory("software", [station(designer, gate=checked)])
 
-    await software.run(MISSION, store=MemoryStore())
+    await software.run(GOAL, store=MemoryStore())
 
     judged = one("gate checked")
     assert judged.status.status_code is StatusCode.ERROR
@@ -264,11 +266,11 @@ async def test_an_exception_that_escapes_a_run_marks_it_as_an_error() -> None:
     designer = Agent(replies(DESIGN), name="designer")
     software = Factory("software", [station(designer, approval=True)])
     store = MemoryStore()
-    run = await software.run(MISSION, store=store)
+    run = await software.run(GOAL, store=store)
     EXPORTER.clear()
 
     with pytest.raises(ApprovalRefused):
-        await software.resume(run, DeferredToolResults(), store=store)
+        await software.resume(queued_reply(run), store=store)
 
     factory = one("factory software")
     assert factory.status.status_code is StatusCode.ERROR
@@ -280,10 +282,10 @@ async def test_running_and_resuming_are_two_traces_that_share_the_run_id() -> No
     software = Factory("software", [station(designer, approval=True)])
     store = MemoryStore()
 
-    run = await software.run(Mission(MISSION), store=store)
+    run = await software.run(Goal(GOAL), store=store)
     waiting = attributes(one("factory software"))
     EXPORTER.clear()
-    done = await software.resume(run, run.approve(by="ada", note="Ship it."), store=store)
+    done = await software.resume(run.approve(by="ada", note="Ship it."), store=store)
 
     assert done.outcome == "passed"
     assert run.waiting is not None and run.waiting.artifact is not None
@@ -294,7 +296,7 @@ async def test_running_and_resuming_are_two_traces_that_share_the_run_id() -> No
     resumed = attributes(one("factory software"))
     assert resumed["factory.run.id"] == waiting["factory.run.id"] == run.run_id
     assert resumed["factory.resumed"] is True
-    assert resumed["factory.mission.objective"] == MISSION
+    assert resumed["factory.goal.objective"] == GOAL
     assert resumed["factory.ended"] is True
     answer = one("answer approval approved")
     assert ancestors(answer) == ["factory software"]
@@ -315,10 +317,10 @@ async def test_a_request_for_changes_records_who_asked_but_not_their_note() -> N
     designer = Agent(replies(DESIGN, FIXED), name="designer")
     software = Factory("software", [station(designer, approval=True)])
     store = MemoryStore()
-    run = await software.run(MISSION, store=store)
+    run = await software.run(GOAL, store=store)
 
     note = "Say what happens to a blank task."
-    await software.resume(run, run.request_changes(by="ada", note=note), store=store)
+    await software.resume(run.request_changes(by="ada", note=note), store=store)
 
     answer = one("answer approval changes_requested")
     assert attributes(answer)["factory.answer.by"] == "ada"
@@ -326,21 +328,17 @@ async def test_a_request_for_changes_records_who_asked_but_not_their_note() -> N
 
 
 async def test_answered_tool_calls_are_an_answer_span_without_the_reply_text() -> None:
-    question = ModelResponse(
-        parts=[ToolCallPart("ask_person", {"question": "Keep ticked tasks?"}, "q1")]
-    )
+    question = ask("Keep ticked tasks?", call_id="q1")
     designer = Agent(replies(question, FIXED), name="designer", capabilities=[AskPerson()])
     software = Factory("software", [station(designer)])
     store = MemoryStore()
-    run = await software.run(MISSION, store=store)
+    run = await software.run(GOAL, store=store)
     assert run.waiting is not None and run.waiting.requests is not None
     waiting_agent = one("agent designer")
     EXPORTER.clear()
 
     reply = "Yes, after a reload too."
-    call = run.waiting.requests.calls[0]
-    answer = run.waiting.requests.build_results(calls={call.tool_call_id: reply})
-    done = await software.resume(run, answer, store=store)
+    done = await software.resume(run.reply(reply, by="ada"), store=store)
 
     assert done.outcome == "passed"
     assert waiting_agent.status.status_code is StatusCode.UNSET
@@ -349,6 +347,7 @@ async def test_answered_tool_calls_are_an_answer_span_without_the_reply_text() -
     assert attributes(answered) == {
         "factory.answer.kind": "tool-calls",
         "factory.answer.decision": "answered",
+        "factory.answer.by": "ada",
         "factory.answer.artifact": run.waiting.conversation.digest,
         "factory.station.name": "designer",
         "factory.run.id": run.run_id,
@@ -363,7 +362,7 @@ async def test_an_agent_run_that_raises_marks_its_span_as_an_error() -> None:
     designer = Agent(FunctionModel(broken), name="designer")
     software = Factory("software", [station(designer)])
 
-    await software.run(MISSION, store=MemoryStore())
+    await software.run(GOAL, store=MemoryStore())
 
     agent = one("agent designer")
     assert agent.status.status_code is StatusCode.ERROR
@@ -374,7 +373,7 @@ async def test_pydantic_ai_spans_sit_inside_the_agent_span() -> None:
     designer = Agent(replies(FIXED), name="designer", capabilities=[Instrumentation()])
     software = Factory("software", [station(designer)])
 
-    await software.run(MISSION, store=MemoryStore())
+    await software.run(GOAL, store=MemoryStore())
 
     inside = [
         span
@@ -390,7 +389,11 @@ async def test_goldfish_reviewing_a_draft_trace_inside_the_station_that_ran_the_
     def pond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         reply: dict[str, Any] = {"findings": []}
         if "comprehension" in (info.instructions or "").lower():
-            reply["paraphrase"] = "A page that keeps a list of tasks you can tick off."
+            reply["explain_back"] = {
+                "problem": "Keeping track of tasks.",
+                "who": "One person.",
+                "approach": "A page that keeps a list of tasks you can tick off.",
+            }
         return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, reply)])
 
     method = ElephantGoldfish(
@@ -401,7 +404,7 @@ async def test_goldfish_reviewing_a_draft_trace_inside_the_station_that_ran_the_
     software = Factory("software", [station(designer)])
     Agent.instrument_all(True)
     try:
-        run = await software.run(MISSION, store=MemoryStore())
+        run = await software.run(GOAL, store=MemoryStore())
     finally:
         Agent.instrument_all(False)
 
@@ -409,7 +412,7 @@ async def test_goldfish_reviewing_a_draft_trace_inside_the_station_that_ran_the_
     goldfish = [s for s in EXPORTER.get_finished_spans() if "goldfish-newcomer" in s.name]
     assert goldfish
     assert all("station designer" in ancestors(span) for span in goldfish)
-    assert attributes(one("agent designer"))["factory.methodologies"] == ("elephant-goldfish@1",)
-    assert attributes(one("station designer"))["factory.methodologies"] == ("elephant-goldfish@1",)
+    assert attributes(one("agent designer"))["factory.methodologies"] == ("elephant-goldfish@2",)
+    assert attributes(one("station designer"))["factory.methodologies"] == ("elephant-goldfish@2",)
     evidence = attributes(one("station designer"))["factory.station.evidence"]
     assert evidence == tuple(ref.digest for ref in run.steps[0].evidence)

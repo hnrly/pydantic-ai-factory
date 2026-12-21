@@ -29,13 +29,13 @@ Every attribute is under `factory.`. The most useful ones are below.
 
 | Span | Attributes |
 |---|---|
-| `factory` | `factory.name`, `factory.version`, `factory.mission.id`, `factory.mission.objective`, `factory.run.id`, `factory.outcome`, `factory.finished`, `factory.ended`, `factory.stopped_at`, `factory.attempts`, `factory.output`, `factory.waiting.kind`, `factory.waiting.artifact`, `factory.resumed` |
+| `factory` | `factory.name`, `factory.version`, `factory.goal.id`, `factory.goal.objective`, `factory.run.id`, `factory.outcome`, `factory.finished`, `factory.ended`, `factory.stopped_at`, `factory.attempts`, `factory.output`, `factory.waiting.kind`, `factory.waiting.artifact`, `factory.resumed` |
 | `station` | `factory.station.name`, `.version`, `.attempt`, `.outcome`, `.ran`, `.passed`, `.input`, `.output`, `.evidence`, `.error_type`, and `factory.methodologies` |
 | `gate` | `factory.gate.name`, `.version`, `.judged`, `.judgement`, `.reasons`, `.not_evaluated`, `.missing` |
 | `agent` | `factory.agent.name`, `.attempt`, `.conversation`, `factory.methodologies` |
 | `answer` | `factory.answer.kind`, `.decision`, `.by`, `.artifact`, `.overrode`, and `factory.station.name` |
 
-Artifacts appear as digests, never as content. A span says which design was judged; the design itself stays in your [store](stores.md). A gate's reasons and a mission's objective are recorded as text, so keep secrets out of them. An answer records who gave it, in `factory.answer.by`, but not their note or the text of their reply.
+Artifacts appear as digests, never as content. A span says which design was judged; the design itself stays in your [store](stores.md). A gate's reasons and a goal's objective are recorded as text, so keep secrets out of them. An answer records who gave it, in `factory.answer.by`, but not their note or the text of their reply.
 
 An attribute is left off when it has no value. A station with no gate has no `factory.station.passed`.
 

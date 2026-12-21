@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import logging
+import time
 import traceback
 import types
 import uuid
@@ -12,10 +13,14 @@ from dataclasses import dataclass, field
 from typing import Any, Generic, Literal, Self, TypeVar, cast, overload
 
 from pydantic import Field, ValidationError, model_validator
-from pydantic_ai import Conversation, DeferredToolRequests, DeferredToolResults
+from pydantic_ai import Conversation, DeferredToolRequests, DeferredToolResults, RunContext
 from pydantic_ai._agent_graph import GraphAgentState
 from pydantic_ai.agent import AbstractAgent, AgentRunResult
+from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.conversation import ConversationTypeAdapter
+from pydantic_ai.exceptions import UsageLimitExceeded
+from pydantic_ai.messages import ModelMessage, ModelRequest
+from pydantic_ai.usage import RunUsage
 from typing_extensions import TypeVar as TypeVarWithDefault
 
 from .. import _tracing as tracing
@@ -29,9 +34,12 @@ from .._methodology import (
 )
 from ..artifacts import Artifact, ArtifactInvalid, ArtifactRef, ArtifactStore, Producer
 from ..artifacts._artifact import adapter_for
+from ..artifacts._show import OutputFormat, format_for, show
 from ..contracts import DefinitionError, FactoryError, MethodologyRef, Name, Record, check_name
 from ..contracts import run_sync as _run_sync
 from ..gates import Evidence, Gate, GateDecision, NotEvaluated
+from ._ask import ask_request
+from ._budget import BUDGET_GUARD_ID, Budget, BudgetExceeded, BudgetGuard, UsageSummary
 
 logger = logging.getLogger("pydantic_ai_factory")
 
@@ -42,6 +50,61 @@ DepsT = TypeVarWithDefault("DepsT", default=None)
 
 StationOutcome = Literal["passed", "failed", "waiting", "not_judged", "did_not_run"]
 WaitingKind = Literal["approval", "escalation", "tool-calls"]
+CheckpointCondition = Callable[[Artifact[Any], Evidence], bool]
+
+
+@dataclass(frozen=True, slots=True)
+class AgentCallContext:
+    """Metadata passed to runtime hooks before ``ctx.run_agent`` invokes an agent."""
+
+    run_id: str
+    station: str
+    attempt: int
+    call_index: int
+    agent: AbstractAgent[Any, Any]
+    agent_name: str
+
+
+AgentCapabilityHook = Callable[[AgentCallContext], Sequence[AbstractCapability[Any]]]
+AgentHistoryHook = Callable[[AgentCallContext], Awaitable[Sequence[ModelMessage] | None]]
+
+
+@dataclass(frozen=True)
+class Checkpoint:
+    """A human sign-off pause after a station's gates pass.
+
+    ``when`` is plain code over the station's output artifact and recorded evidence that
+    returns ``True`` when a person must approve the work and ``False`` to proceed without
+    pausing. Leaving ``when`` out always pauses. ``approvers`` names who may approve, and
+    ``reason`` says why sign-off is required.
+    """
+
+    when: CheckpointCondition | None = None
+    approvers: tuple[str, ...] = ()
+    reason: str | None = None
+
+    def __post_init__(self) -> None:
+        problems: list[str] = []
+        if self.when is not None and not callable(self.when):
+            problems.append(
+                f"when must be a plain-code callable taking (output, evidence), not {self.when!r}"
+            )
+        object.__setattr__(self, "approvers", tuple(self.approvers))
+        for approver in self.approvers:
+            problem = check_name(approver)
+            if problem:
+                problems.append(f"approver {problem}")
+        if self.reason is not None and not self.reason.strip():
+            problems.append("reason must not be blank")
+        if problems:
+            raise StationDefinitionError("checkpoint", problems)
+
+    def should_pause(self, output: Artifact[Any], evidence: Evidence) -> bool:
+        """Return whether a person must approve ``output`` given ``evidence``."""
+        if self.when is None:
+            return True
+        return bool(self.when(output, evidence))
+
 
 # Arguments of Agent.run that ctx.run_agent fills in itself.
 _RESERVED = ("conversation", "message_history", "deferred_tool_results")
@@ -109,13 +172,66 @@ class AgentCall(Record):
     evidence: tuple[ArtifactRef, ...] = ()
 
 
+class QuestionOption(Record):
+    """One choice a question offers. The agent puts the one it recommends first."""
+
+    label: str
+    description: str | None = None
+
+
+class Question(Record):
+    """One question an agent is waiting for a person to answer.
+
+    It prints as its text. A question asked with ``AskPerson`` has a ``header``, its
+    ``options`` with the recommended one first, and ``multi_select``. Answer it with one
+    option's label, a list of labels when ``multi_select`` is true, or your own words.
+    Any other tool call a person answers is a question with no header and no options,
+    answered in words. When a run waits on more than one, answer each by using it as a
+    key: ``run.reply({first: "Keep", second: "Grey, please."}, by="ada")``.
+    """
+
+    call_id: str
+    tool: str
+    text: str
+    header: str | None = None
+    options: tuple[QuestionOption, ...] = ()
+    multi_select: bool = False
+
+    def __str__(self) -> str:
+        return self.text
+
+    def __hash__(self) -> int:
+        return hash((self.call_id, self.header))
+
+
+class Action(Record):
+    """A tool call an agent is waiting for a person to allow or deny.
+
+    It prints as the call, such as ``delete_files(path='old/')``. When an agent waits
+    on more than one, answer each by using it as a key, with ``True`` to allow it and
+    ``False`` to deny it.
+    """
+
+    call_id: str
+    tool: str
+    args: dict[str, Any] = Field(default_factory=dict[str, Any])
+
+    def __str__(self) -> str:
+        args = ", ".join(f"{name}={value!r}" for name, value in self.args.items())
+        return f"{self.tool}({args})"
+
+    def __hash__(self) -> int:
+        return hash(self.call_id)
+
+
 class Waiting(Record):
     """What a person is being asked, when a station or a run is waiting.
 
     ``kind`` says why: ``"approval"`` when the station has ``approval=True`` and its gate
     passed, ``"escalation"`` when only a person should settle it, and ``"tool-calls"``
     when an agent asked a person something. ``artifact`` and ``output`` are the work
-    being decided on, when there is any. ``requests`` and ``agent`` are set for tool calls.
+    being decided on, when there is any. ``requests`` and ``agent`` are set for tool calls;
+    ``questions`` and ``actions`` say what those calls ask, in the order they were made.
     """
 
     kind: WaitingKind
@@ -123,9 +239,63 @@ class Waiting(Record):
     artifact: ArtifactRef | None = None
     output: Any = None
     reasons: tuple[str, ...] = ()
+    approvers: tuple[Name, ...] = ()
     requests: DeferredToolRequests | None = None
     agent: Name | None = None
     conversation: ArtifactRef | None = None
+
+    @property
+    def questions(self) -> tuple[Question, ...]:
+        """Every question the wait's tool calls ask, in order, such as ``AskPerson``'s."""
+        if self.requests is None:
+            return ()
+        questions: list[Question] = []
+        for call in self.requests.calls:
+            request = ask_request(call, self.requests.metadata.get(call.tool_call_id))
+            if request is None:
+                text = _question_text(
+                    self.requests.metadata.get(call.tool_call_id, {}), call.args_as_dict()
+                ) or str(
+                    Action(call_id=call.tool_call_id, tool=call.tool_name, args=call.args_as_dict())
+                )
+                questions.append(
+                    Question(call_id=call.tool_call_id, tool=call.tool_name, text=text)
+                )
+                continue
+            questions.extend(
+                Question(
+                    call_id=call.tool_call_id,
+                    tool=call.tool_name,
+                    text=asked.question,
+                    header=asked.header,
+                    options=tuple(
+                        QuestionOption(label=option.label, description=option.description)
+                        for option in asked.options
+                    ),
+                    multi_select=asked.multi_select,
+                )
+                for asked in request.questions
+            )
+        return tuple(questions)
+
+    @property
+    def actions(self) -> tuple[Action, ...]:
+        """Every tool call that waits for a person to allow or deny it."""
+        if self.requests is None:
+            return ()
+        return tuple(
+            Action(call_id=call.tool_call_id, tool=call.tool_name, args=call.args_as_dict())
+            for call in self.requests.approvals
+        )
+
+
+def _question_text(metadata: Mapping[str, Any], args: Mapping[str, Any]) -> str | None:
+    """The question a call of a tool of your own asks: ``question`` in its metadata or arguments."""
+    for source in (metadata, args):
+        text = source.get("question")
+        if isinstance(text, str) and text.strip():
+            return text
+    return None
 
 
 class _ToolCallsWait(BaseException):
@@ -143,6 +313,18 @@ class _ToolCallsWait(BaseException):
 
 
 @dataclass
+class _UsageCapture(AbstractCapability[Any]):
+    """Captures Pydantic AI's live ``RunUsage`` so spend is recorded even if a call fails."""
+
+    captured: list[RunUsage] = field(default_factory=lambda: list[RunUsage]())
+    id: str | None = field(default="_factory_usage_capture", kw_only=True)
+
+    async def for_run(self, ctx: RunContext[Any]) -> _UsageCapture:
+        self.captured.append(ctx.usage)
+        return self
+
+
+@dataclass
 class _Session:
     """What one attempt at a station knows and has recorded. Only the context uses it."""
 
@@ -151,7 +333,7 @@ class _Session:
     producer: Producer
     input: Artifact[Any]
     store: ArtifactStore
-    mission_id: str | None
+    goal_id: str | None
     feedback: Feedback | None
     previous: Mapping[str, ArtifactRef]
     replay: tuple[AgentCall, ...] = ()
@@ -161,6 +343,12 @@ class _Session:
     conversations: dict[str, ArtifactRef] = field(default_factory=lambda: {})
     calls: list[AgentCall] = field(default_factory=lambda: [])
     in_force: list[Methodology] = field(default_factory=lambda: [])
+    budget: Budget | None = None
+    prior_usage: UsageSummary = field(default_factory=UsageSummary)
+    budgets: tuple[tuple[Budget, UsageSummary], ...] = ()
+    usage: UsageSummary = field(default_factory=UsageSummary)
+    capability_hook: AgentCapabilityHook | None = None
+    history_hook: AgentHistoryHook | None = None
     closed: bool = False
 
     @property
@@ -180,7 +368,7 @@ class _Session:
         return Artifact.create(
             payload,
             produced_by=self.producer,
-            mission_id=self.mission_id,
+            goal_id=self.goal_id,
             methodologies=self.stamps,
             **more,
         )
@@ -397,19 +585,85 @@ class StationContext(Generic[DepsT]):
         output_type = _with_deferred(agent, kwargs)
         if output_type is not None:
             kwargs["output_type"] = output_type
-        collector = EvidenceCollector()
-        kwargs["capabilities"] = [*(kwargs.get("capabilities") or ()), collector]
+        recorded_events: list[Any] = []
+        extra_capabilities: list[Any] = list(kwargs.get("capabilities") or ())
+        call_ctx = AgentCallContext(
+            run_id=self.run_id,
+            station=session.station,
+            attempt=self.attempt,
+            call_index=index,
+            agent=agent,
+            agent_name=name,
+        )
+        if session.capability_hook is not None:
+            extra_capabilities.extend(session.capability_hook(call_ctx))
+        if "message_history" not in kwargs and session.history_hook is not None:
+            recovered = await session.history_hook(call_ctx)
+            if recovered:
+                existing_len = len(conversation.messages) if conversation is not None else 0
+                if conversation is None or len(recovered) > existing_len:
+                    kwargs["message_history"] = list(recovered)
+                    conversation = None
+                    deferred_results = None
+                    if isinstance(recovered[-1], ModelRequest):
+                        prompt = None
+        if methodologies:
+            collector = EvidenceCollector(_sink=recorded_events.append)
+            extra_capabilities.append(collector)
+        conv_baseline = (
+            UsageSummary.from_run_usage(conversation.usage)
+            if conversation is not None
+            else UsageSummary()
+        )
+        active_budgets = session.budgets or (
+            ((session.budget, session.prior_usage),) if session.budget is not None else ()
+        )
+        usage_capture: _UsageCapture | None = None
+        if active_budgets:
+            usage_capture = _UsageCapture()
+            extra_capabilities.append(usage_capture)
+        for idx, (active_budget, active_prior) in enumerate(active_budgets):
+            spent = active_prior + session.usage
+            guard_id = BUDGET_GUARD_ID if idx == 0 else f"{BUDGET_GUARD_ID}_{idx}"
+            extra_capabilities.append(
+                BudgetGuard(
+                    budget=active_budget,
+                    prior_usage=spent,
+                    baseline_usage=conv_baseline,
+                    id=guard_id,
+                )
+            )
+        if active_budgets and "usage_limits" not in kwargs:
+            primary_budget, primary_prior = active_budgets[0]
+            limits = primary_budget.to_usage_limits(
+                spent=primary_prior + session.usage,
+                baseline=conv_baseline,
+            )
+            if limits is not None:
+                kwargs["usage_limits"] = limits
+        if extra_capabilities:
+            kwargs["capabilities"] = extra_capabilities
         extra = sum(methodology.output_retries for methodology in methodologies)
         if extra:
             kwargs["retries"] = _widen_output_retries(agent, kwargs.get("retries"), extra)
-        result: AgentRunResult[Any] = await agent.run(
-            prompt,
-            conversation=conversation,
-            deferred_tool_results=deferred_results,
-            **kwargs,
-        )
+        completed_result: AgentRunResult[Any] | None = None
+        try:
+            result: AgentRunResult[Any] = await agent.run(
+                prompt,
+                conversation=conversation,
+                deferred_tool_results=deferred_results,
+                **kwargs,
+            )
+            completed_result = result
+        finally:
+            if usage_capture is not None and usage_capture.captured:
+                call_delta = UsageSummary.from_run_usage(usage_capture.captured[-1]) - conv_baseline
+                session.usage = session.usage + call_delta
+            elif completed_result is not None:
+                call_delta = UsageSummary.from_run_usage(completed_result.usage) - conv_baseline
+                session.usage = session.usage + call_delta
         evidence: list[ArtifactRef] = []
-        for event in collector.recorded:
+        for event in recorded_events:
             recorded = session.artifact(event.payload, inputs=(session.input.ref,))
             await session.store.put(recorded)
             session.artifacts.append(recorded)
@@ -456,7 +710,11 @@ class Station(Generic[InT, OutT]):
     gate: Gate[OutT] | None = None
     version: str = "0"
     agents: tuple[AbstractAgent[Any, Any], ...] = ()
-    approval: bool = False
+    approval: bool | Checkpoint = False
+    budget: Budget | None = None
+    output_format: OutputFormat | None = None
+    """How a person sees the output. ``None`` is worked out from the output type: a
+    string is text, and anything else is Markdown. It is not part of the digest."""
 
     def __post_init__(self) -> None:
         problems: list[str] = []
@@ -483,6 +741,20 @@ class Station(Generic[InT, OutT]):
                 names.append(agent.name)
         for name in sorted({n for n in names if n and names.count(n) > 1}):
             problems.append(f"two agents are named {name!r}; give each agent its own name")
+        if not isinstance(self.approval, (bool, Checkpoint)):  # pyright: ignore[reportUnnecessaryIsInstance]
+            problems.append(f"approval must be a bool or Checkpoint, not {self.approval!r}")
+        if self.budget is not None and not isinstance(self.budget, Budget):  # pyright: ignore[reportUnnecessaryIsInstance]
+            problems.append(f"budget must be a Budget, not {self.budget!r}")
+        if self.output_format is None:
+            object.__setattr__(self, "output_format", format_for(self.output_type))
+        elif not isinstance(self.output_format, OutputFormat):  # pyright: ignore[reportUnnecessaryIsInstance]
+            try:
+                object.__setattr__(self, "output_format", OutputFormat(self.output_format))
+            except ValueError:
+                formats = ", ".join(repr(str(f)) for f in OutputFormat)
+                problems.append(
+                    f"output_format must be one of {formats}, not {self.output_format!r}"
+                )
         if not problems:
             try:
                 _ = self.methodologies
@@ -490,6 +762,20 @@ class Station(Generic[InT, OutT]):
                 problems.extend(error.findings)
         if problems:
             raise StationDefinitionError(f"station {self.name!r}", problems)
+
+    def show(self, output: Any) -> str:
+        """Show one output, or the JSON data of one, to a person in :attr:`output_format`.
+
+        Raises ``pydantic.ValidationError`` when ``output`` is not this station's output.
+        """
+        return show(output, self.output_type, self.output_format or format_for(self.output_type))
+
+    @property
+    def checkpoint(self) -> Checkpoint | None:
+        """The station's human sign-off checkpoint, or ``None`` if it does not pause."""
+        if isinstance(self.approval, Checkpoint):
+            return self.approval
+        return Checkpoint() if self.approval else None
 
     @property
     def methodologies(self) -> tuple[Methodology, ...]:
@@ -504,11 +790,15 @@ class Station(Generic[InT, OutT]):
         deps: Any = None,
         run_id: str | None = None,
         attempt: int = 1,
-        mission_id: str | None = None,
+        goal_id: str | None = None,
         feedback: Feedback | None = None,
         conversations: Mapping[str, ArtifactRef] | None = None,
         resume: StationResult | None = None,
         answer: DeferredToolResults | None = None,
+        budget: Budget | None = None,
+        prior_usage: UsageSummary | None = None,
+        capability_hook: AgentCapabilityHook | None = None,
+        history_hook: AgentHistoryHook | None = None,
     ) -> StationResult:
         """Run this station once and record what happened.
 
@@ -548,11 +838,15 @@ class Station(Generic[InT, OutT]):
                 deps=deps,
                 run_id=run_id,
                 attempt=attempt,
-                mission_id=mission_id,
+                goal_id=goal_id,
                 feedback=feedback,
                 previous=conversations or {},
                 resume=resume,
                 answer=answer,
+                budget=budget,
+                prior_usage=prior_usage,
+                capability_hook=capability_hook,
+                history_hook=history_hook,
             )
             tracing.annotate(
                 current,
@@ -671,7 +965,9 @@ def _agent_station(
     name: str | None,
     version: str,
     gate: Gate[OutT] | None,
-    approval: bool,
+    approval: bool | Checkpoint,
+    budget: Budget | None,
+    output_format: OutputFormat | None,
 ) -> Station[str, OutT]:
     """Turn one agent into a station: the input is the prompt, the output is the agent's."""
     station_name = agent.name if name is None else name
@@ -702,6 +998,8 @@ def _agent_station(
         version=version,
         agents=(agent,),
         approval=approval,
+        budget=budget,
+        output_format=output_format,
     )
 
 
@@ -717,7 +1015,9 @@ def station(
     name: str | None = None,
     version: str = "0",
     gate: Gate[OutT] | None = None,
-    approval: bool = False,
+    approval: bool | Checkpoint = False,
+    budget: Budget | None = None,
+    output_format: OutputFormat | None = None,
 ) -> Station[str, OutT]: ...
 
 
@@ -728,7 +1028,9 @@ def station(
     version: str = "0",
     gate: Gate[Any] | None = None,
     agents: Sequence[AbstractAgent[Any, Any]] | None = None,
-    approval: bool = False,
+    approval: bool | Checkpoint = False,
+    budget: Budget | None = None,
+    output_format: OutputFormat | None = None,
 ) -> Callable[[StationFn[InT, OutT]], Station[InT, OutT]]: ...
 
 
@@ -740,7 +1042,9 @@ def station(
     version: str = "0",
     gate: Gate[Any] | None = None,
     agents: Sequence[AbstractAgent[Any, Any]] | None = None,
-    approval: bool = False,
+    approval: bool | Checkpoint = False,
+    budget: Budget | None = None,
+    output_format: OutputFormat | None = None,
 ) -> Station[Any, Any] | Callable[[StationFn[InT, OutT]], Station[InT, OutT]]:
     """Declare a station from an async function, or from one agent.
 
@@ -753,6 +1057,11 @@ def station(
     and hands on the agent's output. Its name is the agent's name.
 
     ``approval=True`` makes a person approve the output once every gate has passed.
+
+    ``output_format`` says how a person sees the output: as text, Markdown or JSON. Left
+    out, a string output is text and anything else is Markdown, which the library writes
+    from the output's shape. It changes how the output looks, not what the station does,
+    so it is not part of the factory's digest.
     """
     if isinstance(fn, AbstractAgent):
         if agents is not None:
@@ -765,6 +1074,8 @@ def station(
             version=version,
             gate=gate,
             approval=approval,
+            budget=budget,
+            output_format=output_format,
         )
 
     def wrap(run: StationFn[InT, OutT]) -> Station[InT, OutT]:
@@ -792,6 +1103,8 @@ def station(
             version=version,
             agents=agents_used_by(run) if agents is None else tuple(agents),
             approval=approval,
+            budget=budget,
+            output_format=output_format,
         )
 
     return wrap if fn is None else wrap(fn)
@@ -828,13 +1141,18 @@ class StationResult(Record):
     reason: str | None = None
     error_type: str | None = None
     traceback: str | None = None
+    usage: UsageSummary = Field(default_factory=UsageSummary)
 
     @property
     def ran(self) -> bool:
         """Whether the station's own code completed and returned its output type."""
         if self.outcome == "waiting":
             return self.output_ref is not None
-        return self.outcome != "did_not_run" or self.not_evaluated is not None
+        return (
+            self.outcome != "did_not_run"
+            or self.not_evaluated is not None
+            or self.output_ref is not None
+        )
 
     @property
     def passed(self) -> bool | None:
@@ -905,11 +1223,15 @@ async def _attempt(
     deps: Any,
     run_id: str | None,
     attempt: int,
-    mission_id: str | None,
+    goal_id: str | None,
     feedback: Feedback | None,
     previous: Mapping[str, ArtifactRef],
     resume: StationResult | None,
     answer: DeferredToolResults | None,
+    budget: Budget | None = None,
+    prior_usage: UsageSummary | None = None,
+    capability_hook: AgentCapabilityHook | None = None,
+    history_hook: AgentHistoryHook | None = None,
 ) -> StationResult:
     """Do the work of :meth:`Station.run`."""
     given: object = input
@@ -918,8 +1240,8 @@ async def _attempt(
         payload = coerce(station.input_type, payload)
     except ValueError as error:
         raise StationInputInvalid(f"station {station.name!r} {error}") from error
-    if mission_id is not None and (problem := check_name(mission_id)):
-        raise StationInputInvalid(f"station {station.name!r}: mission_id {problem}")
+    if goal_id is not None and (problem := check_name(goal_id)):
+        raise StationInputInvalid(f"station {station.name!r}: goal_id {problem}")
     if (resume is None) != (answer is None):
         raise StationInputInvalid(f"station {station.name!r}: resume and answer go together")
     if resume is not None and (resume.waiting is None or resume.waiting.kind != "tool-calls"):
@@ -941,22 +1263,35 @@ async def _attempt(
         incoming = Artifact.create(
             payload,
             payload_type=recorded_as(station.input_type, payload),
-            mission_id=mission_id,
+            goal_id=goal_id,
         )
     await store.put(incoming)
 
+    active_budgets: list[tuple[Budget, UsageSummary]] = []
+    if station.budget is not None:
+        station_prior = resume.usage if resume is not None else UsageSummary()
+        active_budgets.append((station.budget, station_prior))
+    if budget is not None:
+        active_budgets.append((budget, prior_usage or UsageSummary()))
+    effective_budget = active_budgets[0][0] if active_budgets else None
+    started = time.monotonic()
     session = _Session(
         station=station.name,
         agents=station.agents,
         producer=producer,
         input=incoming,
         store=store,
-        mission_id=mission_id,
+        goal_id=goal_id,
         feedback=feedback,
         previous=previous,
         replay=resume.calls if resume is not None else (),
         answer=answer,
         waiting=resume.waiting if resume is not None else None,
+        budget=effective_budget,
+        prior_usage=active_budgets[0][1] if active_budgets else UsageSummary(),
+        budgets=tuple(active_budgets),
+        capability_hook=capability_hook,
+        history_hook=history_hook,
     )
     context: StationContext[Any] = StationContext(
         deps=deps,
@@ -967,6 +1302,8 @@ async def _attempt(
     )
 
     def result(outcome: StationOutcome, **more: Any) -> StationResult:
+        elapsed = round(max(0.0, time.monotonic() - started), 6)
+        usage = session.usage.model_copy(update={"wall_seconds": elapsed})
         return StationResult(
             station=producer.station,
             station_version=producer.station_version,
@@ -978,6 +1315,7 @@ async def _attempt(
             conversations=dict(session.conversations),
             calls=tuple(session.calls),
             feedback=feedback,
+            usage=usage,
             **more,
         )
 
@@ -1039,20 +1377,71 @@ async def _attempt(
             output_ref=offered.ref if offered else None,
             waiting=escalation((raised.reason,), offered),
         )
+    except (BudgetExceeded, UsageLimitExceeded) as error:
+        tripped = (
+            error.budget
+            if isinstance(error, BudgetExceeded) and error.budget is not None
+            else effective_budget
+        )
+        if tripped is not None and tripped.on_exceed == "escalate":
+            return result(
+                "waiting",
+                waiting=escalation((f"budget exceeded: {error}",), None),
+            )
+        return did_not_run(f"budget exceeded: {error}", error)
     except Exception as error:
         logger.exception("station %r raised on attempt %d", station.name, attempt)
         return did_not_run(f"the station raised {type(error).__name__}: {error}", error)
     finally:
         session.closed = True
 
+    elapsed = round(max(0.0, time.monotonic() - started), 6)
+    step_usage = session.usage.model_copy(update={"wall_seconds": elapsed})
+    for active_budget, active_prior in active_budgets:
+        if active_budget.on_exceed == "submit_best_effort":
+            continue
+        reason = active_budget.exceeded_reason(
+            active_prior + step_usage,
+            elapsed_seconds=active_prior.wall_seconds + elapsed,
+            strict=True,
+        )
+        if reason is not None:
+            if active_budget.on_exceed == "escalate":
+                return result(
+                    "waiting",
+                    waiting=escalation((f"budget exceeded: {reason}",), None),
+                )
+            return did_not_run(
+                f"budget exceeded: {reason}",
+                BudgetExceeded(reason, usage=active_prior + step_usage, budget=active_budget),
+            )
+
     output = await record_output(produced)
     if isinstance(output, StationResult):
         return output
 
+    evidence = Evidence(session.artifacts)
+
     def approval_or(outcome: StationOutcome, **more: Any) -> StationResult:
-        if not station.approval:
+        checkpoint = station.checkpoint
+        if checkpoint is None:
+            return result(outcome, output_ref=output.ref, **more)
+        try:
+            pause = checkpoint.should_pause(output, evidence)
+        except Exception as error:
+            logger.exception("checkpoint on station %r raised on attempt %d", station.name, attempt)
+            return result(
+                "did_not_run",
+                output_ref=output.ref,
+                reason=f"the checkpoint condition raised {type(error).__name__}: {error}",
+                error_type=type(error).__name__,
+                traceback="".join(traceback.format_exception(error)),
+            )
+        if not pause:
             return result(outcome, output_ref=output.ref, **more)
         decision: GateDecision | None = more.get("decision")
+        gate_reasons = decision.reasons if decision else ()
+        reasons = (checkpoint.reason, *gate_reasons) if checkpoint.reason else gate_reasons
         return result(
             "waiting",
             output_ref=output.ref,
@@ -1061,7 +1450,8 @@ async def _attempt(
                 station=station.name,
                 artifact=output.ref,
                 output=output.payload,
-                reasons=decision.reasons if decision else (),
+                reasons=reasons,
+                approvers=checkpoint.approvers,
             ),
             **more,
         )
@@ -1071,7 +1461,7 @@ async def _attempt(
         station.gate,
         session.methodologies,
         output,
-        Evidence(session.artifacts),
+        evidence,
         stamps=session.stamps,
     )
     if judged is None:

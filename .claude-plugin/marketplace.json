@@ -1,0 +1,23 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "pydantic-ai-factory",
+  "description": "Official Pydantic AI Factory plugin and agent skills for building typed, durable AI factories on Pydantic AI.",
+  "owner": {
+    "name": "hnrly",
+    "email": "luke@hennerley.dev"
+  },
+  "plugins": [
+    {
+      "name": "factory",
+      "description": "Build typed, durable AI factories with pydantic-ai-factory — stations, plain-code gates, human checkpoints, goals and signals, structured control flow, methodologies, DBOS/Temporal runtimes, stores, triggers, web board, OFS YAML, and the experimental SoftwareFactory.",
+      "version": "0.4.0",
+      "author": {
+        "name": "hnrly",
+        "email": "luke@hennerley.dev"
+      },
+      "source": "./plugins/factory",
+      "category": "development",
+      "homepage": "https://hnrly.github.io/pydantic-ai-factory/coding-agent-skills/"
+    }
+  ]
+}
