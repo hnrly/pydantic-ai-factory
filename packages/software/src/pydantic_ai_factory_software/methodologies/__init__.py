@@ -127,6 +127,7 @@ SOFTWARE_METHODOLOGIES: tuple[str, ...] = (
     "code_simplification",
     *list_methodologies(),
 )
+"""The names of every methodology this package provides: its five own and the seven core ones."""
 
 
 def list_software_methodologies() -> tuple[str, ...]:

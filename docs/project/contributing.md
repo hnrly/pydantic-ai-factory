@@ -90,6 +90,10 @@ Five rules keep the docs honest, and close to the style of Pydantic AI's own doc
 
 A new page needs a `title` and `description` in its front matter, and an entry in the sidebar in `site/astro.config.mjs`.
 
+The API reference is not written by hand. `scripts/api_reference.py` writes it into `docs/api/` from the docstrings of every name in a public module's `__all__`, and the site runs it before every build. `docs/api/` is ignored by git. Give every exported name a docstring, a constant included: `tests/test_api_reference.py` fails when one has none.
+
+Aim for short pages. A concept page should have about 600 words of prose or fewer, and a guide about 900. Keep sentences to about 25 words. Code does not count.
+
 ## Keeping private text out
 
 The keep-out scan refuses three kinds of text: a personal home directory, a credential, and any private term the maintainer lists. The private list is never stored in the repository. It is read from the `KEEP_OUT_TERMS` environment variable or from `~/.config/pydantic-ai-factory/keep-out.txt`.

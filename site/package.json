@@ -7,9 +7,13 @@
     "node": ">=22"
   },
   "scripts": {
+    "api": "cd .. && uv run --locked python scripts/api_reference.py",
+    "predev": "npm run api",
     "dev": "astro dev",
+    "precheck": "npm run api",
     "check": "astro check",
     "diagrams": "node scripts/check-diagrams.mjs",
+    "prebuild": "npm run api",
     "build": "node scripts/check-diagrams.mjs && astro build && node scripts/check-links.mjs",
     "preview": "astro preview"
   },

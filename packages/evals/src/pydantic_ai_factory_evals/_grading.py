@@ -44,6 +44,7 @@ Outcome = Literal[
 """The six outcomes. The first two are successes."""
 
 SUCCESSES: frozenset[Outcome] = frozenset({"verified", "correct_block"})
+"""The outcomes that count as a success: `verified` and `correct_block`."""
 
 FactResult = Literal[
     "asked_and_used",

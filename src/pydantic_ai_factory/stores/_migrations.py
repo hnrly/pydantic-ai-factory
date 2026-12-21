@@ -30,7 +30,9 @@ from ..factory import RUN_SCHEMA_VERSION, Run
 PayloadT = TypeVar("PayloadT")
 
 SQLITE_SCHEMA_VERSION = 2
+"""The version of the database layout `SQLiteStore` writes."""
 POSTGRES_SCHEMA_VERSION = 1
+"""The version of the database layout `PostgresStore` writes."""
 
 Upcaster = Callable[[dict[str, Any]], dict[str, Any]]
 
@@ -217,11 +219,13 @@ DEFAULT_RUN_MIGRATIONS: SchemaRegistry = SchemaRegistry(
     _upcast_run_v0_to_v1,
     description="Upcast pre-1.0 run records (outcome 'did_not_run' -> 'errored') to v1.",
 )
+"""The upgrades stores apply to older stored runs. It upgrades version 0 runs to version 1."""
 
 DEFAULT_ARTIFACT_MIGRATIONS: SchemaRegistry = SchemaRegistry(
     kind="artifact",
     target_version=ARTIFACT_SCHEMA_VERSION,
 )
+"""The upgrades stores apply to older stored artifacts. It holds none yet."""
 
 
 def decode_run_migrated(
