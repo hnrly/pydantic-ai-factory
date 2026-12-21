@@ -230,14 +230,16 @@ def write(out: Path) -> Report:
     report = Report()
     rows: list[str] = []
     for page in PAGES:
-        (out / f"{slug(page.module)}.md").write_text(render(page, report))
+        (out / f"{slug(page.module)}.md").write_text(
+            render(page, report), encoding="utf-8", newline="\n"
+        )
         rows.append(f"| [`{page.module}`]({slug(page.module)}.md) | {page.lead} |")
     index = (
         "---\ntitle: API reference\ndescription: Every public name, from its docstring.\n---\n\n"
         "# API reference\n\nOne page per public module, generated from the docstrings.\n\n"
         "| Module | What it holds |\n|---|---|\n" + "\n".join(rows) + "\n"
     )
-    (out / "index.md").write_text(index)
+    (out / "index.md").write_text(index, encoding="utf-8", newline="\n")
     return report
 
 
