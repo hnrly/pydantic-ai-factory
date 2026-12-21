@@ -6,6 +6,7 @@ Every change a user can see is listed here, newest first.
 
 ### Documentation
 
+- Redesign the docs site's overview page: a drawn factory line in the hero, three numbered steps for how it works, shorter cards, and link cards in place of the "Where to go next" table. Section rules, cards and link cards are restyled across the site.
 - Give each of the twelve built-in methodologies its own page, with a runnable example, the evidence it records, what its gate checks and its settings, and list what each software methodology pack puts on each station.
 - Reorganise the docs site: add Installation, Methodology packs and Examples pages; split the board, operating and stores pages into focused guides (Board access, Your own queue, Security, Schema migrations); and move the decision records, roadmap, contributing guide and benchmark page to `docs/project/` in the repository, off the site.
 - Add an API reference to the docs site, generated from the docstrings of every public module by `scripts/api_reference.py`, and give every exported name a docstring. A test fails when an exported name has none.

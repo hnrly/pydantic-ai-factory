@@ -85,12 +85,12 @@ h1 {
 }
 
 /* Links: pink, underlined in prose; quiet elsewhere. */
-.sl-markdown-content a:not(.sl-link-button):not(:where(.not-content *)) {
+.sl-markdown-content a:not(.sl-link-button):not(:where(.not-content *, .sl-link-card *)) {
   color: var(--hn-pink);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.sl-markdown-content a:not(.sl-link-button):not(:where(.not-content *)):hover {
+.sl-markdown-content a:not(.sl-link-button):not(:where(.not-content *, .sl-link-card *)):hover {
   color: var(--sl-color-white);
 }
 
@@ -167,7 +167,9 @@ h1 {
   --sl-card-bg: transparent;
 }
 .card .title {
+  font-size: var(--sl-text-lg);
   font-weight: 500;
+  letter-spacing: -0.02em;
 }
 .card .icon {
   border-radius: 8px;
@@ -240,4 +242,202 @@ h1 {
 }
 .social-icons a:hover {
   color: var(--hn-pink);
+}
+
+/* Section headings on splash pages: a mono rule above, like hnrly.com sections. */
+[data-has-hero] .sl-markdown-content .sl-heading-wrapper.level-h2 {
+  margin-top: 4rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--sl-color-gray-5);
+}
+[data-has-hero] .sl-markdown-content h2 {
+  font-size: var(--sl-text-2xl);
+}
+
+/* Overview hero: the factory line, drawn in HTML so it follows both themes. */
+.hero > .hero-html {
+  order: 2;
+  width: min(100%, 26rem);
+}
+.hn-line {
+  width: 100%;
+  margin: 0;
+  padding: 1.25rem 1.25rem 1.25rem 1rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 20px;
+  background: var(--sl-color-gray-6);
+  text-align: start;
+}
+.hn-line ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hn-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 4.75rem 1fr auto;
+  align-items: baseline;
+  gap: 0 0.75rem;
+  padding: 0.55rem 0 0.55rem 1.75rem;
+  margin: 0;
+}
+/* The rail joining the steps. */
+.hn-step::before {
+  content: '';
+  position: absolute;
+  left: 0.5rem;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--sl-color-gray-4);
+}
+.hn-step:first-child::before {
+  top: 50%;
+}
+.hn-step:last-child::before {
+  bottom: 50%;
+}
+/* The marker: square for a station, diamond for a gate, round for a person. */
+.hn-step::after {
+  content: '';
+  position: absolute;
+  left: calc(0.5rem - 5px);
+  top: calc(50% - 5px);
+  width: 11px;
+  height: 11px;
+  border: 1px solid var(--sl-color-gray-3);
+  border-radius: 3px;
+  background: var(--sl-color-gray-6);
+}
+.hn-step.is-gate::after {
+  transform: rotate(45deg) scale(0.85);
+  border-radius: 1px;
+}
+.hn-step.is-approval::after {
+  border-color: var(--hn-pink);
+  border-radius: 50%;
+  background: var(--hn-pink);
+}
+.hn-step.is-goal::after,
+.hn-step.is-work::after {
+  border-radius: 50%;
+  border-color: var(--sl-color-white);
+  background: var(--sl-color-white);
+}
+.hn-kind {
+  font-family: var(--sl-font-mono);
+  font-size: var(--sl-text-2xs, 0.6875rem);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--sl-color-gray-3);
+}
+.hn-what {
+  font-size: var(--sl-text-sm);
+  color: var(--sl-color-white);
+}
+.hn-step.is-station .hn-what {
+  font-family: var(--sl-font-mono);
+}
+.hn-step.is-goal .hn-what,
+.hn-step.is-work .hn-what {
+  grid-column: 2 / -1;
+}
+.hn-note {
+  grid-column: 2 / -1;
+  font-size: var(--sl-text-xs);
+  color: var(--sl-color-gray-3);
+}
+.hn-tick {
+  font-family: var(--sl-font-mono);
+  font-size: var(--sl-text-xs);
+  color: var(--hn-pink);
+  white-space: nowrap;
+}
+.hn-tick::before {
+  content: '✓ ';
+}
+:root[data-theme='light'] .hn-line {
+  background: var(--sl-color-gray-7);
+}
+:root[data-theme='light'] .hn-step::after {
+  background: var(--sl-color-gray-7);
+}
+:root[data-theme='light'] .hn-step.is-approval::after {
+  background: var(--hn-pink);
+}
+:root[data-theme='light'] .hn-step:is(.is-goal, .is-work)::after {
+  background: var(--sl-color-white);
+}
+
+/* Overview: three numbered steps in a row. */
+.sl-markdown-content .hn-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.sl-markdown-content .hn-steps > li {
+  margin: 0;
+  padding: 1.25rem 1.25rem 1.5rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 20px;
+}
+.sl-markdown-content .hn-steps h3 {
+  margin: 0.75rem 0 0.5rem;
+  font-size: var(--sl-text-lg);
+  color: var(--sl-color-white);
+}
+.sl-markdown-content .hn-steps p {
+  margin: 0;
+  font-size: var(--sl-text-sm);
+  color: var(--sl-color-gray-2);
+}
+.hn-num {
+  font-size: var(--sl-text-xs);
+}
+
+/* Card body text: one step quieter than headings. */
+.card .body {
+  font-size: var(--sl-text-sm);
+  color: var(--sl-color-gray-2);
+}
+
+/* Link cards: the same neutral card, with a pink edge on hover. */
+.sl-link-card {
+  border-color: var(--sl-color-gray-5);
+  border-radius: 16px;
+  background-color: var(--sl-color-gray-6);
+  box-shadow: none;
+  transition: border-color 0.15s ease;
+}
+.sl-link-card:hover {
+  border-color: var(--hn-pink);
+  background-color: var(--sl-color-gray-6);
+}
+.sl-link-card .title {
+  font-weight: 500;
+  color: var(--sl-color-white);
+  letter-spacing: -0.02em;
+}
+.sl-link-card .description {
+  font-size: var(--sl-text-sm);
+  color: var(--sl-color-gray-3);
+}
+.sl-link-card .icon {
+  color: var(--sl-color-gray-3);
+}
+.sl-link-card:hover .icon {
+  color: var(--hn-pink);
+}
+:root[data-theme='light'] .sl-link-card,
+:root[data-theme='light'] .sl-link-card:hover {
+  background-color: var(--sl-color-gray-7);
+}
+
+/* Tables: a little more room per row. */
+.sl-markdown-content :is(th, td):not(:where(.not-content *)) {
+  padding-block: 0.6rem;
 }

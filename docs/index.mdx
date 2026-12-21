@@ -4,7 +4,20 @@ description: Typed, durable AI factories that prove their work. Built on Pydanti
 template: splash
 hero:
   title: <span class="hn-lead">From a goal to</span> work you can trust.
-  tagline: Typed stations. Plain-code gates. Durable runtimes. Built on Pydantic AI.
+  tagline: Run your Pydantic AI agents as a line of stations. Code checks every output, a person approves what matters, and every step is on record.
+  image:
+    html: |
+      <figure class="hn-line" aria-label="A factory: a goal passes through a design station, a gate, your approval, a build station and a second gate, and comes out as checked work. Every step is recorded.">
+        <ol>
+          <li class="hn-step is-goal"><span class="hn-kind">Goal</span><span class="hn-what">“A to-do list page I can tick off”</span></li>
+          <li class="hn-step is-station"><span class="hn-kind">Station</span><span class="hn-what">design</span><span class="hn-note">agent writes a design</span></li>
+          <li class="hn-step is-gate"><span class="hn-kind">Gate</span><span class="hn-what">code checks it</span><span class="hn-tick">passed</span></li>
+          <li class="hn-step is-approval"><span class="hn-kind">Approval</span><span class="hn-what">you approve</span><span class="hn-tick">by ada</span></li>
+          <li class="hn-step is-station"><span class="hn-kind">Station</span><span class="hn-what">build</span><span class="hn-note">agents write and review</span></li>
+          <li class="hn-step is-gate"><span class="hn-kind">Gate</span><span class="hn-what">code checks it</span><span class="hn-tick">passed</span></li>
+          <li class="hn-step is-work"><span class="hn-kind">Work</span><span class="hn-what">checked, approved, on record</span></li>
+        </ol>
+      </figure>
   actions:
     - text: Get started
       link: /pydantic-ai-factory/getting-started/
@@ -14,29 +27,45 @@ hero:
       variant: secondary
 ---
 
-import { Card, CardGrid } from '@astrojs/starlight/components';
+import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-<p class="hn-eyebrow"><b>Pre-release, v0.4.0 (alpha)</b> · built in public on Pydantic AI</p>
-
-Pydantic AI Factory turns Pydantic AI agents into a factory: a line of typed stations that takes a goal and delivers work you can check. Plain-code gates judge each station's output, and a person approves the work that matters. Your agents stay ordinary Pydantic AI agents; the factory keeps the record of what they made, how it was judged and who approved it.
+<p class="hn-eyebrow"><b>v0.4.0 alpha</b> · the API may change in 0.x · every sample in these docs is tested</p>
 
 ```bash
 pip install pydantic-ai-factory
 ```
 
-The API may still change in `0.x` releases. Every Python sample in these docs runs in the test suite.
+## How it works
+
+<ol class="hn-steps">
+  <li>
+    <span class="hn-num">01</span>
+    <h3>Split the job into stations</h3>
+    <p>Each station does one job and hands on typed output. It can run one agent, several, or plain Python.</p>
+  </li>
+  <li>
+    <span class="hn-num">02</span>
+    <h3>Check each output with code</h3>
+    <p>A gate is plain Python that passes or fails a station's output. A model never decides a gate.</p>
+  </li>
+  <li>
+    <span class="hn-num">03</span>
+    <h3>Approve what matters</h3>
+    <p>The factory pauses for a person, with nothing left running, and carries on once they approve.</p>
+  </li>
+</ol>
+
+## Why use it
 
 <CardGrid>
-  <Card title="Ran is not passed" icon="approve-check">
-    A station finishing is one fact; its output passing a gate is another. A
-    model never decides a gate, and a check that did not run never counts as a pass.
+  <Card title="Finished is not passed" icon="approve-check">
+    A station that ran has not passed. A check that did not run never counts as a pass.
   </Card>
-  <Card title="Agents are optional" icon="puzzle">
-    A station is a typed contract. It may run one agent, several, or plain Python.
+  <Card title="Still plain Pydantic AI" icon="puzzle">
+    Your agents stay ordinary Pydantic AI agents. The factory adds the line, not a new framework.
   </Card>
-  <Card title="Methodologies you can check" icon="open-book">
-    A methodology is a Pydantic AI capability that records evidence of how the
-    work was done, so a gate can check the method was followed.
+  <Card title="Proof of method" icon="open-book">
+    Methodologies record how the work was done, such as tests first, so a gate can check it.
   </Card>
   <Card title="Durable when you need it" icon="rocket">
     Run in one process, or on DBOS or Temporal, without changing the factory.
@@ -45,12 +74,13 @@ The API may still change in `0.x` releases. Every Python sample in these docs ru
 
 ## Where to go next
 
-| To | Read |
-|---|---|
-| Build a first factory | [Getting started](getting-started.md) |
-| Learn the parts | [Factories](factories.md), [Stations](stations.md), [Gates](gates.md), [Approvals](approvals.md) |
-| Check how the work was done | [Methodologies](methodologies.md) |
-| Build software with a ready-made factory | [The software factory](software-factory.md) |
-| Run factories for real | [Running in production](operating.md), [Serving a board](board.md), [Deploying](deploying.md) |
-| See complete factories | [Examples](examples/index.md) |
-| Look up a class or function | [API reference](api/index.md) |
+<CardGrid>
+  <LinkCard title="Getting started" description="Build a two-station factory with an approval." href="/pydantic-ai-factory/getting-started/" />
+  <LinkCard title="The parts" description="Factories, stations, gates and approvals." href="/pydantic-ai-factory/factories/" />
+  <LinkCard title="Methodologies" description="Check how the work was done, not only what it made." href="/pydantic-ai-factory/methodologies/" />
+  <LinkCard title="The software factory" description="A ready-made factory that designs, builds and reviews software." href="/pydantic-ai-factory/software-factory/" />
+  <LinkCard title="Running in production" description="Serve a board, deploy, and trigger runs." href="/pydantic-ai-factory/operating/" />
+  <LinkCard title="Examples" description="Complete factories you can run and read." href="/pydantic-ai-factory/examples/" />
+</CardGrid>
+
+Looking for a class or function? See the [API reference](api/index.md).
