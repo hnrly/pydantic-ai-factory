@@ -45,14 +45,14 @@ def test_a_runs_output_is_shown_in_its_stations_format(
         "markdown",
     )
 
-    wait(jobs.answer(run.approve(by="Ada")))
+    wait(jobs.answer(run.approve(by="Reviewer")))
     serve(factory, store, jobs)
     finished = client.get(f"/api/runs/{run.run_id}").json()
 
     assert finished["state"] == "passed"
     assert finished["output_format"] == "json"
     assert json.loads(finished["output"]) == {"verdict": "good"}
-    assert [answer["by"] for answer in finished["answers"]] == ["Ada"]
+    assert [answer["by"] for answer in finished["answers"]] == ["Reviewer"]
 
 
 # The run panel: who, when, the track and the history.
@@ -71,7 +71,7 @@ def test_a_waiting_run_says_who_started_it_when_and_since_when_it_waits(
 
     shown = detail(client, run.run_id)
 
-    assert shown["started_by"] == "Ada"
+    assert shown["started_by"] == "Reviewer"
     assert datetime.fromisoformat(shown["created_at"]) == run.created_at
     assert datetime.fromisoformat(shown["waiting_since"]) == run.updated_at
     assert shown["factory_version"] == "1"
@@ -98,8 +98,8 @@ def test_a_queued_mission_has_every_station_ahead_and_says_who_added_it(
     shown = detail(client, run_id)
 
     assert [stop["state"] for stop in shown["track"]] == ["ahead", "ahead"]
-    assert shown["started_by"] == "Ada"
-    assert [event["title"] for event in shown["history"]] == ["Goal added by Ada"]
+    assert shown["started_by"] == "Reviewer"
+    assert [event["title"] for event in shown["history"]] == ["Goal added by Reviewer"]
 
 
 def test_a_reworked_run_shows_its_second_attempt_on_the_track_and_in_its_history(
@@ -120,7 +120,7 @@ def test_a_reworked_run_shows_its_second_attempt_on_the_track_and_in_its_history
     assert titles[0] == "Escalated to a person"
     assert "draft started, attempt 2" in titles
     assert "Gate failed" in titles
-    assert titles[-1] == "Goal added by Ada"
+    assert titles[-1] == "Goal added by Reviewer"
 
 
 def test_a_passed_run_has_every_station_done_and_its_history_ends_in_done(
@@ -192,7 +192,7 @@ def test_an_answer_to_an_escalation_after_rework_ran_out_sits_before_the_next_st
 
     titles = [event["title"] for event in reversed(history)]
     assert titles == [
-        "Goal added by Ada",
+        "Goal added by Reviewer",
         "draft started, attempt 1",
         "review started, attempt 1",
         "Gate failed",
@@ -248,7 +248,7 @@ def test_the_history_shows_each_review_round_from_the_runs_evidence_and_counts_t
         ("review", "Goldfish round 2: clean"),
         ("review", "Goldfish round 1: 2 findings"),
         ("attempt", "design started, attempt 1"),
-        ("goal", "Goal added by Ada"),
+        ("goal", "Goal added by Reviewer"),
     ]
     assert history[3]["detail"] == "Major: A blank task is not covered. Nit: Typo."
     assert history[3]["at"] is not None
@@ -270,7 +270,7 @@ def test_a_stalled_run_started_again_shows_the_lapse_and_who_started_it_again_wi
     assert [event["title"] for event in stalled["history"]] == [
         "Claim lapsed. No word from the worker.",
         "draft started, attempt 1",
-        "Goal added by Ada",
+        "Goal added by Reviewer",
     ]
     assert stalled["history"][0]["at"] == stalled["job"]["claimed_until"]
 

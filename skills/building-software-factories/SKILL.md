@@ -50,7 +50,7 @@ waiting = software.run_sync(
     "A to-do list web page where I can add tasks and tick them off.",
     store=store,
 )
-done = software.resume_sync(waiting.approve(by="ada"), store=store)
+done = software.resume_sync(waiting.approve(by="reviewer"), store=store)
 ```
 
 ### Compose Methodology Packs with `|`

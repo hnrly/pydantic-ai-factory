@@ -729,7 +729,7 @@ async def test_approving_a_middle_station_claims_the_run_at_the_next_station() -
     designer = a_person_agent("designer", "One page.")
     built = Factory("software", [station(designer, approval=True), build])
 
-    saved = await resumed_saves(built, lambda run: run.approve(by="ada"))
+    saved = await resumed_saves(built, lambda run: run.approve(by="reviewer"))
 
     assert (saved[0].outcome, saved[0].station) == ("running", "build")
     assert [step.station for step in saved[0].steps] == ["designer"]
@@ -740,7 +740,7 @@ async def test_approving_the_last_station_claims_the_run_at_that_station() -> No
     designer = a_person_agent("designer", "One page.")
     built = Factory("software", [station(designer, approval=True)])
 
-    saved = await resumed_saves(built, lambda run: run.approve(by="ada"))
+    saved = await resumed_saves(built, lambda run: run.approve(by="reviewer"))
 
     assert [(s.outcome, s.station) for s in saved] == [
         ("running", "designer"),
@@ -752,7 +752,7 @@ async def test_asking_for_changes_claims_the_run_at_the_waiting_station() -> Non
     designer = a_person_agent("designer", "One page.", "Two pages.")
     built = Factory("software", [station(designer, approval=True), build])
 
-    saved = await resumed_saves(built, lambda run: run.request_changes(by="ada", note="More."))
+    saved = await resumed_saves(built, lambda run: run.request_changes(by="reviewer", note="More."))
 
     assert [(s.outcome, s.station) for s in saved] == [
         ("running", "designer"),
@@ -766,7 +766,7 @@ async def test_replying_to_tool_calls_claims_the_run_at_the_waiting_station() ->
     built = Factory("software", [station(asker), build])
 
     def blue(run: Run) -> Answer:
-        return run.reply("Blue.", by="ada")
+        return run.reply("Blue.", by="reviewer")
 
     saved = await resumed_saves(built, blue)
 

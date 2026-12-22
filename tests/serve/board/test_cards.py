@@ -23,9 +23,9 @@ from pydantic_ai_factory.serve._board.cards import (
 )
 
 from .support import (
-    ADA,
     GOAL,
     LEASE,
+    REVIEWER,
     Clock,
     Stop,
     built,
@@ -65,7 +65,7 @@ def test_a_queued_mission_is_a_card_in_missions_before_its_run_is_saved(
 def test_a_mission_added_through_the_api_appears_in_missions_then_moves_to_its_station(
     client: TestClient, factory: Factory, store: SQLiteStore, jobs: SQLiteDispatcher
 ) -> None:
-    response = client.post("/api/runs", json={"goal": "A to-do list."}, headers=ADA)
+    response = client.post("/api/runs", json={"goal": "A to-do list."}, headers=REVIEWER)
     assert response.status_code == 202, response.text
     run_id = response.json()["run_id"]
 
@@ -147,7 +147,7 @@ def test_a_started_again_card_shows_its_link_instead_of_start_again(
 ) -> None:
     factory = reports(approval=False, verdict="bad")
     wait(factory.run(GOAL, store=store, run_id="first"))
-    again = wait(jobs.start(Goal(GOAL), by="Ada", restart_of="first"))
+    again = wait(jobs.start(Goal(GOAL), by="Reviewer", restart_of="first"))
     with TestClient(board_app(built(factory), store, jobs)) as client:
         shown = card(client, "first")
 
@@ -182,7 +182,7 @@ def test_a_failed_start_can_be_started_again(client: TestClient, jobs: SQLiteDis
     assert job is not None
     wait(jobs.finish(job.job_id, error="The store was busy for too long, so the job stopped."))
 
-    response = client.post(f"/api/runs/{run_id}/restart", headers=ADA)
+    response = client.post(f"/api/runs/{run_id}/restart", headers=REVIEWER)
 
     assert response.status_code == 202, response.text
     restart = wait(jobs.job(response.json()["job_id"]))
@@ -199,7 +199,7 @@ def test_a_waiting_run_whose_answer_job_lapsed_stays_waiting_without_start_again
     clock: Clock,
 ) -> None:
     run = waiting_run(client, factory, store, jobs)
-    wait(jobs.answer(run.approve(by="Ada")))
+    wait(jobs.answer(run.approve(by="Reviewer")))
     claim_in_the_past(jobs, clock)
 
     shown = card(client, run.run_id)
@@ -211,7 +211,7 @@ def test_a_losing_answer_job_does_not_stall_the_run_the_winning_job_is_driving(
     client: TestClient, factory: Factory, store: SQLiteStore, jobs: SQLiteDispatcher
 ) -> None:
     run = waiting_run(client, factory, store, jobs)
-    winner = wait(jobs.answer(run.approve(by="Ada")))
+    winner = wait(jobs.answer(run.approve(by="Reviewer")))
     wait(jobs.answer(run.request_changes(by="Ben", note="Shorter, please.")))
     claimed = wait(jobs.claim(LEASE))
     assert claimed is not None and claimed.job_id == winner.job_id
@@ -240,7 +240,7 @@ def test_a_card_whose_answer_job_lapsed_is_back_in_needs_you(
     client.post(
         f"/api/runs/{run.run_id}/answer",
         json={"kind": "approve", "revision": run.revision},
-        headers=ADA,
+        headers=REVIEWER,
     )
     queued = card(client, run.run_id)
     assert (queued["queued"], queued["needs_you"]) == (True, False)
@@ -277,7 +277,7 @@ def a_job(state: JobState, *, answer: Answer | None = None, lapsed: bool = False
         run_id="run-1",
         kind="start" if answer is None else "answer",
         state=state,
-        by="Ada",
+        by="Reviewer",
         goal=Goal(f"{GOAL}\nMore detail.") if answer is None else None,
         answer=answer,
         error="the worker stopped" if state == "failed" else None,
@@ -316,7 +316,7 @@ def test_rule_3_a_waiting_run_needs_you_until_an_answer_is_queued(
 
     alone = run_card(factory, run, GOAL, [], utc_now())
     answered = run_card(
-        factory, run, GOAL, [a_job("queued", answer=run.approve(by="Ada"))], utc_now()
+        factory, run, GOAL, [a_job("queued", answer=run.approve(by="Reviewer"))], utc_now()
     )
 
     assert (alone.state, alone.needs_you, alone.queued) == ("waiting", True, False)

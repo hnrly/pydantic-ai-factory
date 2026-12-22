@@ -9,7 +9,7 @@ import { board, call, card, detail, event, fakeApi, job, renderWith, waiting, wa
 
 function showRun(run: RunDetail, extra: Parameters<typeof fakeApi>[0] = {}, onClose = () => {}) {
   const api = fakeApi({ getRun: async () => run, ...extra });
-  renderWith(<RunPanel runId={run.run_id} name="Ada" onClose={onClose} />, api);
+  renderWith(<RunPanel runId={run.run_id} name="Reviewer" onClose={onClose} />, api);
   return api;
 }
 
@@ -21,7 +21,7 @@ const buttons = () =>
 
 describe('opening a run from the board', () => {
   function boardWithRun() {
-    localStorage.setItem('factory.name', 'Ada');
+    localStorage.setItem('factory.name', 'Reviewer');
     window.location.hash = '#/';
     const waits = card({
       column: 'station',
@@ -62,7 +62,7 @@ describe('opening a run from the board', () => {
   });
 
   test('opening a new run from a run, going back, then Escape returns to the board and no further', async () => {
-    localStorage.setItem('factory.name', 'Ada');
+    localStorage.setItem('factory.name', 'Reviewer');
     window.location.hash = '#/list?column=done';
     window.location.hash = '#/';
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -137,7 +137,7 @@ describe('the one thing the run asks of a person', () => {
     await userEvent.type(screen.getByLabelText('What should change?'), 'Add due dates.');
     await userEvent.click(send);
 
-    expect(api.answer).toHaveBeenCalledWith('run-1', { kind: 'changes', revision: 3, note: 'Add due dates.' }, 'Ada');
+    expect(api.answer).toHaveBeenCalledWith('run-1', { kind: 'changes', revision: 3, note: 'Add due dates.' }, 'Reviewer');
   });
 
   test('rejecting opens a note box first, and Cancel goes back to the three choices', async () => {
@@ -189,7 +189,7 @@ describe('the one thing the run asks of a person', () => {
     expect(api.answer).toHaveBeenCalledWith(
       'run-1',
       { kind: 'reply', revision: 3, replies: { q1: 'Yes, hide them.' }, approvals: { s1: false } },
-      'Ada',
+      'Reviewer',
     );
   });
 
@@ -250,7 +250,7 @@ describe('the one thing the run asks of a person', () => {
     expect(api.answer).toHaveBeenCalledWith(
       'run-1',
       { kind: 'reply', revision: 3, replies: { q1: { Ticks: 'Keep them (Recommended)', Colour: 'Blue, please.' } } },
-      'Ada',
+      'Reviewer',
     );
   });
 
@@ -304,7 +304,7 @@ describe('the one thing the run asks of a person', () => {
         replies: { q1: { Platforms: ['Safari', 'Firefox'] }, q2: 'To-do list' },
         approvals: { s1: true },
       },
-      'Ada',
+      'Reviewer',
     );
   });
 
@@ -343,7 +343,7 @@ describe('the one thing the run asks of a person', () => {
     expect(api.restart).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole('button', { name: 'Start again' }));
-    expect(api.restart).toHaveBeenCalledWith('run-1', 'Ada');
+    expect(api.restart).toHaveBeenCalledWith('run-1', 'Reviewer');
   });
 
   test('a run that was started again says who started it again and links to the new run', async () => {
@@ -427,7 +427,7 @@ describe('the track and the history', () => {
       detail({
         history: [
           event({ kind: 'answer', title: 'Approved by Ben', by: 'Ben', station: 'design', at: '2026-11-20T09:05:00Z' }),
-          event({ kind: 'answer', title: 'Ada asked for changes', detail: 'Shorter.', by: 'Ada', station: 'design', at: '2026-11-20T09:00:00Z' }),
+          event({ kind: 'answer', title: 'Reviewer asked for changes', detail: 'Shorter.', by: 'Reviewer', station: 'design', at: '2026-11-20T09:00:00Z' }),
           event(),
         ],
       }),
@@ -437,8 +437,8 @@ describe('the track and the history', () => {
     const items = within(history).getAllByRole('listitem');
     expect(items.map((item) => item.querySelector('.event-title')?.textContent)).toEqual([
       'Approved by Ben',
-      'Ada asked for changes',
-      'Goal added by Ada',
+      'Reviewer asked for changes',
+      'Goal added by Reviewer',
     ]);
     expect(within(items[1]!).getByText('Shorter.')).toBeTruthy();
     expect(within(history).getByText('Technical detail')).toBeTruthy();
@@ -464,7 +464,7 @@ test('a job given in the address is followed from the start', async () => {
     getRun: async () => detail({ column: 'station', station: 'design', state: 'queued', revision: null }),
     getJob: async () => job({ kind: 'start', state: 'failed', error: 'No goal.' }),
   });
-  renderWith(<RunPanel runId="run-1" jobId="job-3" name="Ada" onClose={() => {}} />, api);
+  renderWith(<RunPanel runId="run-1" jobId="job-3" name="Reviewer" onClose={() => {}} />, api);
 
   expect(await screen.findByText(/no goal\./i)).toBeTruthy();
   expect(api.getJob).toHaveBeenCalledWith('job-3');
@@ -475,7 +475,7 @@ test("a queued or running run is checked quickly until it waits, then at the boa
   const api = fakeApi({ getRun: async () => runs.shift() ?? waitingRun(waiting()) });
   render(
     <Services api={api} every={{ moving: 10, board: 200 }}>
-      <RunPanel runId="run-1" name="Ada" onClose={() => {}} />
+      <RunPanel runId="run-1" name="Reviewer" onClose={() => {}} />
     </Services>,
   );
 
@@ -508,7 +508,7 @@ test('a run that does not exist is asked for once, and the panel says so with a 
       throw new ApiError(404, "There is no run 'run-9'.");
     },
   });
-  renderWith(<RunPanel runId="run-9" name="Ada" onClose={() => {}} />, api);
+  renderWith(<RunPanel runId="run-9" name="Reviewer" onClose={() => {}} />, api);
 
   expect(await screen.findByText(/There is no run run-9\./)).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Back to the board' }).getAttribute('href')).toBe('#/');

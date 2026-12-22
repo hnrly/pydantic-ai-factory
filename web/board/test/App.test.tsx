@@ -24,16 +24,16 @@ test('the first screen asks for a name, marked as not a sign-in, before the boar
   expect(api.board).not.toHaveBeenCalled();
   expect((screen.getByRole('button', { name: 'Open the board' }) as HTMLButtonElement).disabled).toBe(true);
 
-  await userEvent.type(screen.getByLabelText('Your name'), 'Ada');
+  await userEvent.type(screen.getByLabelText('Your name'), 'Reviewer');
   await userEvent.click(screen.getByRole('button', { name: 'Open the board' }));
 
   expect(await screen.findByRole('region', { name: 'Goals' })).toBeTruthy();
-  expect(screen.getByText('Ada')).toBeTruthy();
-  expect(localStorage.getItem('factory.name')).toBe('Ada');
+  expect(screen.getByText('Reviewer')).toBeTruthy();
+  expect(localStorage.getItem('factory.name')).toBe('Reviewer');
 });
 
 test('a name kept in the browser opens the board at once', async () => {
-  localStorage.setItem('factory.name', 'Ada');
+  localStorage.setItem('factory.name', 'Reviewer');
   renderWith(<App />, anyPage());
 
   expect(await screen.findByRole('region', { name: 'Goals' })).toBeTruthy();
@@ -44,19 +44,19 @@ test('a link to a run asks for the name first, then opens the run', async () => 
   window.location.hash = '#/runs/run-1';
   renderWith(<App />, anyPage());
 
-  await userEvent.type(screen.getByLabelText('Your name'), 'Ada');
+  await userEvent.type(screen.getByLabelText('Your name'), 'Reviewer');
   await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
 
   expect(await screen.findByRole('heading', { name: 'A to-do list web page.' })).toBeTruthy();
 });
 
 test('the header shows the name and changing it asks again, keeping the new one', async () => {
-  localStorage.setItem('factory.name', 'Ada');
+  localStorage.setItem('factory.name', 'Reviewer');
   renderWith(<App />, anyPage());
 
   await userEvent.click(await screen.findByRole('button', { name: 'Change name' }));
   const field = screen.getByLabelText('Your name') as HTMLInputElement;
-  expect(field.value).toBe('Ada');
+  expect(field.value).toBe('Reviewer');
   await userEvent.clear(field);
   await userEvent.type(field, 'Ben');
   await userEvent.click(screen.getByRole('button', { name: 'Open the board' }));
@@ -66,7 +66,7 @@ test('the header shows the name and changing it asks again, keeping the new one'
 });
 
 test('there is no theme switch and no list view toggle', async () => {
-  localStorage.setItem('factory.name', 'Ada');
+  localStorage.setItem('factory.name', 'Reviewer');
   renderWith(<App />, anyPage());
 
   await screen.findByRole('region', { name: 'Goals' });
@@ -77,7 +77,7 @@ test('there is no theme switch and no list view toggle', async () => {
 });
 
 test('"See all" opens Done or Stopped as a list, with a way back to the board', async () => {
-  localStorage.setItem('factory.name', 'Ada');
+  localStorage.setItem('factory.name', 'Reviewer');
   window.location.hash = '#/list?column=stopped';
   const api = anyPage();
   renderWith(<App />, api);

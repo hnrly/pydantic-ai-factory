@@ -16,11 +16,11 @@ from pydantic_ai_factory import (
 from pydantic_ai_factory.serve import SQLiteDispatcher, board_app, utc_now
 
 from .support import (
-    ADA,
     BEN,
     GOAL,
     LEASE,
     NOW,
+    REVIEWER,
     Clock,
     built,
     card,
@@ -51,7 +51,7 @@ def test_a_poll_since_returns_a_card_whose_answer_job_failed_after_the_last_poll
     queued = client.post(
         f"/api/runs/{run.run_id}/answer",
         json={"kind": "approve", "revision": run.revision},
-        headers=ADA,
+        headers=REVIEWER,
     )
     assert queued.status_code == 202
     assert card(client, run.run_id)["needs_you"] is False
@@ -131,7 +131,7 @@ def test_a_board_load_with_many_finished_runs_never_reads_each_run(
 
     async def finish_many() -> None:
         for count in range(120):
-            job = await jobs.start(Goal(f"Goal {count}."), by="Ada")
+            job = await jobs.start(Goal(f"Goal {count}."), by="Reviewer")
             await factory.run(GOAL, store=store, run_id=job.run_id)
             await jobs.claim(LEASE)
             await jobs.finish(job.job_id)
@@ -171,7 +171,7 @@ def test_see_all_on_stopped_pages_through_failed_runs_stalled_runs_and_failed_st
         wait(failing.run(GOAL, store=store, run_id="failed-a"))
         wait(failing.run(GOAL, store=store, run_id="failed-b"))
     clock.offset = -timedelta(hours=2, minutes=30)
-    wait(jobs.start(Goal(GOAL), by="Ada"))
+    wait(jobs.start(Goal(GOAL), by="Reviewer"))
     stalled_job = wait(jobs.claim(LEASE))
     assert stalled_job is not None
     with monkeypatch.context() as patch:
@@ -179,7 +179,7 @@ def test_see_all_on_stopped_pages_through_failed_runs_stalled_runs_and_failed_st
         patch.setattr(NOW, lambda: two_hours_ago)
         running_run(failing, store, stalled_job.run_id)
     clock.offset = -timedelta(hours=1)
-    wait(jobs.start(Goal("A failed start."), by="Ada"))
+    wait(jobs.start(Goal("A failed start."), by="Reviewer"))
     failed_start = wait(jobs.claim(LEASE))
     assert failed_start is not None
     wait(jobs.finish(failed_start.job_id, error="The store was busy for too long."))

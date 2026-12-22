@@ -48,7 +48,7 @@ class Terminal:
 
 def factory(terminal: Terminal, tmp_path: Path, *arguments: str) -> int:
     paths = ["--store", str(tmp_path / "store"), "--out", str(tmp_path / "designs")]
-    return main([*arguments, *paths, "--by", "ada"], ask=terminal.ask, say=terminal.say)
+    return main([*arguments, *paths, "--by", "reviewer"], ask=terminal.ask, say=terminal.say)
 
 
 def design_text(tmp_path: Path) -> str:
@@ -237,7 +237,7 @@ def test_show_prints_a_run_and_exits_with_its_state(tmp_path: Path) -> None:
     factory(Terminal(), tmp_path, "resume", first.run_id, "--approve", "--offline")
     done = Terminal()
     assert main(["show", first.run_id, *store], say=done.say) == PASSED
-    assert "  approved by ada" in done.lines
+    assert "  approved by reviewer" in done.lines
 
 
 def asks_first(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:

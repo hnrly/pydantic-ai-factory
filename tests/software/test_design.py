@@ -148,12 +148,12 @@ def test_approving_the_design_passes_the_run_with_the_design_as_its_output() -> 
     store = MemoryStore()
     run = software.run_sync(GOAL, store=store)
 
-    done = software.resume_sync(run.approve(by="ada"), store=store)
+    done = software.resume_sync(run.approve(by="reviewer"), store=store)
 
     assert done.outcome == "passed"
     assert isinstance(done.output, Design)
     assert done.output.behaviour[-1] == BLANK
-    assert [decision.by for decision in done.answers] == ["ada"]
+    assert [decision.by for decision in done.answers] == ["reviewer"]
 
 
 def test_a_finding_goes_back_to_the_designer_who_revises_in_the_same_conversation() -> None:
@@ -199,7 +199,7 @@ def test_a_contested_finding_goes_to_a_person_who_can_accept_the_design_once() -
         "clean_final_round: r1-readiness-1 contested: The design does not say where the "
         "styles go. (The goal asks for one file.)",
     )
-    done = software.resume_sync(run.approve(by="ada", note="One file is right."), store=store)
+    done = software.resume_sync(run.approve(by="reviewer", note="One file is right."), store=store)
     assert done.outcome == "passed"
     assert [a.model_dump(include={"waiting", "overrode"}) for a in done.answers] == [
         {"waiting": "escalation", "overrode": True}
@@ -216,13 +216,13 @@ def test_asking_for_changes_sends_the_note_to_the_designer_and_reviews_afresh() 
     run = software.run_sync(GOAL, store=store)
 
     run = software.resume_sync(
-        run.request_changes(by="ada", note="Add a way to delete tasks."), store=store
+        run.request_changes(by="reviewer", note="Add a way to delete tasks."), store=store
     )
 
     assert run.waiting is not None and run.waiting.kind == "approval"
     assert isinstance(run.waiting.output, Design)
     assert run.waiting.output.behaviour[-1] == "Each task has a delete button."
-    assert "ada: Add a way to delete tasks." in said(designer.seen[-1])
+    assert "reviewer: Add a way to delete tasks." in said(designer.seen[-1])
     assert GOAL in said(designer.seen[-1])
     assert [r.round for r in reports(store, run.steps[-1].evidence)] == [1, 2]
     assert "delete button" in pond.read["critique"][-1]
@@ -364,7 +364,7 @@ FULL: dict[str, Any] = {
         {
             "title": "Add a task",
             "given": "an empty list",
-            "when": "Ada types a task and presses Enter",
+            "when": "a user types a task and presses Enter",
             "then": "the task appears in the list",
         }
     ],
@@ -448,7 +448,8 @@ def test_render_markdown_writes_every_heading_once_in_the_fixed_order() -> None:
         "## Open Questions\n- Should ticked tasks move to the bottom?\n",
         "## Assumptions\n- One person uses the page.\n",
         "## Critical User Journeys\n### Add a task\n- **Given** an empty list\n"
-        "- **When** Ada types a task and presses Enter\n- **Then** the task appears in the list\n",
+        "- **When** a user types a task and presses Enter\n"
+        "- **Then** the task appears in the list\n",
         "## Behaviour\n- Type a task and press Enter to add it.\n",
         "## Acceptance Criteria\n- **AC1** A task typed and entered appears in the list.\n"
         "- **AC2** Ticked tasks stay ticked after a reload.\n",

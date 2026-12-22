@@ -39,8 +39,8 @@ with writer.override(model=TestModel(custom_output_text="# Ready")):
 assert waiting.outcome == "waiting"
 assert waiting.waiting is not None and waiting.waiting.kind == "approval"
 
-first = waiting.approve(by="ada")
-stale = waiting.reject(by="bob", note="Too late.")
+first = waiting.approve(by="reviewer")
+stale = waiting.reject(by="maintainer", note="Too late.")
 
 done = factory.resume_sync(first, store=store)
 assert done.outcome == "passed"

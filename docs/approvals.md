@@ -23,7 +23,7 @@ print(run.waiting.kind)
 print(run.waiting.output)
 #> One page, index.html. Type a task and press Enter to add it; tick its box to mark it done.
 
-done = software.resume_sync(run.approve(by="ada"), store=store)
+done = software.resume_sync(run.approve(by="reviewer"), store=store)
 print(done.outcome)
 #> passed
 ```
@@ -82,12 +82,12 @@ store = MemoryStore()
 run = software.run_sync("A to-do list web page where I can add tasks and tick them off.", store=store)
 
 changed = software.resume_sync(
-    run.request_changes(by="ada", note="Blank tasks should not be added."), store=store
+    run.request_changes(by="reviewer", note="Blank tasks should not be added."), store=store
 )
 print(changed.waiting.output)
 #> One page, index.html. Type a task and press Enter to add it; tick its box to mark it done. Pressing Enter on a blank task adds nothing.
 
-done = software.resume_sync(changed.reject(by="ada", note="We don't need this."), store=store)
+done = software.resume_sync(changed.reject(by="reviewer", note="We don't need this."), store=store)
 print(done.outcome)
 #> failed
 ```
@@ -125,12 +125,12 @@ store = MemoryStore()
 run = software.run_sync("A to-do list web page.", store=store)
 print(run.action)
 #> publish_page(path='index.html')
-done = software.resume_sync(run.allow(by="ada"), store=store)
+done = software.resume_sync(run.allow(by="reviewer"), store=store)
 print(done.output)
 #> Published index.html.
 ```
 
-The agent resumes in the same conversation and the tool runs. `run.deny(by="ada", note="Not on a Friday.")` stops the tool instead: the agent is told the note and carries on without it.
+The agent resumes in the same conversation and the tool runs. `run.deny(by="reviewer", note="Not on a Friday.")` stops the tool instead: the agent is told the note and carries on without it.
 
 ### Asking a person
 
@@ -138,13 +138,13 @@ To let an agent ask a person what its goal leaves open, give it the `AskPerson` 
 
 `AskPerson` adds two things to `AskUser`. Its instructions tell the agent to ask everything in one call, to say in each question why it matters, and to put the option it recommends first, with " (Recommended)" at the end of its label. And it caps the rounds: once `max_rounds` rounds, three by default, have been answered, the tool is taken away and the agent carries on. `AskPerson(max_rounds=0)` gives the agent no way to ask.
 
-Each question is a `Question` in `run.questions`, with its `header`, its text, its `options` and `multi_select`. Answer it with one option's label, a list of labels for a `multi_select` question, or your own words: `run.reply("Keep them (Recommended)", by="ada")`. The answers to one call go back to the agent together, as `AskUser` makes them, `{header: [label]}`, with your own words in place of a label. [Operating](operating.md#answering-a-waiting-run) shows it end to end.
+Each question is a `Question` in `run.questions`, with its `header`, its text, its `options` and `multi_select`. Answer it with one option's label, a list of labels for a `multi_select` question, or your own words: `run.reply("Keep them (Recommended)", by="reviewer")`. The answers to one call go back to the agent together, as `AskUser` makes them, `{header: [label]}`, with your own words in place of a label. [Operating](operating.md#answering-a-waiting-run) shows it end to end.
 
 A tool of your own can wait for a person too: raise Pydantic AI's `CallDeferred` with `kind="question"` and the question as `question` in its metadata. Its `Question` has no header and no options, and you answer it in words.
 
-An agent may ask more than one thing at once. Then `run.question` and `run.action` are `None`, and `run.questions` and `run.actions` list every question and call. Answer them all in one reply, with each question or action as a key, such as `first, second = run.questions`, then `run.reply({first: "Keep them (Recommended)", second: "Grey, please."}, by="ada")`. For an action, `True` allows it and `False` denies it.
+An agent may ask more than one thing at once. Then `run.question` and `run.action` are `None`, and `run.questions` and `run.actions` list every question and call. Answer them all in one reply, with each question or action as a key, such as `first, second = run.questions`, then `run.reply({first: "Keep them (Recommended)", second: "Grey, please."}, by="reviewer")`. For an action, `True` allows it and `False` denies it.
 
-A reply needs exactly one answer for each question and each call, so `run.reply` refuses one that misses a question, and names it. An answer that picks a label its question does not offer, or more than one label for a question that is not `multi_select`, is refused with the harness's reason. `run.reply("Yes.", by="ada")` on a run that waits on two questions is refused, and the error says to use the mapping. Each verb wraps Pydantic AI's `DeferredToolResults` in a `Reply` that names the run and who answered.
+A reply needs exactly one answer for each question and each call, so `run.reply` refuses one that misses a question, and names it. An answer that picks a label its question does not offer, or more than one label for a question that is not `multi_select`, is refused with the harness's reason. `run.reply("Yes.", by="reviewer")` on a run that waits on two questions is refused, and the error says to use the mapping. Each verb wraps Pydantic AI's `DeferredToolResults` in a `Reply` that names the run and who answered.
 
 `ctx.run_agent` lets the run wait by adding `DeferredToolRequests` to the agent's output type. Pydantic AI refuses that for an agent with output validators, so such an agent keeps its own output type and runs normally. To let it wait as well, put `DeferredToolRequests` in its `output_type` yourself.
 
@@ -173,11 +173,11 @@ software = Factory("software", [station(designer, approval=True)])
 store = MemoryStore()
 run = software.run_sync("A to-do list web page where I can add tasks and tick them off.", store=store)
 
-adas = run.approve(by="ada")
-bobs = run.reject(by="bob", note="Not now.")
-software.resume_sync(adas, store=store)
+reviewers = run.approve(by="reviewer")
+maintainers = run.reject(by="maintainer", note="Not now.")
+software.resume_sync(reviewers, store=store)
 
-problem = software.check(store.get_run_sync(run.run_id), bobs)
+problem = software.check(store.get_run_sync(run.run_id), maintainers)
 print(problem.stale)
 #> True
 ```

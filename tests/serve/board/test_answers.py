@@ -20,9 +20,9 @@ from pydantic_ai_factory import (
 from pydantic_ai_factory.serve import SQLiteDispatcher, board_app
 
 from .support import (
-    ADA,
     BEN,
     GOAL,
+    REVIEWER,
     answer_jobs,
     built,
     serve,
@@ -37,7 +37,7 @@ def test_an_answer_to_a_moved_on_run_gets_409_with_the_run_as_it_is_now(
     client: TestClient, factory: Factory, store: SQLiteStore, jobs: SQLiteDispatcher
 ) -> None:
     run = waiting_run(client, factory, store, jobs)
-    wait(jobs.answer(run.approve(by="Ada")))
+    wait(jobs.answer(run.approve(by="Reviewer")))
     serve(factory, store, jobs)
 
     response = client.post(
@@ -58,7 +58,7 @@ def test_an_answer_to_a_run_that_waits_again_at_a_later_revision_gets_409_and_is
     changes = client.post(
         f"/api/runs/{run.run_id}/answer",
         json={"kind": "changes", "revision": run.revision, "note": "Shorter, please."},
-        headers=ADA,
+        headers=REVIEWER,
     )
     assert changes.status_code == 202
     serve(factory, store, jobs)
@@ -89,7 +89,7 @@ def test_the_answer_body_cannot_set_the_station_or_the_work(
             "station": "review",
             "work": {"type": "Review", "digest": "0" * 64},
         },
-        headers=ADA,
+        headers=REVIEWER,
     )
 
     assert response.status_code == 422
@@ -97,7 +97,7 @@ def test_the_answer_body_cannot_set_the_station_or_the_work(
     queued = client.post(
         f"/api/runs/{run.run_id}/answer",
         json={"kind": "approve", "revision": run.revision},
-        headers=ADA,
+        headers=REVIEWER,
     )
     assert queued.status_code == 202
     (job,) = answer_jobs(jobs)
@@ -157,17 +157,17 @@ def test_a_reply_to_an_agents_question_is_built_from_the_runs_wait_and_queued(
         wrong = client.post(
             "/api/runs/asking/answer",
             json={"kind": "reply", "revision": run.revision, "replies": {"q9": "Blue."}},
-            headers=ADA,
+            headers=REVIEWER,
         )
         unkeyed = client.post(
             "/api/runs/asking/answer",
             json={"kind": "reply", "revision": run.revision, "replies": {"q1": "Blue."}},
-            headers=ADA,
+            headers=REVIEWER,
         )
         right = client.post(
             "/api/runs/asking/answer",
             json={"kind": "reply", "revision": run.revision, "replies": {"q1": {"Q1": "Blue."}}},
-            headers=ADA,
+            headers=REVIEWER,
         )
 
     assert shown["actions"] == ["reply"]
@@ -189,4 +189,4 @@ def test_a_reply_to_an_agents_question_is_built_from_the_runs_wait_and_queued(
     (job,) = answer_jobs(jobs)
     assert isinstance(job.answer, Reply)
     assert job.answer.results.calls == {"q1": {"Q1": ["Blue."]}}
-    assert job.answer.results.answered_by == {"q1": "Ada"}
+    assert job.answer.results.answered_by == {"q1": "Reviewer"}

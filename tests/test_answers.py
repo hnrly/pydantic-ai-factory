@@ -74,7 +74,7 @@ async def test_an_answer_names_its_run_and_resume_needs_nothing_else() -> None:
     run = await software.run("A to-do list page.", store=store)
     assert run.waiting is not None
 
-    answer = run.approve(by="ada")
+    answer = run.approve(by="reviewer")
 
     assert (answer.run_id, answer.revision) == (run.run_id, run.revision)
     assert (answer.station, answer.waiting, answer.work) == (
@@ -91,12 +91,12 @@ async def test_a_tool_reply_is_recorded_in_the_runs_answers_with_who_gave_it() -
     store = MemoryStore()
     run = await software.run("Pick a colour.", store=store)
 
-    done = await software.resume(run.reply("Blue.", by="ada"), store=store)
+    done = await software.resume(run.reply("Blue.", by="reviewer"), store=store)
 
     [reply] = done.answers
     assert isinstance(reply, Reply)
-    assert (reply.by, reply.station, reply.waiting) == ("ada", "asker", "tool-calls")
-    assert reply.results.answered_by == {"q1": "ada"}
+    assert (reply.by, reply.station, reply.waiting) == ("reviewer", "asker", "tool-calls")
+    assert reply.results.answered_by == {"q1": "reviewer"}
     assert (await store.get_run(run.run_id)).answers == done.answers
 
 
@@ -109,7 +109,7 @@ async def test_approving_an_escalation_is_recorded_as_overriding_it() -> None:
     store = MemoryStore()
     run = await software.run("One page.", store=store)
 
-    done = await software.resume(run.approve(by="ada"), store=store)
+    done = await software.resume(run.approve(by="reviewer"), store=store)
 
     assert [(a.kind, a.overrode) for a in done.answers if isinstance(a, Approve)] == [
         ("approve", True)
@@ -140,7 +140,7 @@ async def _approval_case(
 
 async def stale() -> Case:
     return await _approval_case(
-        lambda run: run.approve(by="ada").model_copy(update={"revision": run.revision - 1})
+        lambda run: run.approve(by="reviewer").model_copy(update={"revision": run.revision - 1})
     )
 
 
@@ -148,9 +148,9 @@ async def not_waiting() -> Case:
     software = approval_factory()
     store = MemoryStore()
     waiting = await software.run("A to-do list page.", store=store)
-    done = await software.resume(waiting.approve(by="ada"), store=store)
+    done = await software.resume(waiting.approve(by="reviewer"), store=store)
     # Made as if at the current revision, so only "not waiting" is wrong with it.
-    answer = waiting.approve(by="bob").model_copy(update={"revision": done.revision})
+    answer = waiting.approve(by="maintainer").model_copy(update={"revision": done.revision})
     return Case(software, done, store, answer)
 
 
@@ -158,28 +158,30 @@ async def another_shape() -> Case:
     reshaped = Factory(
         "software", [station(agent("designer", "One page."), approval=True, version="2")]
     )
-    return await _approval_case(lambda run: run.approve(by="ada"), runs_on=reshaped)
+    return await _approval_case(lambda run: run.approve(by="reviewer"), runs_on=reshaped)
 
 
 async def another_station() -> Case:
     return await _approval_case(
-        lambda run: run.approve(by="ada").model_copy(update={"station": "builder"})
+        lambda run: run.approve(by="reviewer").model_copy(update={"station": "builder"})
     )
 
 
 async def another_wait() -> Case:
     return await _approval_case(
-        lambda run: run.approve(by="ada").model_copy(update={"waiting": "escalation"})
+        lambda run: run.approve(by="reviewer").model_copy(update={"waiting": "escalation"})
     )
 
 
 async def other_work() -> Case:
-    return await _approval_case(lambda run: run.approve(by="ada").model_copy(update={"work": None}))
+    return await _approval_case(
+        lambda run: run.approve(by="reviewer").model_copy(update={"work": None})
+    )
 
 
 async def claims_to_override() -> Case:
     return await _approval_case(
-        lambda run: run.approve(by="ada").model_copy(update={"overrode": True})
+        lambda run: run.approve(by="reviewer").model_copy(update={"overrode": True})
     )
 
 
@@ -191,14 +193,14 @@ async def an_approval_of_tool_calls() -> Case:
     software = asking_factory()
     store = MemoryStore()
     run = await software.run("Pick a colour.", store=store)
-    return Case(software, run, store, run.approve(by="ada"))
+    return Case(software, run, store, run.approve(by="reviewer"))
 
 
 async def approving_no_work() -> Case:
     software = escalating_factory()
     store = MemoryStore()
     run = await software.run("One page.", store=store)
-    return Case(software, run, store, run.approve(by="ada"))
+    return Case(software, run, store, run.approve(by="reviewer"))
 
 
 async def _reply_case(results: Callable[[Run], DeferredToolResults]) -> Case:
@@ -269,7 +271,7 @@ async def test_check_refuses_an_answer_for_another_run() -> None:
     first = await software.run("A to-do list page.", store=store)
     second = await software.run("A shopping list page.", store=store)
 
-    problem = software.check(first, second.approve(by="ada"))
+    problem = software.check(first, second.approve(by="reviewer"))
 
     assert problem is not None and not problem.stale
     assert f"the answer is for run {second.run_id!r}" in problem.reason
@@ -279,16 +281,18 @@ async def test_check_finds_nothing_wrong_with_an_answer_that_fits() -> None:
     software = approval_factory()
     run = await software.run("A to-do list page.", store=MemoryStore())
 
-    assert software.check(run, run.approve(by="ada")) is None
-    assert software.check(run, run.reject(by="ada", note="Not now.")) is None
+    assert software.check(run, run.approve(by="reviewer")) is None
+    assert software.check(run, run.reject(by="reviewer", note="Not now.")) is None
 
 
 async def test_an_answer_made_with_an_earlier_revision_is_stale_after_the_run_waits_again() -> None:
     software = approval_factory()
     store = MemoryStore()
     first = await software.run("A to-do list page.", store=store)
-    earlier = first.approve(by="bob")
-    again = await software.resume(first.request_changes(by="ada", note="Shorter."), store=store)
+    earlier = first.approve(by="maintainer")
+    again = await software.resume(
+        first.request_changes(by="reviewer", note="Shorter."), store=store
+    )
     assert again.outcome == "waiting"
 
     problem = software.check(again, earlier)
@@ -314,10 +318,10 @@ async def test_an_answer_round_trips_through_json() -> None:
     adapter = TypeAdapter[Answer](Answer)
     answers: list[Answer] = [
         queued_reply(run, results),
-        run.reply("Blue.", by="ada"),
-        run.approve(by="ada", note="Fine."),
-        run.request_changes(by="ada", note="Shorter."),
-        run.reject(by="ada", note="No."),
+        run.reply("Blue.", by="reviewer"),
+        run.approve(by="reviewer", note="Fine."),
+        run.request_changes(by="reviewer", note="Shorter."),
+        run.reject(by="reviewer", note="No."),
     ]
 
     for answer in answers:
@@ -331,7 +335,7 @@ def test_changes_and_rejections_need_a_note_that_is_not_blank() -> None:
         "station": "designer",
         "waiting": "approval",
         "work": None,
-        "by": "ada",
+        "by": "reviewer",
         "at": "2026-11-20T09:00:00Z",
     }
     for kind in (Changes, Reject):
@@ -343,18 +347,18 @@ async def test_an_answer_built_from_a_run_that_has_since_passed_is_refused_as_st
     software = approval_factory()
     store = MemoryStore()
     waiting = await software.run("A to-do list page.", store=store)
-    passed = await software.resume(waiting.approve(by="ada"), store=store)
+    passed = await software.resume(waiting.approve(by="reviewer"), store=store)
 
     with pytest.raises(RunConflict, match="has moved on since revision"):
-        passed.reject(by="bob", note="No.", revision=waiting.revision)
+        passed.reject(by="maintainer", note="No.", revision=waiting.revision)
 
 
 async def test_check_reports_an_answer_that_is_both_stale_and_not_waiting_as_stale() -> None:
     software = approval_factory()
     store = MemoryStore()
     waiting = await software.run("A to-do list page.", store=store)
-    late = waiting.reject(by="bob", note="No.")
-    passed = await software.resume(waiting.approve(by="ada"), store=store)
+    late = waiting.reject(by="maintainer", note="No.")
+    passed = await software.resume(waiting.approve(by="reviewer"), store=store)
 
     problem = software.check(passed, late)
 
@@ -370,8 +374,8 @@ async def test_an_answer_naming_a_revision_the_run_has_not_reached_is_refused_bu
     run = await software.run("A to-do list page.", store=MemoryStore())
 
     with pytest.raises(ApprovalRefused, match="is only at revision"):
-        run.approve(by="ada", revision=run.revision + 5)
-    ahead = run.approve(by="ada").model_copy(update={"revision": run.revision + 5})
+        run.approve(by="reviewer", revision=run.revision + 5)
+    ahead = run.approve(by="reviewer").model_copy(update={"revision": run.revision + 5})
     problem = software.check(run, ahead)
 
     assert problem is not None and not problem.stale
@@ -432,20 +436,20 @@ async def test_a_reply_to_several_questions_maps_each_question_to_its_answer() -
     assert run.question is None
 
     first, second = run.questions
-    answer = run.reply({first: "Yes, keep them.", second: "Grey."}, by="ada")
+    answer = run.reply({first: "Yes, keep them.", second: "Grey."}, by="reviewer")
     done = await software.resume(answer, store=store)
 
     assert (str(first), str(second)) == ("Keep ticked tasks?", "What colour are done tasks?")
     assert done.outcome == "passed"
     assert answer.results.calls == {"q1": {"Q1": ["Yes, keep them."]}, "q2": {"Q1": ["Grey."]}}
-    assert answer.results.answered_by == {"q1": "ada", "q2": "ada"}
+    assert answer.results.answered_by == {"q1": "reviewer", "q2": "reviewer"}
 
 
 async def test_one_text_reply_is_refused_when_the_run_waits_on_more_than_one_question() -> None:
     run = await two_questions_factory().run("A to-do list page.", store=MemoryStore())
 
     with pytest.raises(ApprovalRefused, match=r"waits on 2 questions; answer each one: run\.reply"):
-        run.reply("Yes.", by="ada")
+        run.reply("Yes.", by="reviewer")
 
 
 async def test_a_reply_that_misses_a_question_is_refused_by_name_before_it_is_queued() -> None:
@@ -453,7 +457,7 @@ async def test_a_reply_that_misses_a_question_is_refused_by_name_before_it_is_qu
     first, _ = run.questions
 
     with pytest.raises(ApprovalRefused, match="no answer for 'What colour are done tasks\\?'"):
-        run.reply({first: "Yes."}, by="ada")
+        run.reply({first: "Yes."}, by="reviewer")
 
 
 async def test_run_reply_and_check_refuse_a_bad_reply_with_the_same_reason() -> None:
@@ -462,7 +466,7 @@ async def test_run_reply_and_check_refuse_a_bad_reply_with_the_same_reason() -> 
     first, _ = run.questions
 
     with pytest.raises(ApprovalRefused) as refused:
-        run.reply({first: "Yes."}, by="ada")
+        run.reply({first: "Yes."}, by="reviewer")
     problem = software.check(
         run, queued_reply(run, DeferredToolResults(calls={"q1": {"Q1": ["Yes."]}}))
     )
@@ -478,7 +482,7 @@ async def test_an_action_the_run_waits_on_runs_once_it_is_allowed() -> None:
 
     assert isinstance(run.action, Action)
     assert str(run.action) == "publish_page(path='index.html')"
-    done = await software.resume(run.allow(by="ada"), store=store)
+    done = await software.resume(run.allow(by="reviewer"), store=store)
 
     assert (done.outcome, published) == ("passed", ["index.html"])
 
@@ -488,7 +492,7 @@ async def test_a_denied_action_does_not_run_and_the_agent_is_told_why() -> None:
     store = MemoryStore()
     run = await software.run("Publish the page.", store=store)
 
-    done = await software.resume(run.deny(by="ada", note="Not on a Friday."), store=store)
+    done = await software.resume(run.deny(by="reviewer", note="Not on a Friday."), store=store)
 
     assert (done.outcome, published) == ("passed", [])
     assert done.output == "Done: Not on a Friday."
@@ -499,7 +503,7 @@ async def test_denying_an_action_needs_a_note_that_is_not_blank() -> None:
     run = await software.run("Publish the page.", store=MemoryStore())
 
     with pytest.raises(ApprovalRefused, match="needs a note"):
-        run.deny(by="ada", note="  ")
+        run.deny(by="reviewer", note="  ")
 
 
 async def test_a_question_and_an_action_together_are_answered_in_one_mapping() -> None:
@@ -508,9 +512,9 @@ async def test_a_question_and_an_action_together_are_answered_in_one_mapping() -
     run = await software.run("Publish the page.", store=store)
 
     with pytest.raises(ApprovalRefused, match="waits on 1 question and 1 action"):
-        run.allow(by="ada")
+        run.allow(by="reviewer")
     assert run.action is not None and run.question is not None
-    answer = run.reply({run.action: True, run.question: "The about page."}, by="ada")
+    answer = run.reply({run.action: True, run.question: "The about page."}, by="reviewer")
     done = await software.resume(answer, store=store)
 
     assert (done.outcome, published) == ("passed", ["index.html"])
@@ -522,21 +526,21 @@ async def test_an_action_answered_with_text_is_refused() -> None:
     assert run.action is not None
 
     with pytest.raises(ApprovalRefused, match="allowed with True or denied with False"):
-        run.reply({run.action: "yes"}, by="ada")
+        run.reply({run.action: "yes"}, by="reviewer")
 
 
 async def test_allowing_is_refused_when_the_run_waits_on_a_question() -> None:
     run = await asking_factory().run("Pick a colour.", store=MemoryStore())
 
     with pytest.raises(ApprovalRefused, match="waits on 1 question"):
-        run.allow(by="ada")
+        run.allow(by="reviewer")
 
 
 async def test_a_stale_reply_is_reported_as_stale_before_its_answers_are_checked() -> None:
     run = await asking_factory().run("Pick a colour.", store=MemoryStore())
 
     with pytest.raises(RunConflict, match="has moved on"):
-        run.reply({"q9": "Red."}, by="ada", revision=run.revision - 1)
+        run.reply({"q9": "Red."}, by="reviewer", revision=run.revision - 1)
 
 
 async def test_a_question_from_a_tool_of_your_own_is_answered_in_words() -> None:
@@ -557,7 +561,7 @@ async def test_a_question_from_a_tool_of_your_own_is_answered_in_words() -> None
     assert question is not None
     assert (str(question), question.header, question.options) == ("Colour?", None, ())
 
-    answer = run.reply("Blue, please.", by="ada")
+    answer = run.reply("Blue, please.", by="reviewer")
     done = await software.resume(answer, store=store)
 
     assert answer.results.calls == {"q1": "Blue, please."}
@@ -588,7 +592,7 @@ async def test_a_run_waiting_on_the_old_ask_person_tool_is_answered_in_words() -
     )
 
     now = Factory("software", [station(agent("asker", "Blue.", capabilities=[AskPerson()]))])
-    answer = run.reply("Blue, please.", by="ada")
+    answer = run.reply("Blue, please.", by="reviewer")
     done = await now.resume(answer, store=store)
 
     assert answer.results.calls == {"q1": "Blue, please."}
@@ -608,8 +612,8 @@ async def test_an_ask_person_question_is_answered_with_a_label_or_your_own_words
     )
 
     with pytest.raises(ApprovalRefused, match="unanswered questions: \\['Colour'\\]"):
-        run.reply({ticks: "Yes (Recommended)"}, by="ada")
-    answer = run.reply({ticks: "Yes (Recommended)", colour: "Blue, please."}, by="ada")
+        run.reply({ticks: "Yes (Recommended)"}, by="reviewer")
+    answer = run.reply({ticks: "Yes (Recommended)", colour: "Blue, please."}, by="reviewer")
     done = await software.resume(answer, store=store)
 
     assert answer.results.calls == {
@@ -625,8 +629,8 @@ async def test_a_multi_select_question_takes_a_list_of_labels() -> None:
     question = run.question
     assert question is not None and question.multi_select
 
-    answer = run.reply({question: ["Home", "Blog"]}, by="ada")
+    answer = run.reply({question: ["Home", "Blog"]}, by="reviewer")
 
     assert answer.results.calls == {"q1": {"Pages": ["Home", "Blog"]}}
     with pytest.raises(ApprovalRefused, match="picked options it does not offer"):
-        run.reply({question: ["Home", "Shop"]}, by="ada")
+        run.reply({question: ["Home", "Shop"]}, by="reviewer")

@@ -56,7 +56,7 @@ def _build_approval_factory(
 
 def test_actor_and_checkpoint_authorizer_match_ids_roles_and_prefixes() -> None:
     alice = Actor(id="alice", roles=("dev",))
-    sec = Actor(id="bob", roles=("security", "reviewer"))
+    sec = Actor(id="maintainer", roles=("security", "reviewer"))
     admin = Actor(id="root", roles=("admin",))
 
     assert alice.matches(("alice",))
@@ -81,7 +81,7 @@ def test_actor_and_checkpoint_authorizer_match_ids_roles_and_prefixes() -> None:
 
 
 def test_unauthorized_answer_error_carries_actor_and_approvers() -> None:
-    actor = Actor(id="bob", roles=("dev",))
+    actor = Actor(id="maintainer", roles=("dev",))
     err = UnauthorizedAnswerError(
         actor, action="answer", run_id="r1", station="draft", approvers=("security", "alice")
     )
@@ -142,7 +142,7 @@ async def test_board_app_enforces_checkpoint_approvers_with_http_403() -> None:
         started = client.post(
             "/api/runs",
             json={"goal": "Review release"},
-            headers={"X-Factory-Name": "bob"},
+            headers={"X-Factory-Name": "maintainer"},
         )
         assert started.status_code == 202
         run_id = started.json()["run_id"]
@@ -156,7 +156,7 @@ async def test_board_app_enforces_checkpoint_approvers_with_http_403() -> None:
         denied = client.post(
             f"/api/runs/{run_id}/answer",
             json={"kind": "approve", "revision": rev},
-            headers={"X-Factory-Name": "bob", "X-Factory-Roles": "dev"},
+            headers={"X-Factory-Name": "maintainer", "X-Factory-Roles": "dev"},
         )
         assert denied.status_code == 403
         assert "security" in denied.json()["detail"]
@@ -189,7 +189,7 @@ async def test_board_app_who_ignores_unverified_roles_header() -> None:
         started = client.post(
             "/api/runs",
             json={"goal": "Authenticated goal"},
-            headers={"X-Forwarded-User": "bob"},
+            headers={"X-Forwarded-User": "maintainer"},
         )
         assert started.status_code == 202
         run_id = started.json()["run_id"]
@@ -199,7 +199,7 @@ async def test_board_app_who_ignores_unverified_roles_header() -> None:
         spoofed = client.post(
             f"/api/runs/{run_id}/answer",
             json={"kind": "approve", "revision": rev},
-            headers={"X-Forwarded-User": "bob", "X-Factory-Roles": "security"},
+            headers={"X-Forwarded-User": "maintainer", "X-Factory-Roles": "security"},
         )
         assert spoofed.status_code == 403
 

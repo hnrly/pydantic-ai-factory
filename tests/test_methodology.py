@@ -294,7 +294,7 @@ async def test_a_replayed_agent_call_still_gives_its_methodology_evidence() -> N
     software = Factory("software", [shape])
     store = MemoryStore()
     run = await software.run(GOAL, store=store)
-    done = await software.resume(run.reply("Yes.", by="ada"), store=store)
+    done = await software.resume(run.reply("Yes.", by="reviewer"), store=store)
 
     assert done.outcome == "passed"
     assert drafted.calls == 1

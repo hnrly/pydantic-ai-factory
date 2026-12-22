@@ -60,7 +60,7 @@ test('a card that stays in its column is not animated when a poll changes its ba
       more: null,
     }),
   ]);
-  renderWith(<BoardView name="Ada" />, api);
+  renderWith(<BoardView name="Reviewer" />, api);
 
   await within(await screen.findByRole('region', { name: 'Done' })).findByText('Above');
   await waitFor(() => expect(api.board.mock.calls.length).toBeGreaterThanOrEqual(3));
@@ -76,7 +76,7 @@ test('a card that changes column is animated', async () => {
     board({ cards: [moving], since: 'first' }),
     board({ cards: [{ ...moving, column: 'done', station: null, state: 'passed', updated_at: at(5) }], since: 'second', more: null }),
   ]);
-  renderWith(<BoardView name="Ada" />, api);
+  renderWith(<BoardView name="Reviewer" />, api);
 
   await within(await screen.findByRole('region', { name: 'Done' })).findByText('Moving');
 
@@ -90,7 +90,7 @@ test("the order in a column does not change when a card's updated_at changes", a
     board({ cards: [first, second], since: 'first' }),
     board({ cards: [{ ...first, updated_at: at(9), queued: true }], since: 'second', more: null }),
   ]);
-  renderWith(<BoardView name="Ada" />, api);
+  renderWith(<BoardView name="Reviewer" />, api);
 
   await screen.findByText('First in');
   expect(order('design')).toEqual(['First in', 'Second in']);
@@ -105,7 +105,7 @@ test('a card the first load shows does not fade in, and one a later poll brings 
     board({ cards: [inDesign('old', 'Already here', 1)], since: 'first' }),
     board({ cards: [inDesign('new', 'Just arrived', 3)], since: 'second', more: null }),
   ]);
-  renderWith(<BoardView name="Ada" />, api);
+  renderWith(<BoardView name="Reviewer" />, api);
 
   await screen.findByText('Just arrived');
 
@@ -121,7 +121,7 @@ test('a card that leaves the board and comes back does not fade in again', async
     board({ cards: [slow], since: 'first' }),
     board({ cards: newer, since: 'second', more: null }),
   ]);
-  renderWith(<BoardView name="Ada" />, api);
+  renderWith(<BoardView name="Reviewer" />, api);
 
   await screen.findByText('Newer 19');
   expect(order('Stopped')).not.toContain('Slow worker');
@@ -138,7 +138,7 @@ test('when the first load is empty, the first card a poll brings fades in', asyn
     board({ cards: [], since: 'first' }),
     board({ cards: [inDesign('first', 'First of all', 1)], since: 'second', more: null }),
   ]);
-  renderWith(<BoardView name="Ada" />, api);
+  renderWith(<BoardView name="Reviewer" />, api);
 
   await screen.findByText('First of all');
 

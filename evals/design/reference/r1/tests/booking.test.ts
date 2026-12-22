@@ -4,7 +4,7 @@ import { bookSeat, findBooking, InvalidBookingError, SeatTakenError } from "@/li
 import { seatMap } from "@/lib/flights";
 import { oneFlight } from "./helpers";
 
-const passenger = { passengerName: "Ada Lovelace", passengerEmail: "ada@example.com" };
+const passenger = { passengerName: "Test Passenger", passengerEmail: "passenger@example.com" };
 
 test("a booked seat can be viewed by its reference", () => {
   const { db, flightId, seatIds } = oneFlight();
@@ -14,7 +14,7 @@ test("a booked seat can be viewed by its reference", () => {
   const found = findBooking(db, booking.reference.toLowerCase());
   assert.equal(found?.seatLabel, "1A");
   assert.equal(found?.flight.number, "FB900");
-  assert.equal(found?.passengerName, "Ada Lovelace");
+  assert.equal(found?.passengerName, "Test Passenger");
 });
 
 test("a seat is never sold twice", () => {
@@ -22,7 +22,7 @@ test("a seat is never sold twice", () => {
   bookSeat(db, { flightId, seatId: seatIds[0], ...passenger });
 
   assert.throws(
-    () => bookSeat(db, { flightId, seatId: seatIds[0], passengerName: "Bob", passengerEmail: "bob@example.com" }),
+    () => bookSeat(db, { flightId, seatId: seatIds[0], passengerName: "Other Passenger", passengerEmail: "other@example.com" }),
     SeatTakenError,
   );
 });
@@ -50,7 +50,7 @@ test("a booking needs a name and an email address", () => {
   const { db, flightId, seatIds } = oneFlight();
 
   assert.throws(() => bookSeat(db, { flightId, seatId: seatIds[0], passengerName: " ", passengerEmail: "a@b.c" }), InvalidBookingError);
-  assert.throws(() => bookSeat(db, { flightId, seatId: seatIds[0], passengerName: "Ada", passengerEmail: "nope" }), InvalidBookingError);
+  assert.throws(() => bookSeat(db, { flightId, seatId: seatIds[0], passengerName: "Passenger", passengerEmail: "nope" }), InvalidBookingError);
 });
 
 test("an unknown reference finds no booking", () => {

@@ -7,12 +7,12 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 GOAL = "A to-do list web page where I can add tasks and tick them off."
-ADA = {"X-Factory-Name": "Ada"}
+REVIEWER = {"X-Factory-Name": "Reviewer"}
 
 
 def start(client: TestClient, goal: str = GOAL) -> str:
-    """Start a goal through the API, as Ada, and return its run's id."""
-    response = client.post("/api/runs", json={"goal": goal}, headers=ADA)
+    """Start a goal through the API, as the reviewer, and return its run's id."""
+    response = client.post("/api/runs", json={"goal": goal}, headers=REVIEWER)
     assert response.status_code == 202, response.text
     return response.json()["run_id"]
 
@@ -25,12 +25,12 @@ def run(client: TestClient, run_id: str) -> dict[str, Any]:
 
 
 def answer(client: TestClient, run_id: str, kind: str, **body: object) -> int:
-    """Answer a run through the API, as Ada, at the revision it is at now. Return the status."""
+    """Answer a run through the API, as the reviewer, at its current revision. Return the status."""
     revision = run(client, run_id)["revision"]
     response = client.post(
         f"/api/runs/{run_id}/answer",
         json={"kind": kind, "revision": revision, **body},
-        headers=ADA,
+        headers=REVIEWER,
     )
     return response.status_code
 

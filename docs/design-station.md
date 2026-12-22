@@ -21,7 +21,7 @@ A `Design` takes the shape of a design document: what will be built and why, how
 | `goals`, `non_goals` | Sentences | Add and tick tasks; accounts are out | `## Goals`, `## Non-Goals` |
 | `open_questions` | Sentences | Anything the goal left undecided | `## Open Questions` |
 | `assumptions` | Sentences | One person uses the page. | `## Assumptions` |
-| `journeys` | `Journey`: `title`, `given`, `when`, `then` | Given an empty list, when Ada types a task and presses Enter, then it appears | `## Critical User Journeys` |
+| `journeys` | `Journey`: `title`, `given`, `when`, `then` | Given an empty list, when a user types a task and presses Enter, then it appears | `## Critical User Journeys` |
 | `behaviour` | Sentences, at least one | Pressing Enter on a blank task adds nothing. | `## Behaviour` |
 | `acceptance_criteria` | Sentences, at least one, numbered by place | **AC2** Ticked tasks stay ticked after a reload. | `## Acceptance Criteria` |
 | `architecture` | Components, data flow, stack, hosting, data model | One page, with its script inline. | `## Technical Plan` |
@@ -149,12 +149,12 @@ print(run.waiting.kind)
 print(run.waiting.reasons)
 #> ('clean_final_round: r1-readiness-1 contested: The design does not say where the styles go. (The goal asks for one file, so there is no separate stylesheet.)',)
 
-done = software.resume_sync(run.approve(by="ada", note="One file is right."), store=store)
+done = software.resume_sync(run.approve(by="reviewer", note="One file is right."), store=store)
 print(done.outcome, done.answers[-1].overrode)
 #> passed True
 ```
 
-Approving accepts the design as it stands, and the record says a person overrode the review. Ada is not then asked to approve the same design a second time.
+Approving accepts the design as it stands, and the record says a person overrode the review. The reviewer is not then asked to approve the same design a second time.
 
 ## Asking for changes
 
@@ -166,7 +166,7 @@ software = SoftwareFactory("anthropic:claude-opus-5-5")
 store = MemoryStore()
 
 run = software.run_sync("A to-do list web page where I can add tasks and tick them off.", store=store)
-run = software.resume_sync(run.request_changes(by="ada", note="Add a way to delete tasks."), store=store)
+run = software.resume_sync(run.request_changes(by="reviewer", note="Add a way to delete tasks."), store=store)
 print(run.waiting.kind, run.waiting.output.behaviour[-1])
 #> approval Each task has a delete button that removes it.
 ```

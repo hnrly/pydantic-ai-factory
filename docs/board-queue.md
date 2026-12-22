@@ -32,7 +32,7 @@ app = board_app(build_factory, store, dispatcher)
 
 with TestClient(app) as browser:
     goal = {"goal": "A weekly report on the support queue."}
-    run_id = browser.post("/api/runs", json=goal, headers={"X-Factory-Name": "Ada"}).json()["run_id"]
+    run_id = browser.post("/api/runs", json=goal, headers={"X-Factory-Name": "Reviewer"}).json()["run_id"]
     card = browser.get(f"/api/runs/{run_id}").json()
     print(card["station"], card["state"])
     #> draft waiting
