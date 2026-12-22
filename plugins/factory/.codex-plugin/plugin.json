@@ -1,6 +1,6 @@
 {
   "name": "factory",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Build typed, durable AI factories with pydantic-ai-factory — stations, plain-code gates, human checkpoints, goals and signals, structured control flow, methodologies, DBOS/Temporal runtimes, stores, triggers, web board, OFS YAML, and the experimental SoftwareFactory.",
   "author": {
     "name": "hnrly",

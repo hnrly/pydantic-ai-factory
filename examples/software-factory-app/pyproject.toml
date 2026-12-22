@@ -1,12 +1,12 @@
 [project]
 name = "software-factory-app"
-version = "0.4.0"
+version = "0.4.1"
 description = "The software factory served as a board, from one short file: a web process and a worker."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-  "pydantic-ai-factory[web]==0.4.0",
-  "pydantic-ai-factory-software==0.4.0",
+  "pydantic-ai-factory[web]==0.4.1",
+  "pydantic-ai-factory-software==0.4.1",
 ]
 
 [dependency-groups]

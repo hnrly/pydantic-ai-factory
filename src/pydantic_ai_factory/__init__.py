@@ -139,7 +139,7 @@ from .stores import (
     StoreSchemaMismatch,
 )
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 
 __all__ = [
     "ARTIFACT_SCHEMA_VERSION",

@@ -19,7 +19,7 @@ An agent saying it finished is not the same as the work being right. **Pydantic 
   <img alt="01 Goal, what to commit to. 02 Station, agents do the work. 03 Gate, code reads the evidence: if it fails, the work goes back to the station. 04 Approval, a person signs off." src="https://raw.githubusercontent.com/hnrly/pydantic-ai-factory/main/.github/assets/factory-light.svg">
 </picture>
 
-> **Pre-release (`0.4.0`, alpha).** The public API and stored formats are still stabilising, so breaking changes may be made in `0.x` releases before `1.0`. Every breaking change is documented in the [changelog](https://github.com/hnrly/pydantic-ai-factory/blob/main/CHANGELOG.md). `pydantic-ai-factory-software` is **experimental**.
+> **Pre-release (`0.4.1`, alpha).** The public API and stored formats are still stabilising, so breaking changes may be made in `0.x` releases before `1.0`. Every breaking change is documented in the [changelog](https://github.com/hnrly/pydantic-ai-factory/blob/main/CHANGELOG.md). `pydantic-ai-factory-software` is **experimental**.
 
 ## 30-second quickstart
 
@@ -192,7 +192,7 @@ Runnable offline factories in [`examples/`](https://github.com/hnrly/pydantic-ai
 
 The documentation lives at **[hnrly.github.io/pydantic-ai-factory](https://hnrly.github.io/pydantic-ai-factory/)**. Start with [Installation](https://hnrly.github.io/pydantic-ai-factory/installation/) and [Getting started](https://hnrly.github.io/pydantic-ai-factory/getting-started/), then read the [concepts](https://hnrly.github.io/pydantic-ai-factory/factories/), the [methodologies](https://hnrly.github.io/pydantic-ai-factory/methodologies/), the [software factory](https://hnrly.github.io/pydantic-ai-factory/software-factory/), the guides on [running in production](https://hnrly.github.io/pydantic-ai-factory/operating/) and the [examples](https://hnrly.github.io/pydantic-ai-factory/examples/).
 
-The [changelog](CHANGELOG.md), [roadmap](docs/project/roadmap.md), [design decisions](docs/project/decisions.md) and [security policy](SECURITY.md) live in this repository.
+The [changelog](https://github.com/hnrly/pydantic-ai-factory/blob/main/CHANGELOG.md), [roadmap](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/project/roadmap.md), [design decisions](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/project/decisions.md) and [security policy](https://github.com/hnrly/pydantic-ai-factory/blob/main/SECURITY.md) live in this repository.
 
 ## Develop
 
@@ -210,7 +210,7 @@ npm --prefix web/board ci && npm --prefix web/board run build  # the web board; 
 npm --prefix site ci && npm --prefix site run build            # the docs site; needs Node 22
 ```
 
-See [Contributing](docs/project/contributing.md) for how changes are shaped and reviewed.
+See [Contributing](https://github.com/hnrly/pydantic-ai-factory/blob/main/docs/project/contributing.md) for how changes are shaped and reviewed.
 
 ## Licence
 

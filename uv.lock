@@ -1272,7 +1272,7 @@ wheels = [
 
 [[package]]
 name = "pydantic-ai-factory"
-version = "0.4.0"
+version = "0.4.1"
 source = { editable = "." }
 dependencies = [
     { name = "opentelemetry-api" },
@@ -1366,7 +1366,7 @@ dev = [
 
 [[package]]
 name = "pydantic-ai-factory-evals"
-version = "0.4.0"
+version = "0.4.1"
 source = { editable = "packages/evals" }
 dependencies = [
     { name = "mcp" },
@@ -1385,7 +1385,7 @@ requires-dist = [
 
 [[package]]
 name = "pydantic-ai-factory-software"
-version = "0.4.0"
+version = "0.4.1"
 source = { editable = "packages/software" }
 dependencies = [
     { name = "pydantic-ai-factory" },

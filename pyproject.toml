@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pydantic-ai-factory"
-version = "0.4.0"
+version = "0.4.1"
 description = "Typed, durable AI factories that prove their work. Built on Pydantic AI."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -48,8 +48,8 @@ s3 = ["httpx>=0.27,<1"]
 ofs = ["pyyaml>=6.0,<7"]
 # Thin meta-extras so users can install companion packages in one command:
 # `pip install "pydantic-ai-factory[software]"` / `pip install "pydantic-ai-factory[evals]"`.
-software = ["pydantic-ai-factory-software>=0.4.0,<0.5"]
-evals = ["pydantic-ai-factory-evals>=0.4.0,<0.5"]
+software = ["pydantic-ai-factory-software>=0.4.1,<0.5"]
+evals = ["pydantic-ai-factory-evals>=0.4.1,<0.5"]
 
 [project.urls]
 Homepage = "https://github.com/hnrly/pydantic-ai-factory"

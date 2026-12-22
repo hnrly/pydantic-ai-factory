@@ -1,6 +1,6 @@
 # pydantic-ai-factory-software
 
-> **Experimental (`0.4.0`, alpha).** `pydantic-ai-factory-software` is an experimental domain package built on the generic core, [`pydantic-ai-factory`](https://pypi.org/project/pydantic-ai-factory/). Its APIs, stations, and methodology packs may change in `0.x` releases before `1.0`.
+> **Experimental (`0.4.1`, alpha).** `pydantic-ai-factory-software` is an experimental domain package built on the generic core, [`pydantic-ai-factory`](https://pypi.org/project/pydantic-ai-factory/). Its APIs, stations, and methodology packs may change in `0.x` releases before `1.0`.
 
 The composable four-station software factory for [Pydantic AI Factory](https://github.com/hnrly/pydantic-ai-factory).
 

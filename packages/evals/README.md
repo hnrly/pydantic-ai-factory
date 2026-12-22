@@ -1,6 +1,6 @@
 # pydantic-ai-factory-evals
 
-> **Pre-release (`0.4.0`, alpha).** Part of the [Pydantic AI Factory](https://github.com/hnrly/pydantic-ai-factory) workspace. Breaking changes may be made in `0.x` releases before `1.0`.
+> **Pre-release (`0.4.1`, alpha).** Part of the [Pydantic AI Factory](https://github.com/hnrly/pydantic-ai-factory) workspace. Breaking changes may be made in `0.x` releases before `1.0`.
 
 The evaluation framework for [Pydantic AI Factory](https://github.com/hnrly/pydantic-ai-factory), built on [`pydantic-evals`](https://ai.pydantic.dev/evals/).
 
