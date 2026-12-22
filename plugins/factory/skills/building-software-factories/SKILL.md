@@ -4,13 +4,13 @@ description: Build and customise software engineering factories with pydantic-ai
 license: MIT
 compatibility: Requires Python 3.11+
 metadata:
-  version: "0.4.0"
+  version: "0.4.1"
   author: hnrly
 ---
 
 # Building Software Factories with Pydantic AI Factory
 
-`pydantic-ai-factory-software` is an **experimental** (`0.4.0`) domain package built on top of the generic `pydantic-ai-factory` core. Its front door is `SoftwareFactory`, a composable four-station factory (**Design → Build → Quality → Release**) with isolated workspaces, `|`-composable methodology packs, deterministic clean-room verification, and GitHub PR delivery.
+`pydantic-ai-factory-software` is an **experimental** (`0.4.1`) domain package built on top of the generic `pydantic-ai-factory` core. Its front door is `SoftwareFactory`, a composable four-station factory (**Design → Build → Quality → Release**) with isolated workspaces, `|`-composable methodology packs, deterministic clean-room verification, and GitHub PR delivery.
 
 This skill covers `pydantic-ai-factory-software`. For building custom non-software factories or working with core primitives (`Factory`, `Station`, `Gate`, `Checkpoint`, `Route`, `Parallel`, `DBOSRuntime`, `TemporalRuntime`), use `building-ai-factories`.
 

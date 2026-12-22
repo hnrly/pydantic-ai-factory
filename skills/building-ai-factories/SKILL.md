@@ -4,7 +4,7 @@ description: Build typed, durable AI factories with pydantic-ai-factory — stat
 license: MIT
 compatibility: Requires Python 3.11+
 metadata:
-  version: "0.4.0"
+  version: "0.4.1"
   author: hnrly
 ---
 

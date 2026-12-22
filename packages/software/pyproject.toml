@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pydantic-ai-factory-software"
-version = "0.4.0"
+version = "0.4.1"
 description = "Experimental four-station software factory (Design, Build, Quality, Release) for Pydantic AI Factory."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -22,7 +22,7 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
-  "pydantic-ai-factory>=0.4.0,<0.5",
+  "pydantic-ai-factory>=0.4.1,<0.5",
   "pydantic-ai-harness[coder]>=0.81,<0.82",
 ]
 

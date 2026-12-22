@@ -2,10 +2,17 @@
 
 Every change a user can see is listed here, newest first.
 
-## Unreleased
+## 0.4.1 (2026-12-22)
+
+A documentation release. No API or stored format changes.
+
+### Fixed
+
+- Link the README to the changelog, roadmap, decisions, security policy and contributing guide on GitHub. On PyPI, the 0.4.0 page linked to four docs-site pages that have since moved off the site.
 
 ### Documentation
 
+- Name example people by their role, such as `by="reviewer"` and `by="maintainer"`, in the docs, skills and tests.
 - Redesign the docs site's overview page: a drawn factory line in the hero, three numbered steps for how it works, shorter cards, and link cards in place of the "Where to go next" table. Section rules, cards and link cards are restyled across the site.
 - Give each of the twelve built-in methodologies its own page, with a runnable example, the evidence it records, what its gate checks and its settings, and list what each software methodology pack puts on each station.
 - Reorganise the docs site: add Installation, Methodology packs and Examples pages; split the board, operating and stores pages into focused guides (Board access, Your own queue, Security, Schema migrations); and move the decision records, roadmap, contributing guide and benchmark page to `docs/project/` in the repository, off the site.

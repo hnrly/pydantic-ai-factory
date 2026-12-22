@@ -1,6 +1,6 @@
 # Security
 
-Pydantic AI Factory is pre-release alpha software (`0.4.0`). It is a Python library you run in your own infrastructure, with your own model keys. There is no hosted service.
+Pydantic AI Factory is pre-release alpha software (`0.4.1`). It is a Python library you run in your own infrastructure, with your own model keys. There is no hosted service.
 
 ## What to keep in mind
 

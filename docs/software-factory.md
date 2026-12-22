@@ -5,7 +5,7 @@ description: An experimental four-station factory (Design, Build, Quality, Relea
 
 # The software factory
 
-> **Experimental (`0.4.0`).** `pydantic-ai-factory-software` is an experimental domain package built on the generic core. Its APIs, stations, and methodology packs may evolve quickly in `0.x` releases.
+> **Experimental (`0.4.1`).** `pydantic-ai-factory-software` is an experimental domain package built on the generic core. Its APIs, stations, and methodology packs may evolve quickly in `0.x` releases.
 
 The software factory is a composable four-station factory (**Design → Build → Quality → Release**) built from the same primitives as [Getting started](getting-started.md). It ships in its own package, `pydantic-ai-factory-software`, bridged by the core `[software]` meta-extra.
 
