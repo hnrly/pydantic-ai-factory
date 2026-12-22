@@ -285,7 +285,7 @@ async def test_running_and_resuming_are_two_traces_that_share_the_run_id() -> No
     run = await software.run(Goal(GOAL), store=store)
     waiting = attributes(one("factory software"))
     EXPORTER.clear()
-    done = await software.resume(run.approve(by="ada", note="Ship it."), store=store)
+    done = await software.resume(run.approve(by="reviewer", note="Ship it."), store=store)
 
     assert done.outcome == "passed"
     assert run.waiting is not None and run.waiting.artifact is not None
@@ -303,7 +303,7 @@ async def test_running_and_resuming_are_two_traces_that_share_the_run_id() -> No
     assert attributes(answer) == {
         "factory.answer.kind": "approval",
         "factory.answer.decision": "approved",
-        "factory.answer.by": "ada",
+        "factory.answer.by": "reviewer",
         "factory.answer.artifact": run.waiting.artifact.digest,
         "factory.answer.overrode": False,
         "factory.station.name": "designer",
@@ -320,10 +320,10 @@ async def test_a_request_for_changes_records_who_asked_but_not_their_note() -> N
     run = await software.run(GOAL, store=store)
 
     note = "Say what happens to a blank task."
-    await software.resume(run.request_changes(by="ada", note=note), store=store)
+    await software.resume(run.request_changes(by="reviewer", note=note), store=store)
 
     answer = one("answer approval changes_requested")
-    assert attributes(answer)["factory.answer.by"] == "ada"
+    assert attributes(answer)["factory.answer.by"] == "reviewer"
     assert note not in every_value()
 
 
@@ -338,7 +338,7 @@ async def test_answered_tool_calls_are_an_answer_span_without_the_reply_text() -
     EXPORTER.clear()
 
     reply = "Yes, after a reload too."
-    done = await software.resume(run.reply(reply, by="ada"), store=store)
+    done = await software.resume(run.reply(reply, by="reviewer"), store=store)
 
     assert done.outcome == "passed"
     assert waiting_agent.status.status_code is StatusCode.UNSET
@@ -347,7 +347,7 @@ async def test_answered_tool_calls_are_an_answer_span_without_the_reply_text() -
     assert attributes(answered) == {
         "factory.answer.kind": "tool-calls",
         "factory.answer.decision": "answered",
-        "factory.answer.by": "ada",
+        "factory.answer.by": "reviewer",
         "factory.answer.artifact": run.waiting.conversation.digest,
         "factory.station.name": "designer",
         "factory.run.id": run.run_id,

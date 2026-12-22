@@ -77,7 +77,7 @@ export function detail(fields: Partial<RunDetail> = {}): RunDetail {
     steps: [],
     answers: [],
     job: null,
-    started_by: 'Ada',
+    started_by: 'Reviewer',
     created_at: AT,
     waiting_since: null,
     factory_version: '1',
@@ -110,7 +110,7 @@ export function job(fields: Partial<Job> = {}): Job {
     run_id: 'run-1',
     kind: 'answer',
     state: 'queued',
-    by: 'Ada',
+    by: 'Reviewer',
     restart_of: null,
     refused: false,
     error: null,
@@ -146,5 +146,5 @@ export function waitingRun(wait: Waiting): RunDetail {
 }
 
 export function event(fields: Partial<HistoryEvent> = {}): HistoryEvent {
-  return { kind: 'goal', title: 'Goal added by Ada', detail: null, station: null, attempt: null, by: 'Ada', at: AT, run_id: null, ...fields };
+  return { kind: 'goal', title: 'Goal added by Reviewer', detail: null, station: null, attempt: null, by: 'Reviewer', at: AT, run_id: null, ...fields };
 }

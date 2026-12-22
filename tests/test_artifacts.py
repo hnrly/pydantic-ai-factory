@@ -277,7 +277,7 @@ class NotJson(BaseModel):
 @pytest.mark.parametrize(
     "payload",
     [
-        Aliased(userName="ada"),
+        Aliased(userName="reviewer"),
         Hidden(shown="x", secret="s"),
         Wrapper(inner=Sub(a=1, b=2)),
         Loose(mapping={1: 1, "1": 2}),
@@ -568,14 +568,14 @@ class Project(BaseModel):
 def test_to_markdown_writes_nested_models_lists_of_models_and_mappings_as_sections() -> None:
     project = Project(
         title="Launch",
-        owner=Owner(name="Ada"),
+        owner=Owner(name="Reviewer"),
         steps=[Step(title="Write it", done=True), Step(title="Ship it", done=False)],
         labels={"team": "web"},
     )
 
     assert to_markdown(project) == (
         "# Launch\n\n"
-        "## Owner\n\n### Name\n\nAda\n\n"
+        "## Owner\n\n### Name\n\nReviewer\n\n"
         "## Steps\n\n### Write it\n\n#### Done\n\nYes\n\n### Ship it\n\n#### Done\n\nNo\n\n"
         "## Labels\n\n- **team**: web\n\n"
         "## Things to remember\n\nNone.\n"

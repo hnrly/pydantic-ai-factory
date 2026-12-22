@@ -75,7 +75,7 @@ store = MemoryStore()
 waiting = factory.run_sync("Announce v0.4.0.", store=store)
 assert waiting.outcome == "waiting" and waiting.waiting is not None
 
-done = factory.resume_sync(waiting.approve(by="ada"), store=store)
+done = factory.resume_sync(waiting.approve(by="reviewer"), store=store)
 assert done.outcome == "passed"
 ```
 

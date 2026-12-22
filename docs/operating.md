@@ -72,14 +72,14 @@ print(run.question)
 #> Should ticked tasks stay after a reload?
 print([option.label for option in run.question.options])
 #> ['Keep them (Recommended)', 'Drop them']
-answer = run.reply("Keep them (Recommended)", by="ada")
+answer = run.reply("Keep them (Recommended)", by="reviewer")
 run = software.resume_sync(answer, store=store)
 
 store = SQLiteStore("factory.db")
 run = store.get_run_sync(run_id)
 print(run.waiting.kind)
 #> approval
-answer = run.approve(by="ada")
+answer = run.approve(by="reviewer")
 done = software.resume_sync(answer, store=store)
 print(done.outcome)
 #> passed
@@ -128,12 +128,12 @@ software = Factory("software", [station(designer, approval=True)])
 store = SQLiteStore("factory.db")
 run_id = software.run_sync("A to-do list web page.", store=store).run_id
 
-adas_page = store.get_run_sync(run_id)
-bobs_page = store.get_run_sync(run_id)
-software.resume_sync(adas_page.approve(by="ada"), store=store)
+reviewers_page = store.get_run_sync(run_id)
+maintainers_page = store.get_run_sync(run_id)
+software.resume_sync(reviewers_page.approve(by="reviewer"), store=store)
 
 try:
-    software.resume_sync(bobs_page.reject(by="bob", note="Not now."), store=store)
+    software.resume_sync(maintainers_page.reject(by="maintainer", note="Not now."), store=store)
 except StoreBusy:
     print("The store was busy. Try again.")
 except RunConflict:
@@ -190,7 +190,7 @@ print(len(stalled_runs(store, now=later)))
 #> 1
 
 for run in stalled_runs(store, now=later):
-    ended = software.abandon_sync(run, reason="Its worker died.", by="ada", store=store)
+    ended = software.abandon_sync(run, reason="Its worker died.", by="reviewer", store=store)
     print(ended.outcome, ended.abandoned.reason)
     #> errored Its worker died.
 ```
@@ -225,7 +225,7 @@ run = before.run_sync("A to-do list web page.", store=store)
 
 after = Factory("software", [station(designer, approval=True), station(builder)])
 try:
-    after.resume_sync(run.approve(by="ada"), store=store)
+    after.resume_sync(run.approve(by="reviewer"), store=store)
 except ApprovalRefused as error:
     print("refused:", "another shape" in str(error))
     #> refused: True

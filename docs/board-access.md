@@ -37,13 +37,13 @@ dispatcher = InProcessRuntime().as_dispatcher(build_factory(TestModel()), store=
 app = board_app(build_factory, store, dispatcher)
 
 with TestClient(app) as browser:
-    started = browser.post("/api/runs", json={"goal": "Weekly brief"}, headers={"X-Factory-Name": "bob"}).json()
+    started = browser.post("/api/runs", json={"goal": "Weekly brief"}, headers={"X-Factory-Name": "maintainer"}).json()
     run_id = started["run_id"]
     rev = browser.get(f"/api/runs/{run_id}").json()["revision"]
     denied = browser.post(
         f"/api/runs/{run_id}/answer",
         json={"kind": "approve", "revision": rev},
-        headers={"X-Factory-Name": "bob", "X-Factory-Roles": "dev"},
+        headers={"X-Factory-Name": "maintainer", "X-Factory-Roles": "dev"},
     )
     print(denied.status_code)
     #> 403
@@ -107,7 +107,7 @@ goal = {"goal": "A weekly report on the support queue."}
 with TestClient(app) as browser:
     print(browser.post("/api/runs", json=goal).status_code)
     #> 400
-    print(browser.post("/api/runs", json=goal, headers={"X-Forwarded-User": "ada"}).status_code)
+    print(browser.post("/api/runs", json=goal, headers={"X-Forwarded-User": "reviewer"}).status_code)
     #> 202
 ```
 

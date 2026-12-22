@@ -71,7 +71,7 @@ def build_factory(model: Model | str) -> Factory:
 store = SQLiteStore("factory.db")
 dispatcher = SQLiteDispatcher("factory.db")
 app = board_app(build_factory, store, dispatcher)
-ada = {"X-Factory-Name": "Ada"}
+reviewer = {"X-Factory-Name": "Reviewer"}
 
 with TestClient(app) as browser:
     board = browser.get("/api/board").json()
@@ -79,7 +79,7 @@ with TestClient(app) as browser:
     #> ['draft', 'check']
 
     goal = {"goal": "A weekly report on the support queue."}
-    run_id = browser.post("/api/runs", json=goal, headers=ada).json()["run_id"]
+    run_id = browser.post("/api/runs", json=goal, headers=reviewer).json()["run_id"]
     card = browser.get(f"/api/runs/{run_id}").json()
     print(card["column"], card["state"])
     #> goals queued
@@ -100,7 +100,7 @@ with TestClient(app) as browser:
     """
 
     answer = {"kind": "approve", "revision": card["revision"]}
-    browser.post(f"/api/runs/{run_id}/answer", json=answer, headers=ada)
+    browser.post(f"/api/runs/{run_id}/answer", json=answer, headers=reviewer)
     work(build_factory, store, dispatcher, model="anthropic:claude-opus-5-5", until_idle=True)
     card = browser.get(f"/api/runs/{run_id}").json()
     print(card["column"], card["state"])

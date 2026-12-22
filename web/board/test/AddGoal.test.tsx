@@ -9,13 +9,13 @@ test('a goal added in Goals is posted under the name and shows as a card there',
     board: async () => board(),
     startRun: async () => ({ run_id: 'run-9', job_id: 'job-9' }),
   });
-  renderWith(<BoardView name="Ada" />, api);
+  renderWith(<BoardView name="Reviewer" />, api);
 
   const goals = await screen.findByRole('region', { name: 'Goals' });
   await userEvent.type(within(goals).getByLabelText('Add a goal'), 'A to-do list web page.');
   await userEvent.click(within(goals).getByRole('button', { name: 'Add' }));
 
-  expect(api.startRun).toHaveBeenCalledWith('A to-do list web page.', 'Ada');
+  expect(api.startRun).toHaveBeenCalledWith('A to-do list web page.', 'Reviewer');
   const added = await within(goals).findByRole('article', { name: 'A to-do list web page.' });
   expect(within(added).getByText('Queued')).toBeTruthy();
   expect((within(goals).getByLabelText('Add a goal') as HTMLTextAreaElement).value).toBe('');
@@ -27,14 +27,14 @@ test('Enter adds a goal and Shift+Enter starts a new line', async () => {
     board: async () => board(),
     startRun: async () => ({ run_id: 'run-9', job_id: 'job-9' }),
   });
-  renderWith(<BoardView name="Ada" />, api);
+  renderWith(<BoardView name="Reviewer" />, api);
 
   const box = await screen.findByLabelText('Add a goal');
   await userEvent.type(box, 'A weekly report.{Shift>}{Enter}{/Shift}With charts.');
   expect(api.startRun).not.toHaveBeenCalled();
   await userEvent.type(box, '{Enter}');
 
-  await waitFor(() => expect(api.startRun).toHaveBeenCalledWith('A weekly report.\nWith charts.', 'Ada'));
+  await waitFor(() => expect(api.startRun).toHaveBeenCalledWith('A weekly report.\nWith charts.', 'Reviewer'));
   expect(await screen.findByRole('article', { name: 'A weekly report.' })).toBeTruthy();
 });
 
@@ -45,7 +45,7 @@ test('a goal picked up by the worker leaves Goals for its first station', async 
   const api = fakeApi({
     board: async () => (pickedUp ? board({ cards: [moved], since: 'second', more: null }) : board({ cards: [queued], since: 'first' })),
   });
-  renderWith(<BoardView name="Ada" />, api);
+  renderWith(<BoardView name="Reviewer" />, api);
 
   await within(await screen.findByRole('region', { name: 'Goals' })).findByText('A weekly report.');
   pickedUp = true;
@@ -60,7 +60,7 @@ test('a goal the API refuses says why and keeps the text', async () => {
       throw new Error('Type your name first');
     },
   });
-  renderWith(<BoardView name="Ada" />, api);
+  renderWith(<BoardView name="Reviewer" />, api);
 
   const box = await screen.findByLabelText('Add a goal');
   await userEvent.type(box, 'Anything.{Enter}');

@@ -87,11 +87,11 @@ async def test_a_station_with_approval_waits_for_a_person_and_carries_on_when_ap
     assert (run.waiting.kind, run.waiting.output) == ("approval", "One page.")
     assert run.latest("builder") is None
 
-    done = await software.resume(run.approve(by="ada"), store=store)
+    done = await software.resume(run.approve(by="reviewer"), store=store)
 
     assert (done.outcome, done.output) == ("passed", "Built.")
     assert [a.model_dump(include={"kind", "by", "overrode"}) for a in done.answers] == [
-        {"kind": "approve", "by": "ada", "overrode": False}
+        {"kind": "approve", "by": "reviewer", "overrode": False}
     ]
 
 
@@ -102,16 +102,17 @@ async def test_asking_for_changes_sends_the_work_back_once_with_the_note() -> No
     run = await software.run("A to-do list page.", store=store)
 
     again = await software.resume(
-        run.request_changes(by="ada", note="Blank tasks should not be added."), store=store
+        run.request_changes(by="reviewer", note="Blank tasks should not be added."), store=store
     )
 
     assert again.waiting is not None
     assert again.waiting.output == "One page. Blank tasks are not added."
     assert prompts(script.seen[-1]) == [
         "A to-do list page.",
-        "A person asked for changes to your last output.\nada: Blank tasks should not be added.",
+        "A person asked for changes to your last output.\n"
+        "reviewer: Blank tasks should not be added.",
     ]
-    done = await software.resume(again.approve(by="ada"), store=store)
+    done = await software.resume(again.approve(by="reviewer"), store=store)
     assert done.outcome == "passed"
 
 
@@ -121,7 +122,7 @@ async def test_rejecting_ends_the_run_as_failed() -> None:
     store = MemoryStore()
     run = await software.run("A to-do list page.", store=store)
 
-    done = await software.resume(run.reject(by="ada", note="We don't need this."), store=store)
+    done = await software.resume(run.reject(by="reviewer", note="We don't need this."), store=store)
 
     assert (done.outcome, done.finished, done.stopped_at) == ("failed", False, "designer")
     assert done.answers[-1].model_dump(include={"kind", "note"}) == {
@@ -136,8 +137,10 @@ async def test_an_answer_is_bound_to_the_exact_output_it_was_made_on() -> None:
     store = MemoryStore()
     first = await software.run("A to-do list page.", store=store)
     assert first.waiting is not None
-    second = await software.resume(first.request_changes(by="ada", note="Shorter."), store=store)
-    on_the_first_output = second.approve(by="ada").model_copy(
+    second = await software.resume(
+        first.request_changes(by="reviewer", note="Shorter."), store=store
+    )
+    on_the_first_output = second.approve(by="reviewer").model_copy(
         update={"work": first.waiting.artifact}
     )
 
@@ -151,7 +154,7 @@ async def test_asking_for_changes_and_rejecting_need_a_note() -> None:
     run = await software.run("A to-do list page.", store=MemoryStore())
 
     with pytest.raises(ApprovalRefused, match="needs a note"):
-        run.reject(by="ada", note=" ")
+        run.reject(by="reviewer", note=" ")
 
 
 async def test_approving_an_escalation_overrides_the_gate_without_asking_twice() -> None:
@@ -172,7 +175,7 @@ async def test_approving_an_escalation_overrides_the_gate_without_asking_twice()
         ("whether one file is enough is for a person to say",),
     )
 
-    done = await software.resume(run.approve(by="ada", note="one file is right"), store=store)
+    done = await software.resume(run.approve(by="reviewer", note="one file is right"), store=store)
 
     assert (done.outcome, done.output) == ("passed", "One page, one file.")
     assert [a.model_dump(include={"kind", "overrode"}) for a in done.answers] == [
@@ -191,7 +194,7 @@ async def test_a_station_can_raise_escalate_and_offer_its_work() -> None:
 
     assert run.waiting is not None
     assert (run.waiting.kind, run.waiting.output) == ("escalation", "Half built.")
-    done = await software.resume(run.approve(by="ada"), store=store)
+    done = await software.resume(run.approve(by="reviewer"), store=store)
     assert done.output == "Half built."
 
 
@@ -205,7 +208,7 @@ async def test_an_escalation_with_no_work_cannot_be_approved_only_changed_or_rej
     run = await software.run("One page.", store=store)
 
     with pytest.raises(ApprovalRefused, match="offered no work to accept"):
-        await software.resume(run.approve(by="ada"), store=store)
+        await software.resume(run.approve(by="reviewer"), store=store)
 
 
 async def test_rework_that_runs_out_can_escalate_to_a_person() -> None:
@@ -225,7 +228,7 @@ async def test_rework_that_runs_out_can_escalate_to_a_person() -> None:
 
     assert run.waiting is not None and run.waiting.kind == "escalation"
     assert run.waiting.reasons[0] == "rework ran out"
-    done = await software.resume(run.approve(by="ada"), store=store)
+    done = await software.resume(run.approve(by="reviewer"), store=store)
     assert (done.outcome, done.output) == ("passed", "One page.")
 
 
@@ -249,7 +252,7 @@ async def test_an_agent_question_makes_the_run_wait_until_the_person_answers() -
     assert [question["question"] for question in asked] == ["Should ticked tasks survive a reload?"]
 
     assert str(run.question) == "Should ticked tasks survive a reload?"
-    done = await software.resume(run.reply("Yes.", by="ada"), store=store)
+    done = await software.resume(run.reply("Yes.", by="reviewer"), store=store)
 
     assert (done.outcome, done.output) == ("passed", "One page. Ticked tasks are saved.")
     assert script.calls == 2
@@ -273,7 +276,7 @@ async def test_on_resume_finished_agent_calls_replay_without_calling_the_model()
     software = Factory("software", [build])
     store = MemoryStore()
     run = await software.run("One page.", store=store)
-    done = await software.resume(run.reply("Yes.", by="ada"), store=store)
+    done = await software.resume(run.reply("Yes.", by="reviewer"), store=store)
 
     assert done.output == "Built index.html. Nothing is wrong."
     assert built.calls == 1
@@ -296,7 +299,7 @@ async def test_a_tool_that_needs_approval_waits_and_runs_once_approved() -> None
     software = Factory("software", [station(builder)])
     store = MemoryStore()
     run = await software.run("Publish the page.", store=store)
-    done = await software.resume(run.allow(by="ada"), store=store)
+    done = await software.resume(run.allow(by="reviewer"), store=store)
 
     assert (done.outcome, published) == ("passed", ["index.html"])
 
@@ -308,12 +311,12 @@ async def test_the_wrong_kind_of_answer_is_refused_and_changes_nothing() -> None
     run = await software.run("A to-do list page.", store=store)
 
     with pytest.raises(ApprovalRefused, match=r"waits for approval; use run\.approve"):
-        run.reply("Yes.", by="ada")
+        run.reply("Yes.", by="reviewer")
     with pytest.raises(ApprovalRefused, match=r"waits for approval; use run\.approve"):
         await software.resume(queued_reply(run), store=store)
-    done = await software.resume(run.approve(by="ada"), store=store)
+    done = await software.resume(run.approve(by="reviewer"), store=store)
     with pytest.raises(ApprovalRefused, match="is not waiting"):
-        done.approve(by="ada")
+        done.approve(by="reviewer")
 
 
 async def test_a_run_is_resumed_only_on_a_factory_of_the_same_shape() -> None:
@@ -323,7 +326,7 @@ async def test_a_run_is_resumed_only_on_a_factory_of_the_same_shape() -> None:
     reshaped = Factory("software", [station(designer, approval=True, version="2")])
 
     with pytest.raises(ApprovalRefused, match="another shape"):
-        await reshaped.resume(run.approve(by="ada"), store=store)
+        await reshaped.resume(run.approve(by="reviewer"), store=store)
 
 
 async def test_a_run_saved_in_a_folder_is_answered_from_another_store_object(
@@ -336,7 +339,7 @@ async def test_a_run_saved_in_a_folder_is_answered_from_another_store_object(
     later = LocalStore(tmp_path)
     loaded = await later.get_run(run.run_id)
     assert loaded.waiting is not None and loaded.waiting.output == "One page."
-    done = await software.resume(loaded.approve(by="ada"), store=later)
+    done = await software.resume(loaded.approve(by="reviewer"), store=later)
 
     assert done.outcome == "passed"
     assert (await later.get_run(run.run_id)).outcome == "passed"
@@ -349,11 +352,11 @@ async def test_two_answers_to_the_same_run_cannot_both_win(make_store: Any, tmp_
     software = Factory("software", [station(designer, approval=True)])
     run = await software.run("A to-do list page.", store=store)
 
-    await software.resume(run.approve(by="ada"), store=store)
+    await software.resume(run.approve(by="reviewer"), store=store)
 
     with pytest.raises(RunConflict, match="has moved on"):
-        await software.resume(run.reject(by="bob", note="No."), store=store)
-    assert (await store.get_run(run.run_id)).answers[0].by == "ada"
+        await software.resume(run.reject(by="maintainer", note="No."), store=store)
+    assert (await store.get_run(run.run_id)).answers[0].by == "reviewer"
 
 
 async def test_an_answer_claims_the_run_before_any_resumed_work_starts() -> None:
@@ -372,17 +375,17 @@ async def test_an_answer_claims_the_run_before_any_resumed_work_starts() -> None
     software = Factory("software", [station(designer, approval=True), publish])
     run = await software.run("A to-do list page.", store=store)
 
-    approving = asyncio.create_task(software.resume(run.approve(by="ada"), store=store))
+    approving = asyncio.create_task(software.resume(run.approve(by="reviewer"), store=store))
     await started.wait()
     with pytest.raises(RunConflict, match="has moved on"):
-        await software.resume(run.reject(by="bob", note="No."), store=store)
+        await software.resume(run.reject(by="maintainer", note="No."), store=store)
     release.set()
     done = await approving
 
     assert done.outcome == "passed"
     assert published == ["One page."]
     saved = await store.get_run(run.run_id)
-    assert [(a.by, a.kind) for a in saved.answers] == [("ada", "approve")]
+    assert [(a.by, a.kind) for a in saved.answers] == [("reviewer", "approve")]
 
 
 async def test_a_tool_call_answer_claims_the_run_before_the_station_runs_again() -> None:
@@ -390,7 +393,7 @@ async def test_a_tool_call_answer_claims_the_run_before_the_station_runs_again()
     asker, script = agent("asker", ask("Which colour?"), "Blue.", capabilities=[AskPerson()])
     software = Factory("software", [station(asker)])
     run = await software.run("Pick a colour.", store=store)
-    answer = run.reply("Blue", by="ada")
+    answer = run.reply("Blue", by="reviewer")
 
     claims: list[tuple[str, int]] = []
 
@@ -446,7 +449,7 @@ async def test_a_resumed_station_that_runs_its_agents_in_another_order_did_not_r
     run = await software.run("x", store=store)
     order.reverse()
 
-    done = await software.resume(run.reply("Blue.", by="ada"), store=store)
+    done = await software.resume(run.reply("Blue.", by="reviewer"), store=store)
 
     assert done.outcome == "errored"
     assert done.steps[-1].error_type == "StationDefinitionError"
@@ -588,7 +591,7 @@ async def test_checkpoint_without_condition_pauses_with_approvers_and_reason() -
     assert run.waiting.reasons == ("High blast-radius change requires human sign-off",)
     assert factory.shape().stations[0].approval is True
 
-    done = await factory.resume(run.approve(by="ada"), store=store)
+    done = await factory.resume(run.approve(by="reviewer"), store=store)
     assert done.outcome == "passed"
 
 

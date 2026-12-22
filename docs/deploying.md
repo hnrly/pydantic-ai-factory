@@ -84,7 +84,7 @@ def build_factory(model: Model | str) -> Factory:
 store = SQLiteStore("factory.db")
 dispatcher = SQLiteDispatcher("factory.db")
 
-job = asyncio.run(dispatcher.start(Goal("A to-do list web page."), by="ada"))
+job = asyncio.run(dispatcher.start(Goal("A to-do list web page."), by="reviewer"))
 print(job.kind, job.state)
 #> start queued
 try:
@@ -116,11 +116,11 @@ software = Factory("software", [station(designer, approval=True)])
 store = SQLiteStore("factory.db")
 run_id = software.run_sync("A to-do list web page.", store=store).run_id
 
-signed_in_as = "ada"  # From your sign-in, such as the session's user, never from the form.
+signed_in_as = "reviewer"  # From your sign-in, such as the session's user, never from the form.
 run = store.get_run_sync(run_id)
 done = software.resume_sync(run.approve(by=signed_in_as), store=store)
 print(done.answers[0].by)
-#> ada
+#> reviewer
 ```
 
 The run keeps that name for good, so the record says who approved the work.

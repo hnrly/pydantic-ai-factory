@@ -35,7 +35,7 @@ from pydantic_ai_factory.serve import SQLiteDispatcher, utc_now, work
 T = TypeVar("T")
 
 LEASE = timedelta(minutes=2)
-ADA = {"X-Factory-Name": "Ada"}
+REVIEWER = {"X-Factory-Name": "Reviewer"}
 BEN = {"X-Factory-Name": "Ben"}
 GOAL = "A weekly report on the support queue."
 NOW = "pydantic_ai_factory.factory._runner._now"
@@ -109,7 +109,7 @@ def serve(factory: Factory, store: SQLiteStore, jobs: SQLiteDispatcher) -> None:
 
 
 def started(client: TestClient, goal: str = GOAL) -> str:
-    response = client.post("/api/runs", json={"goal": goal}, headers=ADA)
+    response = client.post("/api/runs", json={"goal": goal}, headers=REVIEWER)
     assert response.status_code == 202, response.text
     return response.json()["run_id"]
 

@@ -22,7 +22,7 @@ const columnTitles = () =>
 
 test('Goals comes first, with the add box at its top, then the stations in factory order', async () => {
   const api = fakeApi({ board: async () => board({ shape: shape(['draft', 'review', 'publish']) }) });
-  renderWith(<BoardView name="Ada" />, api);
+  renderWith(<BoardView name="Reviewer" />, api);
 
   await screen.findByRole('region', { name: 'draft' });
   expect(columnTitles()).toEqual(['Goals', 'draft', 'review', 'publish', 'Done', 'Stopped']);
@@ -42,7 +42,7 @@ test('a card with an unchanged updated_at moves from running to stalled', async 
   const api = fakeApi({
     board: async () => (polls.length === 1 && !seen ? nothing('first') : (polls.shift() ?? nothing('later'))),
   });
-  renderWith(<BoardView name="Ada" />, api);
+  renderWith(<BoardView name="Reviewer" />, api);
 
   const design = await screen.findByRole('region', { name: 'design' });
   await within(design).findByText('A weekly report.');
@@ -56,7 +56,7 @@ test('a card with an unchanged updated_at moves from running to stalled', async 
 });
 
 test('waiting cards are highlighted on the board, not filtered, and the header counts them', async () => {
-  localStorage.setItem('factory.name', 'Ada');
+  localStorage.setItem('factory.name', 'Reviewer');
   const api = fakeApi({ board: async () => board({ cards: waitingCards() }) });
   renderWith(<App />, api);
 
@@ -70,7 +70,7 @@ test('waiting cards are highlighted on the board, not filtered, and the header c
 });
 
 test('the "needs you" count scrolls to the longest-waiting card and flashes it', async () => {
-  localStorage.setItem('factory.name', 'Ada');
+  localStorage.setItem('factory.name', 'Reviewer');
   const scrolled: Element[] = [];
   const original = Element.prototype.scrollIntoView;
   Element.prototype.scrollIntoView = function (this: Element) {
@@ -90,7 +90,7 @@ test('the "needs you" count scrolls to the longest-waiting card and flashes it',
 });
 
 test('with nothing waiting the header says so', async () => {
-  localStorage.setItem('factory.name', 'Ada');
+  localStorage.setItem('factory.name', 'Reviewer');
   renderWith(<App />, fakeApi({ board: async () => board() }));
 
   expect(await screen.findByText('Nothing needs you')).toBeTruthy();
@@ -144,7 +144,7 @@ test('a card shows its badges: queued, rework, started again and earlier version
     card({ run_id: 'f', goal: 'A failed report', column: 'stopped', state: 'failed', restarted_as: 'new', actions: [] }),
     card({ run_id: 'e', goal: 'Old shape', column: 'stopped', state: 'earlier_version' }),
   ];
-  renderWith(<BoardView name="Ada" />, fakeApi({ board: async () => board({ cards }) }));
+  renderWith(<BoardView name="Reviewer" />, fakeApi({ board: async () => board({ cards }) }));
 
   const queued = await screen.findByRole('article', { name: 'Queued answer' });
   expect(within(queued).getByText('Queued')).toBeTruthy();

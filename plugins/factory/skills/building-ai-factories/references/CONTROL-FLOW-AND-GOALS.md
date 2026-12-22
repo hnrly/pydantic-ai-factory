@@ -90,7 +90,7 @@ diff = compare_shapes(v1.shape(), v2.shape())
 vf = VersionedFactory(current=v2, previous=(v1,))
 
 # New runs start on v2; resume routes waiting runs by run.factory_digest
-done = vf.resume_sync(waiting_v1_run.approve(by="ada"), store=store)
+done = vf.resume_sync(waiting_v1_run.approve(by="reviewer"), store=store)
 report = vf.drain_status_sync(store)
 assert report.drained  # safe to retire v1 once zero active runs remain
 ```

@@ -15,10 +15,10 @@ from pydantic_ai_factory import (
 from pydantic_ai_factory.serve import SQLiteDispatcher, board_app, utc_now
 
 from .support import (
-    ADA,
     BEN,
     GOAL,
     LEASE,
+    REVIEWER,
     Clock,
     built,
     card,
@@ -45,7 +45,7 @@ def test_a_stalled_run_stays_stalled_after_a_thousand_further_start_jobs(
 
     async def queue_many() -> None:
         for count in range(1000):
-            await jobs.start(Goal(f"Goal {count}."), by="Ada")
+            await jobs.start(Goal(f"Goal {count}."), by="Reviewer")
 
     wait(queue_many())
     shown = cards(client)
@@ -82,15 +82,15 @@ def test_start_again_abandons_a_stalled_run_then_queues_a_new_one_and_links_the_
     claim_in_the_past(jobs, clock)
     running_run(factory, store, run_id)
 
-    response = client.post(f"/api/runs/{run_id}/restart", headers=ADA)
+    response = client.post(f"/api/runs/{run_id}/restart", headers=REVIEWER)
 
     assert response.status_code == 202, response.text
     new_run_id = response.json()["run_id"]
     old = wait(store.get_run(run_id))
     assert old.outcome == "errored"
-    assert old.abandoned is not None and old.abandoned.reason == "Started again by Ada"
+    assert old.abandoned is not None and old.abandoned.reason == "Started again by Reviewer"
     restart = wait(jobs.job(response.json()["job_id"]))
-    assert (restart.restart_of, restart.by) == (run_id, "Ada")
+    assert (restart.restart_of, restart.by) == (run_id, "Reviewer")
     assert restart.goal is not None and restart.goal.objective == GOAL
     board = cards(client)
     assert (board[run_id]["column"], board[run_id]["state"]) == ("stopped", "errored")
@@ -124,7 +124,7 @@ def test_start_again_on_a_run_that_moved_on_gets_409(
         running_run(factory, store, run_id)
         store.armed = True
 
-        response = client.post(f"/api/runs/{run_id}/restart", headers=ADA)
+        response = client.post(f"/api/runs/{run_id}/restart", headers=REVIEWER)
 
     assert response.status_code == 409
     assert response.json()["run"]["run_id"] == run_id
@@ -144,7 +144,7 @@ def test_a_failed_run_can_be_started_again_once(store: SQLiteStore, jobs: SQLite
             ["start_again"],
         )
 
-        first = client.post(f"/api/runs/{run_id}/restart", headers=ADA)
+        first = client.post(f"/api/runs/{run_id}/restart", headers=REVIEWER)
         second = client.post(f"/api/runs/{run_id}/restart", headers=BEN)
 
     assert first.status_code == 202
@@ -181,7 +181,7 @@ def test_an_earlier_version_run_that_is_still_running_can_be_started_again(
             ["start_again"],
         )
 
-        response = client.post("/api/runs/earlier/restart", headers=ADA)
+        response = client.post("/api/runs/earlier/restart", headers=REVIEWER)
 
     assert response.status_code == 202, response.text
     assert wait(store.get_run("earlier")).outcome == "errored"

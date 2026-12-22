@@ -93,7 +93,7 @@ waiting = notes.run_sync(goal, store=store)
 print(waiting.outcome, waiting.waiting.kind)
 #> waiting approval
 
-done = notes.resume_sync(waiting.approve(by="ada"), store=store)
+done = notes.resume_sync(waiting.approve(by="reviewer"), store=store)
 print(done.outcome, done.output.headline)
 #> passed Pydantic AI Factory v0.4.0
 ```

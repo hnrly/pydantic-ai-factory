@@ -187,7 +187,7 @@ class Question(Record):
     option's label, a list of labels when ``multi_select`` is true, or your own words.
     Any other tool call a person answers is a question with no header and no options,
     answered in words. When a run waits on more than one, answer each by using it as a
-    key: ``run.reply({first: "Keep", second: "Grey, please."}, by="ada")``.
+    key: ``run.reply({first: "Keep", second: "Grey, please."}, by="reviewer")``.
     """
 
     call_id: str

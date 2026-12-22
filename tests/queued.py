@@ -15,5 +15,5 @@ _ABOUT = {"run_id", "revision", "station", "waiting", "work", "by", "at"}
 
 def queued_reply(run: Run, results: DeferredToolResults | None = None) -> Reply:
     """A reply to ``run`` carrying ``results`` as given, with none of ``run.reply``'s checks."""
-    about = run.approve(by="ada").model_dump(include=_ABOUT)
+    about = run.approve(by="reviewer").model_dump(include=_ABOUT)
     return Reply.model_validate({**about, "results": results or DeferredToolResults()})

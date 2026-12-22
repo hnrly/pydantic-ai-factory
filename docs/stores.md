@@ -50,7 +50,7 @@ store = MemoryStore()
 run_id = software.run_sync("A to-do list web page.", store=store).run_id
 
 run = store.get_run_sync(run_id)
-done = software.resume_sync(run.approve(by="ada"), store=store)
+done = software.resume_sync(run.approve(by="reviewer"), store=store)
 print(done.outcome)
 #> passed
 ```
@@ -85,7 +85,7 @@ software = Factory("software", [station(designer, approval=True)])
 store = MemoryStore()
 first = software.run_sync("A to-do list web page.", store=store)
 second = software.run_sync("A shopping list web page.", store=store)
-software.resume_sync(second.approve(by="ada"), store=store)
+software.resume_sync(second.approve(by="reviewer"), store=store)
 
 waiting = store.list_runs_sync(outcome="waiting", order="oldest")
 print(len(waiting), waiting[0].run_id == first.run_id, waiting[0].waiting.station)

@@ -336,7 +336,7 @@ async def test_the_author_may_ask_a_question_and_the_run_waits_for_the_answer() 
 
     assert run.waiting is not None and run.waiting.kind == "tool-calls"
     assert pond.prompts["critique"] == []
-    done = await software.resume(run.reply("Yes.", by="ada"), store=store)
+    done = await software.resume(run.reply("Yes.", by="reviewer"), store=store)
 
     assert (done.outcome, done.output) == ("passed", FIXED)
     assert ASK in author.tools[0]
@@ -348,7 +348,7 @@ def both(*responses: ModelResponse) -> ModelResponse:
 
 async def answer_questions(software: Factory, run: Any, store: MemoryStore) -> Any:
     while run.outcome == "waiting" and run.waiting.kind == "tool-calls":
-        run = await software.resume(run.reply("Yes.", by="ada"), store=store)
+        run = await software.resume(run.reply("Yes.", by="reviewer"), store=store)
     return run
 
 
@@ -482,7 +482,7 @@ async def test_on_resume_a_replayed_author_call_keeps_its_reports() -> None:
     software = Factory("software", [design])
     store = MemoryStore()
     run = await software.run(GOAL, store=store)
-    done = await software.resume(run.reply("Yes.", by="ada"), store=store)
+    done = await software.resume(run.reply("Yes.", by="reviewer"), store=store)
 
     assert done.outcome == "passed"
     assert author.calls == 2

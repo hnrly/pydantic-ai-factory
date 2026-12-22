@@ -254,7 +254,7 @@ def test_a_grounded_designer_can_still_wait_on_a_person(repo: Path) -> None:
 
     assert run.waiting is not None and run.waiting.kind == "tool-calls"
     answered = software.resume_sync(
-        run.reply("No, remove it at once (Recommended)", by="ada"), store=store
+        run.reply("No, remove it at once (Recommended)", by="reviewer"), store=store
     )
     assert answered.waiting is not None and answered.waiting.kind == "approval"
 

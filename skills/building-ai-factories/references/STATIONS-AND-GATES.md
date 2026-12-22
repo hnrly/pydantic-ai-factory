@@ -140,9 +140,9 @@ async def plan_change(ctx: StationContext, request: str) -> str:
 ```
 
 Answer a waiting run with:
-- `run.approve(by="ada")` -> `Approve`
-- `run.request_changes(by="ada", note="Add rollback step.")` -> `Changes` (triggers one rework attempt with the note in the agent's conversation)
-- `run.reject(by="ada", note="Out of scope.")` -> `Reject` (ends run as `"failed"`)
+- `run.approve(by="reviewer")` -> `Approve`
+- `run.request_changes(by="reviewer", note="Add rollback step.")` -> `Changes` (triggers one rework attempt with the note in the agent's conversation)
+- `run.reject(by="reviewer", note="Out of scope.")` -> `Reject` (ends run as `"failed"`)
 
 Every checkpoint answer is also recorded as a structured `FeedbackUnit` on `run.feedback_units`.
 
@@ -165,7 +165,7 @@ store = MemoryStore()
 waiting = factory.run_sync("Build an invoice exporter.", store=store)
 if waiting.outcome == "waiting" and waiting.questions:
     answers = {q: q.options[0].label for q in waiting.questions}
-    done = factory.resume_sync(waiting.reply(answers, by="ada"), store=store)
+    done = factory.resume_sync(waiting.reply(answers, by="reviewer"), store=store)
 ```
 
-For tools decorated with `@agent.tool_plain(requires_approval=True)`, answer with `run.allow(by="ada")` or `run.deny(by="ada", note="...")`.
+For tools decorated with `@agent.tool_plain(requires_approval=True)`, answer with `run.allow(by="reviewer")` or `run.deny(by="reviewer", note="...")`.

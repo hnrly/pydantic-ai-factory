@@ -225,7 +225,7 @@ v2 = Factory("notes", [draft_v2], version="2")
 
 waiting = v1.run_sync("hello", store=store)
 vf = VersionedFactory(current=v2, previous=(v1,))
-done = vf.resume_sync(waiting.approve(by="ada"), store=store)
+done = vf.resume_sync(waiting.approve(by="reviewer"), store=store)
 print(done.outcome, done.output, vf.drain_status_sync(store).drained)
 #> passed v1:hello True
 ```

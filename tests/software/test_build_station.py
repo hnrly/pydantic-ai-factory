@@ -250,7 +250,7 @@ def test_software_factory_wires_design_to_build_end_to_end(tmp_path: Path) -> No
         )
         run = factory.run_sync("Add a greeting function.", store=store)
         assert run.outcome == "waiting"
-        completed = factory.resume_sync(run.approve(by="ada"), store=store)
+        completed = factory.resume_sync(run.approve(by="reviewer"), store=store)
 
     assert completed.outcome == "passed"
     assert completed.output_ref is not None
